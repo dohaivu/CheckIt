@@ -33,7 +33,11 @@ kotlin {
 }
 android {
     namespace = "com.checkit.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.sdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.aimpact.app.checkit"
