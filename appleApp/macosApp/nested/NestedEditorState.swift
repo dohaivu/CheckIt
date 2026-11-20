@@ -212,7 +212,7 @@ final class NestedEditorState: ObservableObject {
         didSet { recomputeVisibleRows() }
     }
     /// Max lines of the note preview drawn under an outline row.
-    /// 0 means unlimited; persisted like `displayType`.
+    /// 0 shows the note icon only, -1 is unlimited; persisted like `displayType`.
     @Published var noteLineLimit: Int = 5 {
         didSet { UserDefaults.standard.set(noteLineLimit, forKey: "nested.noteLineLimit") }
     }
@@ -310,7 +310,15 @@ final class NestedEditorState: ObservableObject {
             displayType = .working
         }
         if let v = UserDefaults.standard.object(forKey: "nested.noteLineLimit") as? Int {
-            noteLineLimit = max(0, min(50, v))
+            noteLineLimit = max(-1, min(50, v))
+        }
+        // This build repurposes 0 as "None"; it used to mean "Unlimited".
+        // Translate a stored 0 once, then mark the scale so a deliberate None
+        // is not mistaken for the old value on later launches.
+        let noteLineScaleKey = "nested.noteLineLimitScale"
+        if UserDefaults.standard.integer(forKey: noteLineScaleKey) == 0 {
+            if noteLineLimit == 0 { noteLineLimit = -1 }
+            UserDefaults.standard.set(1, forKey: noteLineScaleKey)
         }
         if let v = UserDefaults.standard.object(forKey: "nested.showSidebar") as? Bool {
             showSidebar = v

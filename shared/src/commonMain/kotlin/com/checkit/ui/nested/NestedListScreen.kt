@@ -147,6 +147,8 @@ internal fun NestedListScreen(
                 NestedDisplayTypeMenu(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
+                    notePreviewLines = state.notePreviewLines,
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
                     rootNumberingStyle = tree.document.numberingStyle,
                     onSelectRootNumberingStyle = { style -> viewModel.updateDocumentNumberingStyle(tree.document.id, style) }
                 )
@@ -464,6 +466,7 @@ internal fun NestedListScreen(
                                             range = focusRange,
                                             ancestorIds = focusAncestors
                                         ),
+                                        notePreviewLines = state.notePreviewLines,
                                         isDragActive = drag != null,
                                         isDragged = isDragged
                                     )

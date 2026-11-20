@@ -159,6 +159,11 @@ sealed interface NestedEditorState {
         val availableTags: List<TagItem> = emptyList(),
         val filters: NestedFilterState = NestedFilterState(),
         /**
+         * Row note-preview lines: 0 shows the note icon only, -1 is unlimited,
+         * positive values cap the preview. Persisted like the display type.
+         */
+        val notePreviewLines: Int = NestedNotePreviewDefault,
+        /**
          * Transient view mode: dim everything outside the selection branch.
          * Reset per document; never persisted or written to data.
          */
@@ -238,6 +243,7 @@ class NestedListsViewModel(
     private val moveMutex = Mutex()
     private var latestTags: List<TagItem> = emptyList()
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
+    private var latestNotePreviewLines: Int = NestedNotePreviewDefault
 
     init {
         collectDocuments()
@@ -267,9 +273,13 @@ class NestedListsViewModel(
             settingsRepository.settings.collect { settings ->
                 val displayType = NestedDisplayType.fromCode(settings.nestedDisplayTypeCode)
                 latestNestedDisplayType = displayType
+                val noteLines = settings.nestedNotePreviewLines.coerceIn(-1, 50)
+                latestNotePreviewLines = noteLines
                 updateActiveEditor { active ->
-                    if (active.filters.displayType == displayType) active
+                    val withDisplay = if (active.filters.displayType == displayType) active
                     else active.copy(filters = active.filters.copy(displayType = displayType))
+                    if (withDisplay.notePreviewLines == noteLines) withDisplay
+                    else withDisplay.copy(notePreviewLines = noteLines)
                 }
             }
         }
@@ -318,6 +328,7 @@ class NestedListsViewModel(
                             tree = tree,
                             availableTags = latestTags,
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
+                            notePreviewLines = latestNotePreviewLines,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
                         current.copy(editor = active.copy(tree = tree))
@@ -560,6 +571,23 @@ class NestedListsViewModel(
         if (shouldPersist) {
             viewModelScope.launch {
                 settingsRepository.setNestedDisplayTypeCode(displayType.name)
+            }
+        }
+    }
+
+    fun updateNotePreviewLines(lines: Int) {
+        val clamped = lines.coerceIn(-1, 50)
+        var shouldPersist = false
+        updateActiveEditor { active ->
+            if (active.notePreviewLines == clamped) active
+            else {
+                shouldPersist = true
+                active.copy(notePreviewLines = clamped)
+            }
+        }
+        if (shouldPersist) {
+            viewModelScope.launch {
+                settingsRepository.setNestedNotePreviewLines(clamped)
             }
         }
     }

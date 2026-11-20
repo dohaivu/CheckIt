@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -305,6 +306,8 @@ internal fun NestedItemRow(
     spineLevel: Int?,
     isSpineRoot: Boolean,
     focusTier: NestedFocusTier = NestedFocusTier.None,
+    /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
+    notePreviewLines: Int = NestedNotePreviewDefault,
     isDragActive: Boolean = false,
     isDragged: Boolean = false
 ) {
@@ -756,7 +759,8 @@ internal fun NestedItemRow(
                                 NestedItemMetadataPreview(
                                     item = item,
                                     summary = snapshot.summary,
-                                    isLeaf = !hasChildren
+                                    isLeaf = !hasChildren,
+                                    notePreviewLines = notePreviewLines
                                 )
                             }
                         }
@@ -856,7 +860,8 @@ internal fun NestedItemRow(
 internal fun NestedItemMetadataPreview(
     item: NestedListItem,
     summary: NestedMetricSummary,
-    isLeaf: Boolean
+    isLeaf: Boolean,
+    notePreviewLines: Int = NestedNotePreviewDefault
 ) {
     val hasNote = !item.note.isNullOrBlank()
     val hasTags = item.tags.isNotEmpty()
@@ -908,17 +913,25 @@ internal fun NestedItemMetadataPreview(
                     MetricChip(metric = metric)
                 }
             }
+            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
+                Icon(
+                    imageVector = Icons.Default.EditNote,
+                    contentDescription = "Has note",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
         if (!hasNote && !hasTags && !hasDateRange && progress == null) return@Column
 
-        if (hasNote) {
+        if (hasNote && notePreviewLines != NestedNotePreviewNone) {
             Text(
                 text = remember(item.note) {
                     renderInlineMarkdown(item.note.orEmpty())
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                maxLines = 2,
+                maxLines = nestedNotePreviewMaxLines(notePreviewLines),
                 overflow = TextOverflow.Ellipsis
             )
         }

@@ -32,6 +32,10 @@ class DataStoreSettingsRepository(
         dataStore.setNestedDisplayTypeCode(code)
     }
 
+    override suspend fun setNestedNotePreviewLines(lines: Int) {
+        dataStore.setNestedNotePreviewLines(lines)
+    }
+
     override suspend fun setTaskShowCompleted(showCompleted: Boolean) {
         dataStore.setTaskShowCompleted(showCompleted)
     }

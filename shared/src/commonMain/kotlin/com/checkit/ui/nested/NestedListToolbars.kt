@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1102,6 +1103,8 @@ private fun NestedDatePreset.displayLabel(): String = when (this) {
 internal fun NestedDisplayTypeMenu(
     selected: NestedDisplayType,
     onSelect: (NestedDisplayType) -> Unit,
+    notePreviewLines: Int,
+    onSelectNotePreviewLines: (Int) -> Unit,
     rootNumberingStyle: NestedNumberingStyle,
     onSelectRootNumberingStyle: (NestedNumberingStyle) -> Unit
 ) {
@@ -1164,7 +1167,10 @@ internal fun NestedDisplayTypeMenu(
                             .heightIn(min = 36.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(8.dp),
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .heightIn(max = 460.dp)
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             FlowRow(
@@ -1201,6 +1207,29 @@ internal fun NestedDisplayTypeMenu(
                                         label = style.label,
                                         selected = rootNumberingStyle == style,
                                         onClick = { onSelectRootNumberingStyle(style) }
+                                    )
+                                }
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "Note Preview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // 0 = icon only, -1 = unlimited, else a line cap.
+                                NestedNotePreviewOptions.forEach { lines ->
+                                    ViewOptionChip(
+                                        icon = Icons.Default.EditNote,
+                                        label = nestedNotePreviewCompactLabel(lines),
+                                        selected = notePreviewLines == lines,
+                                        onClick = { onSelectNotePreviewLines(lines) }
                                     )
                                 }
                             }

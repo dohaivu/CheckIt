@@ -11,6 +11,8 @@ data class UserSettings(
     val taskWorkspaceViewCode: String = "List",
     val taskListDisplayTypeCode: String = "Standard",
     val nestedDisplayTypeCode: String = "All",
+    /** 0 = note icon only, -1 = unlimited, > 0 = preview line cap. */
+    val nestedNotePreviewLines: Int = 2,
     val taskShowCompleted: Boolean = false,
     val taskSortOptionCode: String = "Custom",
     val planReminderEnabled: Boolean = true,
@@ -42,6 +44,7 @@ interface SettingsRepository {
     suspend fun setTaskWorkspaceViewCode(code: String)
     suspend fun setTaskListDisplayTypeCode(code: String)
     suspend fun setNestedDisplayTypeCode(code: String)
+    suspend fun setNestedNotePreviewLines(lines: Int)
     suspend fun setTaskShowCompleted(showCompleted: Boolean)
     suspend fun setTaskSortOptionCode(code: String)
     suspend fun setPlanReminderEnabled(enabled: Boolean)

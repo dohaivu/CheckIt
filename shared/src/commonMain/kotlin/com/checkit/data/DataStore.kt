@@ -31,6 +31,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
                 taskWorkspaceViewCode = prefs[KEY_TASK_WORKSPACE_VIEW] ?: UserSettings().taskWorkspaceViewCode,
                 taskListDisplayTypeCode = prefs[KEY_TASK_LIST_DISPLAY_TYPE] ?: UserSettings().taskListDisplayTypeCode,
                 nestedDisplayTypeCode = prefs[KEY_NESTED_DISPLAY_TYPE] ?: UserSettings().nestedDisplayTypeCode,
+                nestedNotePreviewLines = prefs[KEY_NESTED_NOTE_PREVIEW_LINES] ?: UserSettings().nestedNotePreviewLines,
                 taskShowCompleted = prefs[KEY_TASK_SHOW_COMPLETED] ?: UserSettings().taskShowCompleted,
                 taskSortOptionCode = prefs[KEY_TASK_SORT_OPTION] ?: UserSettings().taskSortOptionCode,
                 planReminderEnabled = prefs[KEY_PLAN_REMINDER_ENABLED] ?: UserSettings().planReminderEnabled,
@@ -77,6 +78,10 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setNestedDisplayTypeCode(code: String) {
         dataStore.edit { it[KEY_NESTED_DISPLAY_TYPE] = code }
+    }
+
+    suspend fun setNestedNotePreviewLines(lines: Int) {
+        dataStore.edit { it[KEY_NESTED_NOTE_PREVIEW_LINES] = lines.coerceIn(-1, 50) }
     }
 
     suspend fun setTaskShowCompleted(showCompleted: Boolean) {
@@ -227,6 +232,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
         val KEY_TASK_WORKSPACE_VIEW = stringPreferencesKey("task_workspace_view")
         val KEY_TASK_LIST_DISPLAY_TYPE = stringPreferencesKey("task_list_display_type")
         val KEY_NESTED_DISPLAY_TYPE = stringPreferencesKey("nested_display_type")
+        val KEY_NESTED_NOTE_PREVIEW_LINES = intPreferencesKey("nested_note_preview_lines")
         val KEY_TASK_SHOW_COMPLETED = booleanPreferencesKey("task_show_completed")
         val KEY_TASK_SORT_OPTION = stringPreferencesKey("task_sort_option")
         val KEY_PLAN_REMINDER_ENABLED = booleanPreferencesKey("plan_reminder_enabled")

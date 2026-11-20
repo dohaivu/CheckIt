@@ -932,8 +932,16 @@ struct NestedRowView: View, Equatable {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background((overdue ? Color.red : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
                     }
+                    // Preview hidden (None): keep a quiet glyph so the note is
+                    // still discoverable without its text taking row space.
+                    if noteLineLimit == 0, let n = note, !n.isEmpty {
+                        Image(systemName: "note.text")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Note")
+                    }
                 }
-                if let n = note, !n.isEmpty {
+                if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
                         .font(.callout).foregroundStyle(.secondary)
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)

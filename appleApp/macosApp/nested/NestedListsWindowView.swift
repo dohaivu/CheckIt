@@ -931,8 +931,15 @@ struct NestedListsWindowView: View {
         Divider().frame(height: 18)
     }
 
-    /// Row note-preview line counts offered in the editor bar; 0 = unlimited.
-    private let noteLineOptions = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 0]
+    /// Row note-preview line counts offered in the editor bar. 0 shows the note
+    /// icon only, -1 is unlimited, positive values cap the preview.
+    private let noteLineOptions = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, -1]
+
+    private func noteLinesLabel(_ n: Int) -> String {
+        if n == 0 { return "None (icon only)" }
+        if n < 0 { return "Unlimited" }
+        return "\(n) line\(n == 1 ? "" : "s")"
+    }
 
     /// Editor-bar control for how many lines of a row's note preview are
     /// drawn (`NestedRowView` applies it as `lineLimit`). Persisted on state.
@@ -943,14 +950,14 @@ struct NestedListsWindowView: View {
                     get: { state.noteLineLimit == n },
                     set: { if $0 { state.noteLineLimit = n } }
                 )) {
-                    Text(n == 0 ? "Unlimited" : "\(n) line\(n == 1 ? "" : "s")")
+                    Text(noteLinesLabel(n))
                 }
             }
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "text.alignleft")
                     .imageScale(.medium)
-                Text(state.noteLineLimit == 0 ? "∞" : "\(state.noteLineLimit)")
+                Text(state.noteLineLimit == 0 ? "—" : state.noteLineLimit < 0 ? "∞" : "\(state.noteLineLimit)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -959,7 +966,7 @@ struct NestedListsWindowView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .accessibilityLabel("Note preview lines")
-        .help("Lines of each row's note preview")
+        .help("Lines of each row's note preview (None hides the preview)")
     }
 
     // MARK: - Outline list + keyboard
