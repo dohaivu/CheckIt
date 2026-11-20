@@ -159,6 +159,9 @@ let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA
 let nestedSelectedColor = Color(red: 0xF9 / 255.0, green: 0xEC / 255.0, blue: 0xC8 / 255.0)
 /// Editing tint: cool accent wash, distinct from the warm selection cream.
 let nestedEditingColor = Color.accentColor.opacity(0.18)
+/// Active-focus wash: a cool tint spanning the pinned working subtree, kept
+/// faint so the row cards and selection cream still read on top of it.
+let nestedActiveFocusColor = Color.accentColor.opacity(0.10)
 let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 255.0)
 
 // Guides and dots are quiet by default: the depth hue is a hint, not a
@@ -247,6 +250,8 @@ struct NestedRowView: View, Equatable {
     let noteLineLimit: Int
     let focusTier: NestedFocusTier
     let selectionBranch: NestedSelectionBranch?
+    /// Pinned working subtree; its rows carry one continuous background wash.
+    let activeFocusBranch: NestedSelectionBranch?
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
@@ -475,7 +480,14 @@ struct NestedRowView: View, Equatable {
                     .animation(.easeOut(duration: 0.15), value: isEmphasized || isSpineRoot)
             }
         }
-        .background(nestedCanvasColor)
+        .background {
+            // Active-focus wash sits on the canvas, behind the guides and the
+            // row card, so the subtree reads as one tinted block.
+            ZStack(alignment: .topLeading) {
+                nestedCanvasColor
+                activeFocusBand
+            }
+        }
         .background(
             GeometryReader { geo in
                 Color.clear
@@ -702,6 +714,34 @@ struct NestedRowView: View, Equatable {
               branch.range.contains(row.index)
         else { return nil }
         return branch.depth
+    }
+
+    // MARK: - Active focus wash
+
+    private var isInActiveFocus: Bool {
+        guard let branch = activeFocusBranch else { return false }
+        return branch.range.contains(row.index)
+    }
+
+    /// One slice of the active-focus block. Rows are contiguous in a
+    /// zero-spacing LazyVStack, so identical slices tile into a single band;
+    /// only the first and last rows round their outer corners, which makes the
+    /// subtree read as one shape without measuring row frames.
+    @ViewBuilder
+    private var activeFocusBand: some View {
+        if isInActiveFocus, let branch = activeFocusBranch {
+            let radius: CGFloat = 6
+            let isFirst = row.index == branch.range.lowerBound
+            let isLast = row.index == branch.range.upperBound
+            UnevenRoundedRectangle(
+                topLeadingRadius: isFirst ? radius : 0,
+                bottomLeadingRadius: isLast ? radius : 0,
+                bottomTrailingRadius: isLast ? radius : 0,
+                topTrailingRadius: isFirst ? radius : 0
+            )
+            .fill(nestedActiveFocusColor.opacity(focusOpacity))
+            .padding(.horizontal, 3)
+        }
     }
 
     /// Resolved once into the row snapshot so every helper below reads the same
@@ -976,6 +1016,7 @@ struct NestedRowView: View, Equatable {
             && lhs.noteLineLimit == rhs.noteLineLimit
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
+            && lhs.activeFocusBranch == rhs.activeFocusBranch
     }
 }
 

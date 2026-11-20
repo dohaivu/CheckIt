@@ -6,7 +6,7 @@ android-targetSdk = "37"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.8.0"
 androidx-core = "1.19.1"
-androidx-lifecycle = "2.11.0"
+androidx-lifecycle = "2.11.1"
 androidx-work = "2.12.0"
 androidx-credentials = "1.6.0"
 googleid = "1.2.1"
@@ -102,7 +102,7 @@ androidx-documentfile = { module = "androidx.documentfile:documentfile", version
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "androidx-appfunctions" }
 
 # compose multiplatform
-androidx-compose-bom = { module = "androidx.compose:compose-bom", version = "2026.09.00" }
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version = "2026.11.01" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }

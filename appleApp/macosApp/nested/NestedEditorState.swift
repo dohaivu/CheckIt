@@ -189,6 +189,15 @@ final class NestedEditorState: ObservableObject {
     /// Effective selection branch: selected node, or its visible parent for a
     /// leaf. Drives both focus scope and the selection spine.
     @Published private(set) var selectionBranch: NestedSelectionBranch? = nil
+    /// Root of the pinned "active focus" subtree. In-memory only: never
+    /// persisted or synced, so it resets with the editor like
+    /// `focusSelectionEnabled`. Kept separately from the resolved branch so a
+    /// collapse/filter that hides the root can restore the wash when it
+    /// becomes visible again.
+    @Published private(set) var activeFocusRootId: String? = nil
+    /// Rows of the active-focus subtree, resolved against `visibleRows` so the
+    /// wash follows collapse, zoom, and filters instead of going stale.
+    @Published private(set) var activeFocusBranch: NestedSelectionBranch? = nil
     /// Derived pre-order range + ancestor path for focus selection.
     @Published private(set) var focusSnapshot: NestedFocusSnapshot = .inactive
     @Published var displayType: NestedDisplayFilter = .all {
@@ -647,6 +656,7 @@ final class NestedEditorState: ObservableObject {
     private func recomputeSelectionFocus() {
         recomputeSelectionBranch()
         recomputeFocusSnapshot()
+        recomputeActiveFocusBranch()
     }
 
     /// A selected parent is its own branch root; a leaf promotes to its
@@ -686,6 +696,62 @@ final class NestedEditorState: ObservableObject {
         if selectionBranch != branch {
             selectionBranch = branch
         }
+    }
+
+    /// Punch the active-focus wash in or out of the selected branch. Pressing
+    /// again on the same subtree turns it off; selecting another row and
+    /// pressing moves the wash to that subtree, keeping a single active focus.
+    /// The effective selection root is reused, so selecting a leaf highlights
+    /// its visible parent branch just like Focus Selection and the spine do.
+    func toggleActiveFocus() {
+        guard let branch = selectionBranch else { return }
+        if activeFocusRootId == branch.rootId {
+            clearActiveFocus()
+        } else {
+            activeFocusRootId = branch.rootId
+            recomputeActiveFocusBranch()
+        }
+    }
+
+    /// Turn the wash off but keep selection untouched.
+    func clearActiveFocus() {
+        if activeFocusRootId != nil { activeFocusRootId = nil }
+        setActiveFocusBranch(nil)
+    }
+
+    private func setActiveFocusBranch(_ branch: NestedSelectionBranch?) {
+        if activeFocusBranch != branch {
+            activeFocusBranch = branch
+        }
+    }
+
+    /// Resolve the pinned root's current pre-order range. A root hidden by the
+    /// projection (filtered out, collapsed under an ancestor, outside the zoom
+    /// root) yields no branch, so the wash simply suspends until it returns.
+    private func recomputeActiveFocusBranch() {
+        guard let rootId = activeFocusRootId else {
+            setActiveFocusBranch(nil)
+            return
+        }
+        // A deleted root releases the pin so the button does not stay lit with
+        // no subtree behind it. A merely hidden root keeps the pin and resumes
+        // when the projection shows it again.
+        guard nodeIndex[rootId] != nil else {
+            clearActiveFocus()
+            return
+        }
+        guard let start = visibleRows.firstIndex(where: { $0.id == rootId }) else {
+            setActiveFocusBranch(nil)
+            return
+        }
+        let depth = visibleRows[start].depth
+        var end = start
+        while end + 1 < visibleRows.count, visibleRows[end + 1].depth > depth {
+            end += 1
+        }
+        setActiveFocusBranch(
+            NestedSelectionBranch(rootId: rootId, range: start...end, depth: depth)
+        )
     }
 
     /// Focus selection is a render-time overlay on `visibleRows`: filters,
@@ -730,6 +796,7 @@ final class NestedEditorState: ObservableObject {
     private func clearTree() {
         // Focus mode is per open document; switching or closing clears it.
         focusSelectionEnabled = false
+        clearActiveFocus()
         nodeIndex = [:]
         hasCollapsibleItems = false
         tree = nil

@@ -668,6 +668,16 @@ struct NestedListsWindowView: View {
                 }
                 .disabled(sel == nil && !state.focusSelectionEnabled)
                 .accessibilityValue(state.focusSelectionEnabled ? "On" : "Off")
+                editorBtn(
+                    "Active Focus",
+                    system: "highlighter",
+                    help: "Highlight the selected branch as the active working tree",
+                    active: state.activeFocusRootId != nil
+                ) {
+                    state.toggleActiveFocus()
+                }
+                .disabled(sel == nil && state.activeFocusRootId == nil)
+                .accessibilityValue(state.activeFocusRootId != nil ? "On" : "Off")
                 editorBtn("Expand All", system: "chevron.down.2", help: "Expand all (ShiftCtrl→)") {
                     state.expandAll()
                 }
@@ -1027,7 +1037,8 @@ struct NestedListsWindowView: View {
                                 isSelected: state.selectedId == row.id,
                                 noteLineLimit: state.noteLineLimit,
                                 focusTier: state.focusSnapshot.tier(for: row),
-                                selectionBranch: state.selectionBranch
+                                selectionBranch: state.selectionBranch,
+                                activeFocusBranch: state.activeFocusBranch
                             )
                             .equatable()
                             // Outside the row so dimming the dragged source
