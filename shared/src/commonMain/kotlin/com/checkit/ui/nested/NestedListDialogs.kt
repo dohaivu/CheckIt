@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material3.AlertDialog
@@ -621,14 +622,15 @@ private fun CalloutIconPicker(
 }
 
 @Composable
-internal fun ColorTokenMenu(
-    icon: ImageVector,
-    selected: NestedColorToken,
-    filled: Boolean = false,
-    onSelected: (NestedColorToken) -> Unit
+internal fun ColorPairMenu(
+    textColor: NestedColorToken,
+    backgroundColor: NestedColorToken,
+    onTextColor: (NestedColorToken) -> Unit,
+    onBackgroundColor: (NestedColorToken) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isColorActive = selected != NestedColorToken.Default
+    val isActive =
+        textColor != NestedColorToken.Default || backgroundColor != NestedColorToken.Default
     val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
     Box {
         IconButton(
@@ -636,18 +638,48 @@ internal fun ColorTokenMenu(
             modifier = Modifier.size(32.dp)
         ) {
             Icon(
-                imageVector = icon,
-                contentDescription = if (filled) "Background color" else "Text color",
-                tint = if (isColorActive) nestedColor(selected) else subtleInactiveColor,
+                imageVector = Icons.Default.Palette,
+                contentDescription = "Text and background color",
+                tint = if (isActive) MaterialTheme.colorScheme.primary else subtleInactiveColor,
                 modifier = Modifier.size(18.dp)
             )
         }
+        // Text and background in one menu, mirroring the macOS color popover's
+        // side-by-side columns. The swatches do not dismiss on pick, so both
+        // colors can be tuned in one pass; tapping outside closes it.
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ColorTokenSwatches(selected = selected) {
-                expanded = false
-                onSelected(it)
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                ColorPairColumn("Text", textColor, onTextColor)
+                ColorPairColumn("Background", backgroundColor, onBackgroundColor)
             }
         }
+    }
+}
+
+@Composable
+private fun ColorPairColumn(
+    title: String,
+    selected: NestedColorToken,
+    onSelected: (NestedColorToken) -> Unit
+) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 4.dp)
+        )
+        // Four per line keeps two columns inside a DropdownMenu's width cap.
+        ColorTokenSwatches(
+            selected = selected,
+            maxItemsInEachRow = 4,
+            onSelected = onSelected
+        )
     }
 }
 
@@ -655,11 +687,12 @@ internal fun ColorTokenMenu(
 internal fun ColorTokenSwatches(
     selected: NestedColorToken,
     modifier: Modifier = Modifier,
+    maxItemsInEachRow: Int = 7,
     onSelected: (NestedColorToken) -> Unit
 ) {
     FlowRow(
         modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        maxItemsInEachRow = 7,
+        maxItemsInEachRow = maxItemsInEachRow,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

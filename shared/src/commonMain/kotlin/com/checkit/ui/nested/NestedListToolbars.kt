@@ -54,8 +54,6 @@ import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.FormatColorFill
-import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -396,16 +394,12 @@ internal fun NestedFormattingBar(
                 }
             }
 
-            ColorTokenMenu(
-                icon = Icons.Default.FormatColorText,
-                selected = item.textColor
-            ) { token -> onFormattingChange(item.textStyle, token, item.backgroundColor) }
-
-            ColorTokenMenu(
-                icon = Icons.Default.FormatColorFill,
-                selected = item.backgroundColor,
-                filled = true
-            ) { token -> onFormattingChange(item.textStyle, item.textColor, token) }
+            ColorPairMenu(
+                textColor = item.textColor,
+                backgroundColor = item.backgroundColor,
+                onTextColor = { token -> onFormattingChange(item.textStyle, token, item.backgroundColor) },
+                onBackgroundColor = { token -> onFormattingChange(item.textStyle, item.textColor, token) }
+            )
 
             BorderMenu(
                 shape = item.borderShape,
