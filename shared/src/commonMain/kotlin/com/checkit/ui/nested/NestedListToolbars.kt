@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -53,13 +52,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileCopy
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Today
@@ -256,7 +253,7 @@ internal fun BreadcrumbBar(
 private val NestedMenuItemHeight = 40.dp
 
 @Composable
-private fun NestedMenuItem(
+internal fun NestedMenuItem(
     label: String,
     icon: ImageVector? = null,
     enabled: Boolean = true,
@@ -311,14 +308,10 @@ internal fun NestedFormattingBar(
     onSetChecked: (Boolean) -> Unit,
     onManageDetails: () -> Unit
 ) {
-    var priorityExpanded by remember { mutableStateOf(false) }
-    var styleExpanded by remember { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
     var showSymbolPicker by remember { mutableStateOf(false) }
     var showDateDialog by remember { mutableStateOf(false) }
     var showLabelDialog by remember { mutableStateOf(false) }
-    var calloutExpanded by remember { mutableStateOf(false) }
-    var showCalloutTitleDialog by remember { mutableStateOf(false) }
     val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
 
     Surface(
@@ -339,60 +332,13 @@ internal fun NestedFormattingBar(
             horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally)
         ) {
             // Group 1: Typography & Style
-            val hasCustomStyle = item.textStyle != NestedTextStyle.Body || item.checkboxEnabled
-            Box {
-                IconButton(
-                    onClick = { styleExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FormatSize,
-                        contentDescription = "Text style",
-                        tint = if (hasCustomStyle) MaterialTheme.colorScheme.primary else subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(expanded = styleExpanded, onDismissRequest = { styleExpanded = false }) {
-                    NestedTextStyle.entries.forEach { style ->
-                        NestedMenuItem(
-                            label = style.name,
-                            modifier = if (style == item.textStyle) {
-                                Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                            } else {
-                                Modifier
-                            },
-                            onClick = {
-                                styleExpanded = false
-                                onFormattingChange(style, item.textColor, item.backgroundColor)
-                            }
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-                    NestedMenuItem(
-                        label = "Checkbox",
-                        modifier = if (item.checkboxEnabled) {
-                            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                        } else {
-                            Modifier
-                        },
-                        onClick = {
-                            styleExpanded = false
-                            onToggleCheckbox()
-                        }
-                    )
-                    NestedMenuItem(
-                        label = "Add checkbox for children",
-                        enabled = hasChildren,
-                        onClick = {
-                            styleExpanded = false
-                            onEnableCheckboxForChildren()
-                        }
-                    )
-                }
-            }
+            NestedTypographyMenu(
+                item = item,
+                hasChildren = hasChildren,
+                onFormattingChange = onFormattingChange,
+                onToggleCheckbox = onToggleCheckbox,
+                onEnableCheckboxForChildren = onEnableCheckboxForChildren
+            )
 
             ColorPairMenu(
                 textColor = item.textColor,
@@ -408,113 +354,12 @@ internal fun NestedFormattingBar(
                 width = item.borderWidth
             ) { shape, style, color, width -> onBorderChange(shape, style, color, width) }
 
-            val calloutSpec = item.callout.spec()
-            Box {
-                IconButton(
-                    onClick = { calloutExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = nestedCalloutIcon(item.callout),
-                        contentDescription = "Callout",
-                        tint = calloutSpec?.accent?.let { nestedColor(it) } ?: subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = calloutExpanded,
-                    onDismissRequest = { calloutExpanded = false }
-                ) {
-                    Text(
-                        text = "Callout",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                    NestedCalloutStyle.entries.forEach { style ->
-                        NestedMenuItem(
-                            label = style.displayName(),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = nestedCalloutIcon(style),
-                                    contentDescription = null,
-                                    tint = style.spec()?.accent?.let { nestedColor(it) }
-                                        ?: subtleInactiveColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            trailingIcon = if (style == item.callout) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                onCalloutChange(
-                                    style,
-                                    if (style == NestedCalloutStyle.None) null else item.calloutTitle,
-                                    if (style == NestedCalloutStyle.None) null else item.calloutIcon
-                                )
-                            }
-                        )
-                    }
-                    if (item.callout != NestedCalloutStyle.None) {
-                        HorizontalDivider()
-                        Text(
-                            text = "Layout",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                        val activeLayout = item.calloutLayout ?: item.callout.spec()?.layout
-                        NestedCalloutLayout.entries.forEach { layout ->
-                            NestedMenuItem(
-                                label = layout.name,
-                                trailingIcon = if (layout == activeLayout) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else null,
-                                onClick = {
-                                    calloutExpanded = false
-                                    onCalloutLayoutChange(
-                                        if (layout == item.callout.spec()?.layout) null else layout
-                                    )
-                                }
-                            )
-                        }
-                        HorizontalDivider()
-                        NestedMenuItem(
-                            label = "Title & icon…",
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.EditNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                showCalloutTitleDialog = true
-                            }
-                        )
-                        NestedMenuItem(
-                            label = "Reset to callout defaults",
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                onCalloutReset()
-                            }
-                        )
-                    }
-                }
-            }
+            NestedCalloutMenu(
+                item = item,
+                onCalloutChange = onCalloutChange,
+                onCalloutLayoutChange = onCalloutLayoutChange,
+                onCalloutReset = onCalloutReset
+            )
 
             // Guide dot and color in one menu: dot owns the row's dot
             // (parents keep the ring); color owns the connector and spine.
@@ -537,39 +382,10 @@ internal fun NestedFormattingBar(
             )
 
             // Group 2: Metadata (Priority, Date Range, Tags)
-            val hasPriority = item.priority != TaskPriority.None
-            Box {
-                IconButton(
-                    onClick = { priorityExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = "Priority",
-                        tint = if (hasPriority) priorityColor(item.priority) else subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(expanded = priorityExpanded, onDismissRequest = { priorityExpanded = false }) {
-                    TaskPriority.entries.forEach { priority ->
-                        NestedMenuItem(
-                            label = priority.name,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Flag,
-                                    contentDescription = null,
-                                    tint = priorityColor(priority),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                priorityExpanded = false
-                                onPriorityChange(priority)
-                            }
-                        )
-                    }
-                }
-            }
+            NestedPriorityMenu(
+                selected = item.priority,
+                onPriorityChange = onPriorityChange
+            )
 
             val hasLabel = !item.label.isNullOrBlank()
             IconButton(
@@ -782,20 +598,6 @@ internal fun NestedFormattingBar(
             onSave = { label ->
                 onLabelChange(label)
                 showLabelDialog = false
-            }
-        )
-    }
-
-    if (showCalloutTitleDialog) {
-        NestedCalloutTitleDialog(
-            initialTitle = item.calloutTitle,
-            defaultTitle = item.callout.displayName(),
-            initialIcon = item.calloutIcon,
-            defaultIconKey = item.callout.spec()?.iconKey ?: "info",
-            onDismiss = { showCalloutTitleDialog = false },
-            onSave = { title, icon ->
-                onCalloutChange(item.callout, title, icon)
-                showCalloutTitleDialog = false
             }
         )
     }
