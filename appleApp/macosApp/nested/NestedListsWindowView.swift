@@ -55,17 +55,25 @@ struct NestedListsWindowView: View {
     @State private var draftText = ""
     /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
     @State private var noteStartsInPreview = false
+    /// Trailing inspector width; clamped to the space the window can spare.
+    @State private var inspectorWidth: CGFloat = NestedListsWindowView.inspectorDefaultWidth
 
     // MARK: - Window sizing
 
     /// Smallest content size that shows all three panes without clipping:
-    /// sidebar (240) + detail (760) + inspector (350) plus the two dividers.
+    /// sidebar (200) + detail (760) + inspector (350 default) plus the two
+    /// dividers, with a little headroom. The inspector can grow beyond 350
+    /// when the window allows.
     static let minContentWidth: CGFloat = 1360
     static let minContentHeight: CGFloat = 680
     /// Default content size — wide enough to open with every pane visible.
     static let defaultContentSize = NSSize(width: 1440, height: 820)
-    private static let sidebarWidth: CGFloat = 240
-    
+    private static let sidebarWidth: CGFloat = 200
+    private static let detailMinWidth: CGFloat = 760
+    private static let inspectorDefaultWidth: CGFloat = 350
+    private static let inspectorMinWidth: CGFloat = 260
+    private static let inspectorMaxWidth: CGFloat = 520
+
     var body: some View {
         // Layout notes (this shape is deliberate; a constraint pass used to
         // loop forever and abort the app):
@@ -73,19 +81,33 @@ struct NestedListsWindowView: View {
         //    the sidebar by removing it leaves a single-child split view,
         //    which thrashes Auto Layout — so the leading child is stable and
         //    the sidebar collapses to zero width instead.
-        //  • The inspector is a plain fixed-width trailing sibling rather
-        //    than `.inspector(...)`, whose column-size negotiation also
-        //    fought the split view's constraints.
-        HStack(spacing: 0) {
-            HSplitView {
-                sidebarColumn
-                detail
-                    .frame(minWidth: 760, idealWidth: 760, maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if state.showInspector {
-                Divider()
-                NestedInspectorPane(state: state)
-                    .frame(width: 350)
+        //  • The inspector is a trailing sibling with a custom drag handle
+        //    rather than `.inspector(...)`, whose column-size negotiation
+        //    also fought the split view's constraints.
+        GeometryReader { geo in
+            let maxInspectorWidth = inspectorMaxWidth(for: geo.size.width)
+            let width = inspectorWidthBinding(maxWidth: maxInspectorWidth)
+            HStack(spacing: 0) {
+                HSplitView {
+                    sidebarColumn
+                    detail
+                        .frame(
+                            minWidth: Self.detailMinWidth,
+                            idealWidth: Self.detailMinWidth,
+                            maxWidth: .infinity,
+                            maxHeight: .infinity
+                        )
+                }
+                if state.showInspector {
+                    InspectorResizeHandle(
+                        width: width,
+                        minWidth: Self.inspectorMinWidth,
+                        maxWidth: maxInspectorWidth,
+                        defaultWidth: Self.inspectorDefaultWidth
+                    )
+                    NestedInspectorPane(state: state)
+                        .frame(width: width.wrappedValue)
+                }
             }
         }
         // Catch-all for drags that leave the outline (inspector, sidebar,
@@ -175,6 +197,25 @@ struct NestedListsWindowView: View {
                 NestedDetailsSheet(state: state, item: item)
             }
         }
+    }
+
+    // MARK: - Inspector width
+
+    /// Widest the inspector may grow while the detail pane keeps its minimum
+    /// width. The allowance covers the drag handle and the split-view divider.
+    private func inspectorMaxWidth(for totalWidth: CGFloat) -> CGFloat {
+        let sidebar = state.showSidebar ? Self.sidebarWidth : 0
+        let available = totalWidth - sidebar - Self.detailMinWidth - 4
+        return max(Self.inspectorMinWidth, min(Self.inspectorMaxWidth, available))
+    }
+
+    /// Keeps the stored width useful when the window shrinks: the value the
+    /// handle and pane see is always clamped to the current window budget.
+    private func inspectorWidthBinding(maxWidth: CGFloat) -> Binding<CGFloat> {
+        Binding(
+            get: { min(max(inspectorWidth, Self.inspectorMinWidth), maxWidth) },
+            set: { inspectorWidth = min(max($0, Self.inspectorMinWidth), maxWidth) }
+        )
     }
 
     // MARK: - Sidebar
@@ -1758,5 +1799,71 @@ struct WindowAccessor: NSViewRepresentable {
     }
     func updateNSView(_ nsView: WindowReportView, context: Context) {
         nsView.onWindow = onWindow
+    }
+}
+
+/// Draggable seam for the trailing inspector. The visible 1 pt rule sits in
+/// an 8 pt hit target so the cursor can grab it without a wider visual line.
+private struct InspectorResizeHandle: View {
+    @Binding var width: CGFloat
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+    let defaultWidth: CGFloat
+
+    @State private var dragStartWidth: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(width: 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                // Balance the cursor push/pop ourselves; `onHover` can stop
+                // firing when the inspector closes under the pointer.
+                guard inside != hovering else { return }
+                hovering = inside
+                if inside {
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if hovering {
+                    hovering = false
+                    NSCursor.pop()
+                }
+            }
+            .gesture(
+                // Global coordinates keep the translation steady even though
+                // the handle itself moves while the width changes.
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartWidth ?? width
+                        if dragStartWidth == nil { dragStartWidth = start }
+                        width = min(max(start - value.translation.width, minWidth), maxWidth)
+                    }
+                    .onEnded { _ in dragStartWidth = nil }
+            )
+            .onTapGesture(count: 2) {
+                width = defaultWidth
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Resize inspector")
+            .accessibilityValue(Text("\(Int(width)) points wide"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    width = min(width + 20, maxWidth)
+                case .decrement:
+                    width = max(width - 20, minWidth)
+                @unknown default:
+                    break
+                }
+            }
+            .help("Drag to resize the inspector; double-click to reset")
     }
 }
