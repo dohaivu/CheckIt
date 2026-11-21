@@ -23,10 +23,12 @@ struct CheckItApp: App {
     }
 
     // Menu-bar-only app (LSUIElement): AppDelegate owns the NSStatusItem.
-    // No window scenes here; the popover hosts QuickNoteMenuView.
+    // No window scenes here; the popover hosts QuickNoteMenuView. The Settings
+    // scene is what the standard macOS menu (and ⌘,) opens, so it must host the
+    // same view as the status menu's Settings window.
     var body: some Scene {
         Settings {
-            EmptyView()
+            SettingsView()
         }
     }
 
