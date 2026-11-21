@@ -57,6 +57,9 @@ struct NestedListsWindowView: View {
     @State private var noteStartsInPreview = false
     /// Trailing inspector width; clamped to the space the window can spare.
     @State private var inspectorWidth: CGFloat = NestedListsWindowView.inspectorDefaultWidth
+    /// Editor-bar viewport width, so its controls can stay centered when they
+    /// fit and scroll instead of clipping when they don't.
+    @State private var editorBarWidth: CGFloat = 0
 
     // MARK: - Window sizing
 
@@ -650,9 +653,11 @@ struct NestedListsWindowView: View {
         let sel = state.selectedId
         let node = sel.flatMap { state.indexById[$0] }
         let hasCollapsible = state.hasCollapsibleItems
-        // Plain centered row (no ScrollView): the ~12 buttons fit the 760pt
-        // detail minimum, and a scroll view would pin content left.
-        return HStack(spacing: 6) {
+        // Scroll instead of clipping: the full control set is wider than the
+        // 760pt detail minimum. Measuring the viewport keeps the row centered
+        // on wide windows and lets it scroll from the left on narrow ones.
+        return ScrollView(.horizontal) {
+            HStack(spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
@@ -944,9 +949,16 @@ struct NestedListsWindowView: View {
                     .frame(width: 220)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
+            .frame(minWidth: editorBarWidth, alignment: .center)
+        }
+        .scrollIndicators(.automatic)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            editorBarWidth = width
+        }
     }
 
     private func editorBtn(
