@@ -908,6 +908,11 @@ struct NestedRowView: View, Equatable {
                     }
                 }
                 HStack(spacing: 6) {
+                    if let date = dateLabel {
+                        Label(date.text, systemImage: "calendar")
+                            .font(.caption)
+                            .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
+                    }
                     if let s = summary, s.totalTaskCount > 0 {
                         Text("\(s.doneTaskCount)/\(s.totalTaskCount) done")
                             .font(.caption)
@@ -940,33 +945,24 @@ struct NestedRowView: View, Equatable {
                             .foregroundStyle(.secondary)
                             .help("Note")
                     }
+                    let tags: [TagItem] = item.tags
+                    ForEach(tags, id: \.id) { tag in
+                        // Android parity (compact TagPill): tinted label
+                        // icon plus name instead of a filled pill.
+                        HStack(spacing: 2) {
+                            Image(systemName: "tag.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
+                            Text(tag.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
                         .font(.callout).foregroundStyle(.secondary)
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
-                }
-                if dateLabel != nil || !item.tags.isEmpty {
-                    HStack(spacing: 6) {
-                        if let date = dateLabel {
-                            Label(date.text, systemImage: "calendar")
-                                .font(.caption)
-                                .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
-                        }
-                        let tags: [TagItem] = item.tags
-                        ForEach(tags, id: \.id) { tag in
-                            // Android parity (compact TagPill): tinted label
-                            // icon plus name instead of a filled pill.
-                            HStack(spacing: 2) {
-                                Image(systemName: "tag.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
-                                Text(tag.name)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
                 }
             }
         }
