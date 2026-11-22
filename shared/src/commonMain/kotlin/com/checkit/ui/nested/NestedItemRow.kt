@@ -864,7 +864,6 @@ internal fun NestedItemMetadataPreview(
     notePreviewLines: Int = NestedNotePreviewDefault
 ) {
     val hasNote = !item.note.isNullOrBlank()
-    val hasTags = item.tags.isNotEmpty()
     val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
@@ -892,6 +891,13 @@ internal fun NestedItemMetadataPreview(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (hasDateRange) {
+                DateRangePill(
+                    startDate = item.startDate,
+                    endDate = item.endDate,
+                    hasMissedDeadline = item.hasMissedDeadline(today())
+                )
+            }
             if (summary.totalTaskCount > 0) {
                 SummaryChip(buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
@@ -921,9 +927,8 @@ internal fun NestedItemMetadataPreview(
                     modifier = Modifier.size(14.dp)
                 )
             }
+            item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
         }
-        if (!hasNote && !hasTags && !hasDateRange && progress == null) return@Column
-
         if (hasNote && notePreviewLines != NestedNotePreviewNone) {
             Text(
                 text = remember(item.note) {
@@ -934,22 +939,6 @@ internal fun NestedItemMetadataPreview(
                 maxLines = nestedNotePreviewMaxLines(notePreviewLines),
                 overflow = TextOverflow.Ellipsis
             )
-        }
-        if (hasTags || hasDateRange) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (hasDateRange) {
-                    DateRangePill(
-                        startDate = item.startDate,
-                        endDate = item.endDate,
-                        hasMissedDeadline = item.hasMissedDeadline(today())
-                    )
-                }
-                item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
-            }
         }
     }
 }
