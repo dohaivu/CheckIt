@@ -1237,7 +1237,10 @@ struct NestedListsWindowView: View {
                                 if state.editingId != nil && state.editingId != row.id {
                                     state.commitEditing()
                                 }
-                                state.select(id: row.id)
+                                
+                                state.draft = nil
+                                state.editingId = nil
+                                state.selectedId = row.id
                                 state.showDeleteConfirm = true
                             } label: {
                                 Label("Delete", systemImage: "trash")
