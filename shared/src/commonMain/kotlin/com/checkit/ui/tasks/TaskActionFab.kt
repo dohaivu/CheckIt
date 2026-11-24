@@ -10,7 +10,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +28,10 @@ internal fun TaskActionFab(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        FloatingActionButton(onClick = { expanded = true }) {
+        FloatingActionButton(
+            onClick = { expanded = true },
+            shape = if (expanded) MaterialShapes.Cookie4Sided.toShape() else MaterialTheme.shapes.largeIncreased
+        ) {
             Icon(Icons.Default.Add, contentDescription = "Add")
         }
         DropdownMenu(

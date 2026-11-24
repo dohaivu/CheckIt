@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -239,7 +240,7 @@ internal fun NestedDocumentsScreen(
                     }
                     NestedEditorState.Loading -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            LoadingIndicator()
                         }
                     }
                     is NestedEditorState.Error -> {
@@ -250,7 +251,7 @@ internal fun NestedDocumentsScreen(
                     null -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (state.isListLoading) {
-                                CircularProgressIndicator()
+                                LoadingIndicator()
                             } else if (state.documents.isEmpty()) {
                                 Text(
                                     text = stringResource(Res.string.nested_documents_empty),

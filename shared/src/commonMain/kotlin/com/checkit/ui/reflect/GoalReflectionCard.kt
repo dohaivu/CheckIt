@@ -53,15 +53,17 @@ internal fun GoalReflectionCard(
     val color = state.focus.period.color()
     val gradient = state.focus.period.gradient()
 
+    val cardShape = MaterialTheme.shapes.large
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(gradient)
             .border(
                 width = 1.dp,
                 color = color.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(20.dp)
+                shape = cardShape
             )
             .clickable(onClick = onOpenEditor)
             .padding(16.dp)

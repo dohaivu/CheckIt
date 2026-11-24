@@ -12,8 +12,10 @@ plugins {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.addAll("-opt-in=kotlin.ExperimentalUnsignedTypes,kotlin.RequiresOptIn,kotlin.ExperimentalStdlibApi,kotlin.io.encoding.ExperimentalEncodingApi,kotlin.time.ExperimentalTime,kotlinx.cinterop.BetaInteropApi,kotlinx.serialization.ExperimentalSerializationApi",
-            "-Xexpect-actual-classes")
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.ExperimentalUnsignedTypes,kotlin.RequiresOptIn,kotlin.ExperimentalStdlibApi,kotlin.io.encoding.ExperimentalEncodingApi,kotlin.time.ExperimentalTime,kotlinx.cinterop.BetaInteropApi,kotlinx.serialization.ExperimentalSerializationApi,androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+            "-Xexpect-actual-classes"
+        )
     }
 
     android {

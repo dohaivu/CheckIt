@@ -279,7 +279,7 @@ internal fun MoodRow(
     var isExpanded by remember { mutableStateOf(!isEditMode) }
     var showFullEmojiPicker by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (isExpanded) 180f else 0f)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.small
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Selected moods row (Header/Toggle)
