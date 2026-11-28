@@ -124,6 +124,24 @@ class CopyNestedSubtreeUseCase(
 }
 
 /**
+ * Moves [itemId]'s subtree into the shared clipboard: the subtree is
+ * snapshotted first, then the source rows are deleted. The clip is committed
+ * only when the delete succeeds, so a failed cut leaves the previous clipboard
+ * content intact and never pretends the source is gone.
+ */
+class CutNestedSubtreeUseCase(
+    private val repository: CheckItRepository,
+    private val clipboard: NestedSubtreeClipboard
+) {
+    suspend operator fun invoke(tree: NestedDocumentTree, itemId: String): NestedSubtreeClip? {
+        val clip = captureNestedSubtree(tree, itemId) ?: return null
+        repository.deleteNestedItems(listOf(itemId))
+        clipboard.copy(clip)
+        return clip
+    }
+}
+
+/**
  * Inserts the clipboard's subtree as the last child of [parentId], or at the
  * end of the document root when [parentId] is null. Returns the number of
  * inserted rows (0 when the clipboard is empty).

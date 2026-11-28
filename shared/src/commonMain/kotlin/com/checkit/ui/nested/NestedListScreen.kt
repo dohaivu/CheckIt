@@ -203,6 +203,7 @@ internal fun NestedListScreen(
                         }
                     },
                     onCopySubtree = viewModel::copySelectedSubtree,
+                    onCutSubtree = viewModel::cutSelectedSubtree,
                     onPasteSubtree = { offsetDays -> viewModel.pasteSubtree(offsetDays) },
                     onDuplicate = { offsetDays, clearDates ->
                         viewModel.duplicateSelected(offsetDays, clearDates)

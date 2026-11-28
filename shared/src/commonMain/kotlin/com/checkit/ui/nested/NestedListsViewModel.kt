@@ -29,6 +29,7 @@ import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
@@ -225,6 +226,7 @@ class NestedListsViewModel(
     private val moveItemsUseCase: MoveNestedItemsUseCase,
     private val deleteItemsUseCase: DeleteNestedItemsUseCase,
     private val copySubtreeUseCase: CopyNestedSubtreeUseCase,
+    private val cutSubtreeUseCase: CutNestedSubtreeUseCase,
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
@@ -781,6 +783,31 @@ class NestedListsViewModel(
         )
     }
 
+    /**
+     * Moves the selected item and all of its descendants into the app
+     * clipboard: the source rows are deleted immediately, and a later paste in
+     * any document completes the move.
+     */
+    fun cutSelectedSubtree() {
+        val active = getActiveEditor() ?: return
+        val itemId = active.selectedItemId ?: return
+        viewModelScope.launch {
+            runCatching { cutSubtreeUseCase(active.tree, itemId) }
+                .onSuccess { clip ->
+                    if (clip == null) return@onSuccess
+                    clearStateInCutSubtree(active, itemId)
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            if (clip.itemCount == 1) "Cut item" else "Cut ${clip.itemCount} items"
+                        )
+                    )
+                }
+                .onFailure { error ->
+                    _events.tryEmit(UiEvent.ShowSnackbar(error.message ?: "Unable to cut subtree"))
+                }
+        }
+    }
+
     /** Pastes the clipboard under the selected item, or at the document root. */
     fun pasteSubtree(dateOffsetDays: Int = 0) {
         val active = getActiveEditor() ?: return
@@ -1059,6 +1086,41 @@ class NestedListsViewModel(
         _uiState.update { current ->
             val active = current.editor as? NestedEditorState.Active ?: return@update current
             current.copy(editor = action(active))
+        }
+    }
+
+    /**
+     * Drops selection, inline editing, drafts, note overlays and zoom state
+     * that pointed inside the subtree just cut. Zoom pops back to the cut
+     * root's parent. Skips the update if the user switched documents while the
+     * cut was running.
+     */
+    private fun clearStateInCutSubtree(source: NestedEditorState.Active, cutRootId: String) {
+        fun isCut(id: String): Boolean = cutRootId in ancestorChain(source.tree, id)
+        updateActiveEditor { current ->
+            if (current.documentId != source.documentId) return@updateActiveEditor current
+            current.copy(
+                selectedItemId = current.selectedItemId?.takeUnless(::isCut),
+                editingTextItemId = current.editingTextItemId?.takeUnless(::isCut),
+                zoomPath = if (current.zoomPath.any(::isCut)) {
+                    current.zoomPath.takeWhile { !isCut(it) }
+                } else current.zoomPath,
+                selection = if (current.selection.isActive) {
+                    current.selection.copy(
+                        selectedIds = current.selection.selectedIds.filterNot(::isCut).toSet()
+                    )
+                } else current.selection,
+                overlay = when (val overlay = current.overlay) {
+                    is NestedEditorOverlay.EditingNote ->
+                        if (isCut(overlay.itemId)) NestedEditorOverlay.None else overlay
+                    is NestedEditorOverlay.AddingItem -> {
+                        val draft = overlay.draft
+                        val anchoredInCut = listOfNotNull(draft.anchorId, draft.parentId).any(::isCut)
+                        if (anchoredInCut) NestedEditorOverlay.None else overlay
+                    }
+                    else -> overlay
+                }
+            )
         }
     }
 

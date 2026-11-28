@@ -773,6 +773,12 @@ struct NestedListsWindowView: View {
                     }
                     .disabled(sel == nil)
                     Button {
+                        if let id = sel { state.cutSubtree(id: id) }
+                    } label: {
+                        Label("Cut Subtree", systemImage: "scissors")
+                    }
+                    .disabled(sel == nil)
+                    Button {
                         if let id = sel { state.copySubtree(id: id) }
                     } label: {
                         Label("Copy Subtree", systemImage: "doc.on.doc.fill")
@@ -1204,6 +1210,11 @@ struct NestedListsWindowView: View {
                                 } label: {
                                     Label("Copy Subtree as Markdown", systemImage: "list.bullet.indent")
                                 }
+                            }
+                            Button {
+                                state.cutSubtree(id: row.id)
+                            } label: {
+                                Label("Cut Subtree", systemImage: "scissors")
                             }
                             Button {
                                 state.copySubtree(id: row.id)

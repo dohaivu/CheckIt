@@ -1494,6 +1494,37 @@ final class NestedEditorState: ObservableObject {
         }
     }
 
+    /// Cuts [id]'s subtree into the shared clipboard: the source rows are
+    /// deleted once the snapshot succeeds, so a later paste in any document
+    /// completes the move. Kept separate from the Markdown copy commands.
+    func cutSubtree(id: String) {
+        guard !selectedDocId.isEmpty else { return }
+        // Commit an open edit inside the cut subtree first so its text is not
+        // silently discarded with the rows.
+        if let editing = editingId, isDescendant(itemId: editing, of: id) {
+            commitEditing()
+        }
+        let clearsSelection = selectedId.map { isDescendant(itemId: $0, of: id) } ?? false
+        let clearsDraft = (draft?.anchorId).map { isDescendant(itemId: $0, of: id) } ?? false
+        // Zoom is a root-to-focus chain: if the cut root is in it, focus moves
+        // back to the cut root's parent.
+        let zoomCutIndex = zoomPath.firstIndex(of: id)
+        helper.cutSubtree(documentId: selectedDocId, itemId: id) { [weak self] count in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let cut = Int(truncating: count)
+                guard cut > 0 else { return }
+                self.hasSubtreeClipboard = self.helper.canPasteSubtree()
+                if clearsSelection { self.selectedId = nil }
+                if clearsDraft { self.draft = nil }
+                if let index = zoomCutIndex {
+                    self.zoomPath = Array(self.zoomPath.prefix(index))
+                }
+                self.showToast(cut == 1 ? "Cut item" : "Cut \(cut) items")
+            }
+        }
+    }
+
     /// Pastes the clipboard as the last child of [parentId], or at the
     /// document root when nil. The shared helper expands a collapsed target.
     func pasteSubtree(under parentId: String? = nil, dateOffsetDays: Int = 0) {

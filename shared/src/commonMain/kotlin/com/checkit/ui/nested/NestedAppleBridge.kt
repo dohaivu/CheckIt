@@ -30,6 +30,7 @@ import com.checkit.ui.tasks.PredefinedLabels
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
@@ -144,6 +145,7 @@ class NestedAppleHelper(
     private val moveItems: MoveNestedItemsUseCase,
     private val deleteItems: DeleteNestedItemsUseCase,
     private val copySubtreeUseCase: CopyNestedSubtreeUseCase,
+    private val cutSubtreeUseCase: CutNestedSubtreeUseCase,
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
@@ -564,6 +566,24 @@ class NestedAppleHelper(
         val tree = latestTrees[documentId]
         val clip = tree?.let { copySubtreeUseCase(it, itemId) }
         onDone(clip?.itemCount ?: 0)
+    }
+
+    /**
+     * Cuts [itemId]'s subtree in [documentId] into the shared clipboard by
+     * deleting the source rows. A later paste in any document completes the
+     * move. [onDone] receives the cut row count (0 on failure), on the Main
+     * thread.
+     */
+    fun cutSubtree(documentId: String, itemId: String, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        if (tree == null) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            val clip = runCatching { cutSubtreeUseCase(tree, itemId) }.getOrNull()
+            onDone(clip?.itemCount ?: 0)
+        }
     }
 
     /**

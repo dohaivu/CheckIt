@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ControlPointDuplicate
 import androidx.compose.material.icons.filled.DateRange
@@ -1070,6 +1071,7 @@ internal fun EditorToolbar(
     onAddToDailyPlan: () -> Unit,
     onCopyToTask: () -> Unit,
     onCopySubtree: () -> Unit,
+    onCutSubtree: () -> Unit,
     onPasteSubtree: (dateOffsetDays: Int) -> Unit,
     onDuplicate: (dateOffsetDays: Int, clearDates: Boolean) -> Unit,
     canPasteSubtree: Boolean,
@@ -1166,6 +1168,9 @@ internal fun EditorToolbar(
                     }
                     NestedMenuItem("Copy to Task", Icons.Default.ContentCopy, hasSelection) {
                         showMore = false; onCopyToTask()
+                    }
+                    NestedMenuItem("Cut subtree", Icons.Default.ContentCut, hasSelection) {
+                        showMore = false; onCutSubtree()
                     }
                     NestedMenuItem("Copy subtree", Icons.Default.FileCopy, hasSelection) {
                         showMore = false; onCopySubtree()

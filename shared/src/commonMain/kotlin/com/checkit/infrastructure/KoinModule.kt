@@ -40,6 +40,7 @@ import com.checkit.domain.usecase.CompleteDayCloseUseCase
 import com.checkit.domain.usecase.CompleteNoteUseCase
 import com.checkit.domain.usecase.CompleteTaskUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteDailyPlanItemUseCase
 import com.checkit.domain.usecase.DeleteJournalEntryUseCase
@@ -301,6 +302,7 @@ val provideInteractorModule = module {
     single { DeleteNestedItemsUseCase(get()) }
     single { NestedSubtreeClipboard() }
     single { CopyNestedSubtreeUseCase(get()) }
+    single { CutNestedSubtreeUseCase(get(), get()) }
     single { PasteNestedSubtreeUseCase(get(), get()) }
     single { DuplicateNestedItemUseCase(get()) }
     single { ExportNestedListToMarkdownUseCase() }
@@ -341,6 +343,7 @@ val provideInteractorModule = module {
             moveItems = get(),
             deleteItems = get(),
             copySubtreeUseCase = get(),
+            cutSubtreeUseCase = get(),
             pasteSubtreeUseCase = get(),
             duplicateItemUseCase = get(),
             subtreeClipboard = get(),
@@ -518,6 +521,7 @@ val provideViewModelModule = module {
             moveItemsUseCase = get(),
             deleteItemsUseCase = get(),
             copySubtreeUseCase = get(),
+            cutSubtreeUseCase = get(),
             pasteSubtreeUseCase = get(),
             duplicateItemUseCase = get(),
             subtreeClipboard = get(),
