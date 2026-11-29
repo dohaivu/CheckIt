@@ -64,6 +64,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -626,6 +627,31 @@ class MyDayViewModelTest {
         val running = assertIs<SprintState.Running>(vm.sprintManager.state.value)
         assertEquals(null, running.dailyPlanItemId)
         assertEquals("Original", running.description)
+    }
+
+    @Test
+    fun startSprintWith25mPresetMarksPomodoroAndClosesSheet() = runTest(dispatcher) {
+        val vm = createViewModel(sprintScope = backgroundScope)
+        vm.openQuickSprint()
+        assertTrue(vm.uiState.value.showQuickSprintSheet)
+
+        vm.startSprint(description = "Deep work", durationSeconds = 1500)
+        val running = assertIs<SprintState.Running>(vm.sprintManager.state.value)
+        assertTrue(running.isPomodoro)
+        assertEquals(1500, running.totalSeconds)
+        assertEquals(false, vm.uiState.value.showQuickSprintSheet)
+    }
+
+    @Test
+    fun startSprintWhileActiveKeepsQuickSprintSheetOpenAndEmitsSnackbar() = runTest(dispatcher) {
+        val vm = createViewModel(sprintScope = backgroundScope)
+        vm.startSprint(description = "First")
+        vm.openQuickSprint()
+
+        vm.startSprint(description = "Second")
+        assertTrue(vm.uiState.value.showQuickSprintSheet)
+        val event = vm.events.first()
+        assertEquals(com.checkit.ui.UiEvent.ShowSnackbar("A sprint is already in progress"), event)
     }
 
     private fun dailyPlanItem(

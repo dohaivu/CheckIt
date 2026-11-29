@@ -218,11 +218,17 @@ class MyDayViewModel(
 
     // Sprints
     fun executeFabAction(action: FabAction) = sprints.executeFabAction(action)
-    fun startSprint(taskId: String? = null, dailyPlanItemId: String? = null, description: String = "", tagIds: List<String> = emptyList()) = sprints.startSprint(taskId, dailyPlanItemId, description, tagIds)
+    fun startSprint(
+        taskId: String? = null,
+        dailyPlanItemId: String? = null,
+        description: String = "",
+        tagIds: List<String> = emptyList(),
+        durationSeconds: Int = 300
+    ) = sprints.startSprint(taskId, dailyPlanItemId, description, tagIds, durationSeconds)
     fun startSprintByItemId(itemId: String? = null) = sprints.startSprintByItemId(itemId)
-    fun startSprintWithTask(task: TaskItem) = sprints.startSprintWithTask(task)
-    fun startSprintWithChoice(choice: SprintChoice) = sprints.startSprintWithChoice(choice)
-    fun startSprintForItem(item: DailyPlanItem) = sprints.startSprintForItem(item)
+    fun startSprintWithTask(task: TaskItem, durationSeconds: Int = 300) = sprints.startSprintWithTask(task, durationSeconds)
+    fun startSprintWithChoice(choice: SprintChoice, durationSeconds: Int = 300) = sprints.startSprintWithChoice(choice, durationSeconds)
+    fun startSprintForItem(item: DailyPlanItem, durationSeconds: Int = 300) = sprints.startSprintForItem(item, durationSeconds)
     fun startSprintFromEditor() = sprints.startSprintFromEditor()
     fun openQuickSprint() = sprints.openQuickSprint()
     fun dismissQuickSprint() = sprints.dismissQuickSprint()

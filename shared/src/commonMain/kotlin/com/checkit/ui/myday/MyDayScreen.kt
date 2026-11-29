@@ -447,19 +447,6 @@ internal fun MyDayScreen(
                 }
             }
 
-            if (activeSprint != null && !onQuickPage) {
-                SprintBar(
-                    state = activeSprint,
-                    isPaused = sprintState is SprintState.Paused,
-                    onPause = viewModel::pauseSprint,
-                    onResume = viewModel::resumeSprint,
-                    onStop = viewModel::completeSprint,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
             AnimatedVisibility(
                 visible = state.showFloatingQuickAdd && activeSprint == null && !onQuickPage,
                 enter = fadeIn() + slideInVertically(
@@ -490,26 +477,14 @@ internal fun MyDayScreen(
             suggestedTasks = state.sprintSuggestedTasks,
             availableTags = state.tags,
             continueItem = state.continueSprintItem,
-            onStartSprint = { taskId, dailyPlanItemId, description, tagIds ->
-                viewModel.startSprint(taskId, dailyPlanItemId, description, tagIds)
+            onStartSprint = { taskId, dailyPlanItemId, description, tagIds, durationSeconds ->
+                viewModel.startSprint(taskId, dailyPlanItemId, description, tagIds, durationSeconds)
             },
             onStartSprintWithChoice = viewModel::startSprintWithChoice,
             onStartSprintWithTask = viewModel::startSprintWithTask,
             onNewTagClick = onNewTagClick,
             onDismiss = viewModel::dismissQuickSprint,
             suggestions = state.goalSuggestions
-        )
-    }
-
-    if (sprintState is SprintState.Finished) {
-        SprintCompletionDialog(
-            state = sprintState as SprintState.Finished,
-            onSaveWin = viewModel::saveSprintAsWin,
-            onSaveAndBreak = viewModel::saveAndBreak,
-            onContinueNewPomodoro = viewModel::continueNewPomodoro,
-            onStartPomodoro = viewModel::upgradeToPomodoro,
-            onStartNextPomodoro = viewModel::startNextPomodoro,
-            onDismiss = viewModel::dismissFinishedSprint
         )
     }
 

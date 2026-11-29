@@ -42,9 +42,24 @@ internal class SprintController(
         }
     }
 
-    fun startSprint(taskId: String? = null, dailyPlanItemId: String? = null, description: String = "", tagIds: List<String> = emptyList()) {
-        dismissQuickSprint()
-        if (!deps.sprintManager.startSprint(taskId, dailyPlanItemId, description, tagIds = tagIds)) {
+    fun startSprint(
+        taskId: String? = null,
+        dailyPlanItemId: String? = null,
+        description: String = "",
+        tagIds: List<String> = emptyList(),
+        durationSeconds: Int = DEFAULT_SPRINT_SECONDS
+    ) {
+        val started = deps.sprintManager.startSprint(
+            taskId = taskId,
+            dailyPlanItemId = dailyPlanItemId,
+            description = description,
+            durationSeconds = durationSeconds,
+            isPomodoro = durationSeconds >= POMODORO_THRESHOLD_SECONDS,
+            tagIds = tagIds
+        )
+        if (started) {
+            dismissQuickSprint()
+        } else {
             state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
         }
     }
@@ -64,34 +79,46 @@ internal class SprintController(
         )
     }
 
-    fun startSprintWithTask(task: TaskItem) {
-        dismissQuickSprint()
-        if (!deps.sprintManager.startSprint(task.id, null, task.name, tagIds = task.tags.map { it.id })) {
+    fun startSprintWithTask(task: TaskItem, durationSeconds: Int = DEFAULT_SPRINT_SECONDS) {
+        val started = deps.sprintManager.startSprint(
+            taskId = task.id,
+            dailyPlanItemId = null,
+            description = task.name,
+            durationSeconds = durationSeconds,
+            isPomodoro = durationSeconds >= POMODORO_THRESHOLD_SECONDS,
+            tagIds = task.tags.map { it.id }
+        )
+        if (started) {
+            dismissQuickSprint()
+        } else {
             state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
         }
     }
 
-    fun startSprintWithChoice(choice: SprintChoice) {
+    fun startSprintWithChoice(choice: SprintChoice, durationSeconds: Int = DEFAULT_SPRINT_SECONDS) {
         when (choice) {
-            is SprintChoice.Task -> startSprintWithTask(choice.task)
-            is SprintChoice.PlanItem -> startSprintForItem(choice.item)
+            is SprintChoice.Task -> startSprintWithTask(choice.task, durationSeconds)
+            is SprintChoice.PlanItem -> startSprintForItem(choice.item, durationSeconds)
         }
     }
 
-    fun startSprintForItem(item: DailyPlanItem) {
-        dismissQuickSprint()
+    fun startSprintForItem(item: DailyPlanItem, durationSeconds: Int = DEFAULT_SPRINT_SECONDS) {
         if (item.startTimeMinutes != null && item.status != DailyPlanItemStatus.Done) {
             startOngoingSprintForItem(item)
         } else {
             // If the item is already Done, we start a NEW session (new daily plan item) on finish.
             val itemId = if (item.status == DailyPlanItemStatus.Done) null else item.id
             val success = deps.sprintManager.startSprint(
-                item.taskId,
-                itemId,
-                item.title,
+                taskId = item.taskId,
+                dailyPlanItemId = itemId,
+                description = item.title,
+                durationSeconds = durationSeconds,
+                isPomodoro = durationSeconds >= POMODORO_THRESHOLD_SECONDS,
                 tagIds = item.tags.map { it.id }
             )
-            if (!success) {
+            if (success) {
+                dismissQuickSprint()
+            } else {
                 state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
             }
         }
@@ -105,8 +132,8 @@ internal class SprintController(
         val nowMillis = clock.now().toEpochMilliseconds()
 
         val elapsedSeconds = ((nowMillis - scheduledTimeMillis) / 1000).toInt()
-        val pomodoroDurationSeconds = 25 * 60
-        val gracePeriodSeconds = 5 * 60
+        val pomodoroDurationSeconds = POMODORO_THRESHOLD_SECONDS
+        val gracePeriodSeconds = DEFAULT_SPRINT_SECONDS
 
         val (durationSeconds, isPomodoro) = when {
             elapsedSeconds < 0 -> pomodoroDurationSeconds to true
@@ -124,7 +151,9 @@ internal class SprintController(
             startTimeEpochMillis = if (elapsedSeconds < 0) nowMillis else scheduledTimeMillis
         )
 
-        if (!success) {
+        if (success) {
+            dismissQuickSprint()
+        } else {
             state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
         }
     }
@@ -171,4 +200,9 @@ internal class SprintController(
     }
 
     fun dismissFinishedSprint() = deps.sprintManager.dismissFinished()
+
+    private companion object {
+        const val DEFAULT_SPRINT_SECONDS = 5 * 60
+        const val POMODORO_THRESHOLD_SECONDS = 25 * 60
+    }
 }
