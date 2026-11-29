@@ -618,33 +618,24 @@ private fun DailyPlanSection(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (enabled) {
-                                if (item.status == DailyPlanItemStatus.Planned && item.startTimeMinutes != null) {
-                                    IconButton(
-                                        onClick = { onStartOngoingSprint(item) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Bolt,
-                                            contentDescription = "Focus ongoing",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colorScheme.primary
-                                        )
-                                    }
-                                }
-
-                                if (item.status == DailyPlanItemStatus.Planned) {
-                                    IconButton(
-                                        onClick = { onStartSprint(item) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Schedule,
-                                            contentDescription = "Start Focus",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colorScheme.primary
-                                        )
-                                    }
+                            if (enabled && item.status == DailyPlanItemStatus.Planned) {
+                                val isTimed = item.startTimeMinutes != null
+                                IconButton(
+                                    onClick = {
+                                        if (isTimed) {
+                                            onStartOngoingSprint(item)
+                                        } else {
+                                            onStartSprint(item)
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bolt,
+                                        contentDescription = if (isTimed) "Focus ongoing" else "Start Focus",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = colorScheme.primary
+                                    )
                                 }
                             }
                         }

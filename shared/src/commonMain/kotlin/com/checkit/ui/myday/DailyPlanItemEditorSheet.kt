@@ -229,30 +229,27 @@ private fun DailyPlanItemSheetFooter(
                 }
             }
         } else if (state.source == DailyPlanItemSource.MyDayTask) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null) {
-                    Button(
-                        onClick = onStartOngoingSprint,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Focus ongoing")
-                    }
-                }
-
+                val isOngoing = state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null
                 Button(
-                    onClick = onStartSprint,
+                    onClick = if (isOngoing) onStartOngoingSprint else onStartSprint,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null)
+                    Icon(Icons.Default.Bolt, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text(if (state.status == DailyPlanItemStatus.Done) "Start new focus" else "Start focus")
+                    Text(
+                        when {
+                            isOngoing -> "Focus ongoing"
+                            state.status == DailyPlanItemStatus.Done -> "Start new focus"
+                            else -> "Start focus"
+                        }
+                    )
                 }
             }
         }

@@ -390,6 +390,14 @@ internal fun MyDayScreen(
                                 }
                             }
 
+                            val handleSprintClick: (DailyPlanItem) -> Unit = { item ->
+                                if (item.startTimeMinutes != null) {
+                                    viewModel.startOngoingSprintForItem(item)
+                                } else {
+                                    viewModel.startSprint(item.taskId, item.id, item.title)
+                                }
+                            }
+
                             when (state.selectedView) {
                                 MyDayView.Agenda -> MyDayAgenda(
                                     items = state.items,
@@ -400,7 +408,7 @@ internal fun MyDayScreen(
                                     onItemClick = { viewModel.openItemEditor(it, state.today) },
                                     onTaskClick = onTaskClick,
                                     onNoteClick = onNoteClick,
-                                    onSprintClick = viewModel::startSprint,
+                                    onSprintClick = handleSprintClick,
                                     modifier = Modifier.weight(1f)
                                 )
 
@@ -412,7 +420,7 @@ internal fun MyDayScreen(
                                     onItemClick = { viewModel.openItemEditor(it, state.today) },
                                     onTaskClick = onTaskClick,
                                     onNoteClick = onNoteClick,
-                                    onSprintClick = viewModel::startSprint,
+                                    onSprintClick = handleSprintClick,
                                     onCreateTask = viewModel::createFromTimelineRange,
                                     onItemTimeChange = viewModel::updateItemTime,
                                     onNoteTimeChange = onNoteTimeChange,
@@ -968,7 +976,7 @@ internal fun MyDayAgenda(
     onItemClick: (DailyPlanItem) -> Unit,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
-    onSprintClick: ((String?, String?, String) -> Unit)? = null,
+    onSprintClick: ((DailyPlanItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val projection = remember(items, notes, journalEntries) {
@@ -1043,7 +1051,7 @@ private fun MyDayTimeline(
     onItemClick: (DailyPlanItem) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
-    onSprintClick: ((String?, String?, String) -> Unit)? = null,
+    onSprintClick: ((DailyPlanItem) -> Unit)? = null,
     onCreateTask: (Int, Int) -> Unit,
     onItemTimeChange: (DailyPlanItem, Int, Int) -> Unit,
     onNoteTimeChange: (NoteItem, Int) -> Unit,
@@ -1118,9 +1126,7 @@ private fun MyDayTimeline(
 private fun SprintTrailingContent(
     item: DailyPlanItem,
     activeSprint: SprintState.Running?,
-    onSprintClick: ((String?, String?, String) -> Unit)?,
-    taskId: String? = item.taskId,
-    title: String = item.title
+    onSprintClick: ((DailyPlanItem) -> Unit)?
 ) {
     if (item.status == DailyPlanItemStatus.Done || onSprintClick == null) return
 
@@ -1137,7 +1143,7 @@ private fun SprintTrailingContent(
             PulsingDot(color = dotColor)
         }
     } else {
-        SprintButton(onClick = { onSprintClick(taskId, item.id, title) })
+        SprintButton(onClick = { onSprintClick(item) })
     }
 }
 

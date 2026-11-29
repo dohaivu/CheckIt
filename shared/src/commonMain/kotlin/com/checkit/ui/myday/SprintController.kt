@@ -71,26 +71,36 @@ internal class SprintController(
 
     fun startSprintWithChoice(choice: SprintChoice) {
         dismissQuickSprint()
-        val success = when (choice) {
-            is SprintChoice.Task -> deps.sprintManager.startSprint(
-                choice.task.id,
-                null,
-                choice.task.name,
-                tagIds = choice.task.tags.map { it.id }
-            )
-            is SprintChoice.PlanItem -> {
-                // If the item is already Done, we start a NEW session (new daily plan item) on finish.
-                val itemId = if (choice.item.status == DailyPlanItemStatus.Done) null else choice.item.id
-                deps.sprintManager.startSprint(
-                    choice.item.taskId,
-                    itemId,
-                    choice.item.title,
-                    tagIds = choice.item.tags.map { it.id }
+        when (choice) {
+            is SprintChoice.Task -> {
+                val success = deps.sprintManager.startSprint(
+                    choice.task.id,
+                    null,
+                    choice.task.name,
+                    tagIds = choice.task.tags.map { it.id }
                 )
+                if (!success) {
+                    state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
+                }
             }
-        }
-        if (!success) {
-            state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
+            is SprintChoice.PlanItem -> {
+                val item = choice.item
+                if (item.startTimeMinutes != null && item.status != DailyPlanItemStatus.Done) {
+                    startOngoingSprintForItem(item)
+                } else {
+                    // If the item is already Done, we start a NEW session (new daily plan item) on finish.
+                    val itemId = if (item.status == DailyPlanItemStatus.Done) null else item.id
+                    val success = deps.sprintManager.startSprint(
+                        item.taskId,
+                        itemId,
+                        item.title,
+                        tagIds = item.tags.map { it.id }
+                    )
+                    if (!success) {
+                        state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
+                    }
+                }
+            }
         }
     }
 
