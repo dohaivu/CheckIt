@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -117,7 +116,6 @@ internal fun TaskEditorSheet(
                                 onStatusChange = actions.dailyPlan.onStatus,
                                 onDelete = actions.dailyPlan.onDelete,
                                 onStartSprint = actions.dailyPlan.onStartSprint,
-                                onStartOngoingSprint = actions.dailyPlan.onStartOngoingSprint,
                                 recentLabels = recentLabels,
                                 enabled = editor.isFormEditable()
                             )
@@ -504,7 +502,6 @@ private fun DailyPlanSection(
     onStatusChange: () -> Unit,
     onDelete: (String) -> Unit,
     onStartSprint: (DailyPlanItem) -> Unit,
-    onStartOngoingSprint: (DailyPlanItem) -> Unit,
     recentLabels: List<String>,
     enabled: Boolean = true
 ) {
@@ -619,20 +616,13 @@ private fun DailyPlanSection(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (enabled && item.status == DailyPlanItemStatus.Planned) {
-                                val isTimed = item.startTimeMinutes != null
                                 IconButton(
-                                    onClick = {
-                                        if (isTimed) {
-                                            onStartOngoingSprint(item)
-                                        } else {
-                                            onStartSprint(item)
-                                        }
-                                    },
+                                    onClick = { onStartSprint(item) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Bolt,
-                                        contentDescription = if (isTimed) "Focus ongoing" else "Start Focus",
+                                        contentDescription = "Start Focus",
                                         modifier = Modifier.size(18.dp),
                                         tint = colorScheme.primary
                                     )

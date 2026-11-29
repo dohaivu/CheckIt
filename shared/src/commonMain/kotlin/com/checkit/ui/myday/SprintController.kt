@@ -70,46 +70,32 @@ internal class SprintController(
     }
 
     fun startSprintWithChoice(choice: SprintChoice) {
-        dismissQuickSprint()
         when (choice) {
-            is SprintChoice.Task -> {
-                val success = deps.sprintManager.startSprint(
-                    choice.task.id,
-                    null,
-                    choice.task.name,
-                    tagIds = choice.task.tags.map { it.id }
-                )
-                if (!success) {
-                    state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
-                }
-            }
-            is SprintChoice.PlanItem -> {
-                val item = choice.item
-                if (item.startTimeMinutes != null && item.status != DailyPlanItemStatus.Done) {
-                    startOngoingSprintForItem(item)
-                } else {
-                    // If the item is already Done, we start a NEW session (new daily plan item) on finish.
-                    val itemId = if (item.status == DailyPlanItemStatus.Done) null else item.id
-                    val success = deps.sprintManager.startSprint(
-                        item.taskId,
-                        itemId,
-                        item.title,
-                        tagIds = item.tags.map { it.id }
-                    )
-                    if (!success) {
-                        state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
-                    }
-                }
-            }
+            is SprintChoice.Task -> startSprintWithTask(choice.task)
+            is SprintChoice.PlanItem -> startSprintForItem(choice.item)
         }
     }
 
     fun startSprintForItem(item: DailyPlanItem) {
-        val tasks = state.uiState.value.tasks
-        startSprintWithChoice(SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }))
+        dismissQuickSprint()
+        if (item.startTimeMinutes != null && item.status != DailyPlanItemStatus.Done) {
+            startOngoingSprintForItem(item)
+        } else {
+            // If the item is already Done, we start a NEW session (new daily plan item) on finish.
+            val itemId = if (item.status == DailyPlanItemStatus.Done) null else item.id
+            val success = deps.sprintManager.startSprint(
+                item.taskId,
+                itemId,
+                item.title,
+                tagIds = item.tags.map { it.id }
+            )
+            if (!success) {
+                state.sendEvent(UiEvent.ShowSnackbar("A sprint is already in progress"))
+            }
+        }
     }
 
-    fun startOngoingSprintForItem(item: DailyPlanItem) {
+    private fun startOngoingSprintForItem(item: DailyPlanItem) {
         val startTimeMinutes = item.startTimeMinutes ?: return
 
         val date = LocalDate.fromEpochDays(item.dateEpochDays)
@@ -141,21 +127,12 @@ internal class SprintController(
         }
     }
 
-    fun startNewSprintFromEditor() {
+    fun startSprintFromEditor() {
         val editor = state.uiState.value.itemEditor ?: return
         val itemId = editor.itemId ?: return
         val planItem = state.uiState.value.items.firstOrNull { it.id == itemId } ?: return
 
         startSprintForItem(planItem)
-        state.update { it.copy(itemEditor = null) }
-    }
-
-    fun startOngoingSprintFromEditor() {
-        val editor = state.uiState.value.itemEditor ?: return
-        val itemId = editor.itemId ?: return
-        val planItem = state.uiState.value.items.firstOrNull { it.id == itemId } ?: return
-
-        startOngoingSprintForItem(planItem)
         state.update { it.copy(itemEditor = null) }
     }
 

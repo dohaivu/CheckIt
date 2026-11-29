@@ -45,8 +45,7 @@ data class TaskEditorActions(
         val onLabelChange: (String) -> Unit,
         val onStatus: () -> Unit,
         val onDelete: (String) -> Unit,
-        val onStartSprint: (DailyPlanItem) -> Unit,
-        val onStartOngoingSprint: (DailyPlanItem) -> Unit
+        val onStartSprint: (DailyPlanItem) -> Unit
     )
 
     data class SubTask(

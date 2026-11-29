@@ -68,7 +68,6 @@ internal fun DailyPlanItemEditorSheet(
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
     onStartSprint: () -> Unit,
-    onStartOngoingSprint: () -> Unit,
     onUpgradeToTask: () -> Unit,
     recentLabels: List<String> = emptyList(),
     suggestions: List<String> = emptyList(),
@@ -119,8 +118,7 @@ internal fun DailyPlanItemEditorSheet(
             state = state,
             enabled = enabled,
             onAdd = onAdd,
-            onStartSprint = onStartSprint,
-            onStartOngoingSprint = onStartOngoingSprint
+            onStartSprint = onStartSprint
         )
     }
 }
@@ -209,8 +207,7 @@ private fun DailyPlanItemSheetFooter(
     state: DailyPlanItemEditorState,
     enabled: Boolean,
     onAdd: () -> Unit,
-    onStartSprint: () -> Unit,
-    onStartOngoingSprint: () -> Unit
+    onStartSprint: () -> Unit
 ) {
     if (enabled) {
         if (state.isAddMode) {
@@ -238,7 +235,7 @@ private fun DailyPlanItemSheetFooter(
             ) {
                 val isOngoing = state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null
                 Button(
-                    onClick = if (isOngoing) onStartOngoingSprint else onStartSprint,
+                    onClick = onStartSprint,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Bolt, contentDescription = null)

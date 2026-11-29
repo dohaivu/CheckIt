@@ -484,10 +484,6 @@ fun CheckItApp(
                                     onStartSprint = { item ->
                                         viewModels.myDay.startSprintForItem(item)
                                         viewModels.task.dismissEditor()
-                                    },
-                                    onStartOngoingSprint = { item ->
-                                        viewModels.myDay.startOngoingSprintForItem(item)
-                                        viewModels.task.dismissEditor()
                                     }
                                 ),
                                 subTask = TaskEditorActions.SubTask(
@@ -528,8 +524,7 @@ fun CheckItApp(
                             onAdd = viewModels.myDay::addDailyPlan,
                             onDelete = viewModels.myDay::deleteDailyPlan,
                             onDuplicate = viewModels.myDay::duplicateDailyPlanItem,
-                            onStartSprint = viewModels.myDay::startNewSprintFromEditor,
-                            onStartOngoingSprint = viewModels.myDay::startOngoingSprintFromEditor,
+                            onStartSprint = viewModels.myDay::startSprintFromEditor,
                             onUpgradeToTask = {
                                 val current = myDayUiState.itemEditor
                                 viewModels.myDay.dismissDailyPlanEditor()

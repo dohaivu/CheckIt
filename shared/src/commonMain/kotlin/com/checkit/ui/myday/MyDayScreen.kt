@@ -390,13 +390,7 @@ internal fun MyDayScreen(
                                 }
                             }
 
-                            val handleSprintClick: (DailyPlanItem) -> Unit = { item ->
-                                if (item.startTimeMinutes != null) {
-                                    viewModel.startOngoingSprintForItem(item)
-                                } else {
-                                    viewModel.startSprint(item.taskId, item.id, item.title)
-                                }
-                            }
+                            val handleSprintClick: (DailyPlanItem) -> Unit = viewModel::startSprintForItem
 
                             when (state.selectedView) {
                                 MyDayView.Agenda -> MyDayAgenda(
