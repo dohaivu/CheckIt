@@ -1,5 +1,6 @@
 package com.checkit.ui.myday
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -48,8 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.cancel
@@ -292,22 +295,69 @@ fun SprintBar(
 @Composable
 internal fun PulsingDot(
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 10.dp
 ) {
-    val infiniteTransition = rememberInfiniteTransition()
-    val alpha by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "PulsingDotTransition")
+
+    // Outer radiating halo scale animation (expands from core size up to 2.2x)
+    val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 0.3f,
+        targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(800),
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseScale"
+    )
+
+    // Outer halo alpha animation (fades out as it expands outward)
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseAlpha"
+    )
+
+    // Subtle inner core breathing alpha (organic live status effect)
+    val coreAlpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
-        )
+        ),
+        label = "coreAlpha"
     )
+
+    val coreSize = size * 0.6f
+
     Box(
-        modifier
-            .size(8.dp)
-            .background(color.copy(alpha = alpha), CircleShape)
-    )
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        // Outer radiating halo ring
+        Box(
+            modifier = Modifier
+                .size(coreSize)
+                .graphicsLayer {
+                    scaleX = pulseScale
+                    scaleY = pulseScale
+                    alpha = pulseAlpha
+                }
+                .background(color, CircleShape)
+        )
+
+        // Inner solid core dot
+        Box(
+            modifier = Modifier
+                .size(coreSize)
+                .background(color.copy(alpha = coreAlpha), CircleShape)
+        )
+    }
 }
 
 @Composable
