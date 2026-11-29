@@ -33,6 +33,7 @@ class NestedListJsonTest {
             calloutIcon = "warning",
             calloutLayout = com.checkit.domain.NestedCalloutLayout.Text,
             guideDot = GuideDot.fromSymbolKey("lightbulb"),
+            guideStyle = com.checkit.domain.NestedGuideStyle.Dashed,
             numberingStyle = com.checkit.domain.NestedNumberingStyle.Decimal,
             createdAtMillis = 1000L,
             updatedAtMillis = 2000L
@@ -78,6 +79,7 @@ class NestedListJsonTest {
         assertEquals("warning", decoded.items[0].calloutIcon)
         assertEquals("Text", decoded.items[0].calloutLayout)
         assertEquals("sym:lightbulb", decoded.items[0].guideDot)
+        assertEquals("Dashed", decoded.items[0].guideStyle)
         assertEquals("🔥", decoded.items[0].children[0].guideDot)
         assertEquals("decimal", decoded.items[0].numberingStyle)
         assertEquals("decimal", decoded.document.numberingStyle)
@@ -101,6 +103,7 @@ class NestedListJsonTest {
 
         assertEquals("Old row", decoded.items[0].text)
         assertEquals(null, decoded.items[0].guideDot)
+        assertEquals("Solid", decoded.items[0].guideStyle)
         assertEquals(null, decoded.items[0].borderWidth)
         assertEquals("none", decoded.items[0].numberingStyle)
         assertEquals("none", decoded.document.numberingStyle)

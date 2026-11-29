@@ -50,6 +50,7 @@ import com.checkit.domain.NestedBorderWidth
 import com.checkit.domain.NestedCalloutLayout
 import com.checkit.domain.NestedCalloutStyle
 import com.checkit.domain.NestedColorToken
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedNumberingStyle
 import com.checkit.domain.NestedTextStyle
@@ -495,9 +496,11 @@ internal fun BorderMenu(
 internal fun GuideMenu(
     guideDot: String?,
     guideDotColor: NestedColorToken?,
+    guideStyle: NestedGuideStyle,
     numberingStyle: NestedNumberingStyle,
     onDotChange: (String?) -> Unit,
     onColorChange: (NestedColorToken) -> Unit,
+    onGuideStyleChange: (NestedGuideStyle) -> Unit,
     onNumberingStyleChange: (NestedNumberingStyle) -> Unit,
     onChooseEmoji: () -> Unit,
     onChooseSymbol: () -> Unit
@@ -584,6 +587,27 @@ internal fun GuideMenu(
                         ) {
                             expanded = false
                             onNumberingStyleChange(style)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Guide line",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedGuideStyle.entries.forEach { style ->
+                        SelectableChip(
+                            label = style.displayName(),
+                            selected = guideStyle == style
+                        ) {
+                            expanded = false
+                            onGuideStyleChange(style)
                         }
                     }
                 }

@@ -128,6 +128,7 @@ import com.checkit.domain.NestedBorderWidth
 import com.checkit.domain.NestedCalloutStyle
 import com.checkit.domain.NestedCalloutLayout
 import com.checkit.domain.NestedColorToken
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedItemNode
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedTextStyle
@@ -299,6 +300,7 @@ internal fun NestedFormattingBar(
     onPriorityChange: (TaskPriority) -> Unit,
     onGuideDotChange: (String?) -> Unit,
     onGuideDotColorChange: (NestedColorToken?) -> Unit,
+    onGuideStyleChange: (NestedGuideStyle) -> Unit,
     onNumberingStyleChange: (NestedNumberingStyle) -> Unit,
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
@@ -367,9 +369,11 @@ internal fun NestedFormattingBar(
             GuideMenu(
                 guideDot = item.guideDot,
                 guideDotColor = item.guideDotColor,
+                guideStyle = item.guideStyle,
                 numberingStyle = item.numberingStyle,
                 onDotChange = { emoji -> onGuideDotChange(emoji) },
                 onColorChange = { token -> onGuideDotColorChange(token.takeIf { it != NestedColorToken.Default }) },
+                onGuideStyleChange = onGuideStyleChange,
                 onNumberingStyleChange = onNumberingStyleChange,
                 onChooseEmoji = { showEmojiPicker = true },
                 onChooseSymbol = { showSymbolPicker = true }

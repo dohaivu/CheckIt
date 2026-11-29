@@ -4,6 +4,7 @@ import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
 import com.checkit.domain.NestedDocument
 import com.checkit.domain.NestedDocumentTree
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedItemMove
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedItemNode
@@ -300,6 +301,13 @@ class UpdateNestedItemGuideDotColorUseCase(
 ) {
     suspend operator fun invoke(itemId: String, guideDotColor: NestedColorToken?) =
         repository.updateNestedItemGuideDotColor(itemId, guideDotColor)
+}
+
+class UpdateNestedItemGuideStyleUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, guideStyle: NestedGuideStyle) =
+        repository.updateNestedItemGuideStyle(itemId, guideStyle)
 }
 
 class UpdateNestedItemNumberingStyleUseCase(

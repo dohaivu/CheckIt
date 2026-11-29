@@ -10,6 +10,7 @@ import com.checkit.domain.NestedCalloutStyle
 import com.checkit.domain.NestedCalloutLayout
 import com.checkit.domain.NestedDocument
 import com.checkit.domain.NestedDocumentTree
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedItemNode
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedSortOrder
@@ -55,6 +56,7 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
 import com.checkit.domain.NestedNumberingStyle
@@ -132,6 +134,7 @@ class NestedAppleHelper(
     private val updateItemPriority: UpdateNestedItemPriorityUseCase,
     private val updateItemGuideDot: UpdateNestedItemGuideDotUseCase,
     private val updateItemGuideDotColor: UpdateNestedItemGuideDotColorUseCase,
+    private val updateItemGuideStyle: UpdateNestedItemGuideStyleUseCase,
     private val updateItemNumberingStyle: UpdateNestedItemNumberingStyleUseCase,
     private val updateDocumentNumberingStyle: UpdateNestedDocumentNumberingStyleUseCase,
     private val updateItemTags: UpdateNestedItemTagsUseCase,
@@ -378,6 +381,12 @@ class NestedAppleHelper(
                 )
             }
         }
+    }
+
+    /** Vertical guide stroke style; unknown names are ignored. */
+    fun updateGuideStyleByName(itemId: String, styleName: String) {
+        val style = runCatching { NestedGuideStyle.valueOf(styleName) }.getOrNull() ?: return
+        scope.launch { runCatching { updateItemGuideStyle(itemId, style) } }
     }
 
     /** Sets numbering style for the row's direct children. */

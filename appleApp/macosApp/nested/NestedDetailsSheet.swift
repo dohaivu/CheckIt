@@ -725,8 +725,8 @@ struct NestedFormattingBar: View {
                 )
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Guide dot and color")
-            .help("Guide dot and color")
+            .accessibilityLabel("Guide dot, line and color")
+            .help("Guide dot, line and color")
             .popover(isPresented: $showGuidePicker, arrowEdge: .bottom) {
                 NestedGuidePickerView(
                     item: item,
@@ -735,6 +735,9 @@ struct NestedFormattingBar: View {
                     },
                     onGuideDotColor: { color in
                         state.updateGuideDotColor(id: item.id, color: color)
+                    },
+                    onGuideStyle: { style in
+                        state.updateGuideStyle(id: item.id, style: style)
                     },
                     onNumberingStyle: { styleKey in
                         state.setNumberingStyle(id: item.id, styleKey: styleKey)
@@ -1254,6 +1257,7 @@ struct NestedGuidePickerView: View {
     let item: NestedListItem
     let onGuideDot: (String?) -> Void
     let onGuideDotColor: (NestedColorToken?) -> Void
+    let onGuideStyle: (NestedGuideStyle) -> Void
     let onNumberingStyle: (String) -> Void
     let onShowEmojiPicker: () -> Void
     let onShowSymbolPicker: () -> Void
@@ -1269,6 +1273,13 @@ struct NestedGuidePickerView: View {
                 }
                 NestedPickerRow(title: GuideDot.shared.symbolKey(raw: item.guideDot) == nil ? "Choose symbol…" : "Change symbol…", selected: GuideDot.shared.symbolKey(raw: item.guideDot) != nil) {
                     onShowSymbolPicker()
+                }
+            }
+            NestedPickerColumn(title: "Line") {
+                ForEach(NestedGuideStyle.entries, id: \.self) { style in
+                    NestedPickerRow(title: style.displayName(), selected: item.guideStyle == style) {
+                        onGuideStyle(style)
+                    }
                 }
             }
             NestedPickerColumn(title: "Children") {

@@ -1024,6 +1024,10 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     }
     override suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?) {}
     override suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {}
+    val guideStyleByItemId = mutableMapOf<String, com.checkit.domain.NestedGuideStyle>()
+    override suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: com.checkit.domain.NestedGuideStyle) {
+        guideStyleByItemId[itemId] = guideStyle
+    }
     val numberingStyleByItemId = mutableMapOf<String, com.checkit.domain.NestedNumberingStyle>()
     override suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: com.checkit.domain.NestedNumberingStyle) {
         numberingStyleByItemId[itemId] = numberingStyle

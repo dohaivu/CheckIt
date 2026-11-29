@@ -528,6 +528,9 @@ internal fun NestedListScreen(
                             onGuideDotColorChange = { color ->
                                 viewModel.updateItemGuideDotColor(selectedItem.id, color)
                             },
+                            onGuideStyleChange = { style ->
+                                viewModel.updateItemGuideStyle(selectedItem.id, style)
+                            },
                             onNumberingStyleChange = { style ->
                                 viewModel.updateItemNumberingStyle(selectedItem.id, style)
                             },

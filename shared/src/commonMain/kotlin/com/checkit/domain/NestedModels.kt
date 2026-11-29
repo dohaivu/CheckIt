@@ -143,6 +143,25 @@ enum class NestedBorderWidth {
 }
 
 /**
+ * Stroke style for a row's owned vertical guide segments. Persisted by [name]
+ * in Room and sync payloads; entries are append-only and an unknown value
+ * reads back as [Solid].
+ *
+ * The style follows guide ownership: a row's style applies to the line
+ * descending from its dot and to the indent guide at that depth for every
+ * descendant, mirroring [NestedListItem.guideDotColor]. The dot and its ring
+ * stay solid.
+ */
+enum class NestedGuideStyle {
+    Solid,
+    Dashed,
+    Dotted;
+
+    /** Picker label; the enum name is the persisted value. */
+    fun displayName(): String = name
+}
+
+/**
  * Visual frame for one nested row. Persisted by [name], so entries must never
  * be renamed or removed; an unknown value reads back as [None].
  *
@@ -474,6 +493,11 @@ data class NestedListItem(
     val calloutLayout: NestedCalloutLayout? = null,
     /** Optional palette override for this row's dot and owned guide segments. */
     val guideDotColor: NestedColorToken? = null,
+    /**
+     * Stroke style for this row's owned vertical guide segments. Descendants'
+     * indent guides at this row's depth inherit it, mirroring [guideDotColor].
+     */
+    val guideStyle: NestedGuideStyle = NestedGuideStyle.Solid,
     /**
      * Emoji or `AppSymbols` key drawn in the row's guide dot instead of the
      * default ring/dot. Null keeps the standard guide. Symbol keys are stored

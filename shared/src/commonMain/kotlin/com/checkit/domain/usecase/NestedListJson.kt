@@ -72,6 +72,7 @@ data class NestedItemExportData(
     val calloutIcon: String? = null,
     val calloutLayout: String? = null,
     val guideDotColor: String? = null,
+    val guideStyle: String = "Solid",
     val guideDot: String? = null,
     val numberingStyle: String = "none",
     val startDate: String? = null,
@@ -128,6 +129,7 @@ fun NestedItemNode.toExportData(): NestedItemExportData =
             ?.takeIf { item.callout != NestedCalloutStyle.None }
             ?.name,
         guideDotColor = item.guideDotColor?.name,
+        guideStyle = item.guideStyle.name,
         guideDot = item.guideDot,
         numberingStyle = item.numberingStyle.key,
         startDate = item.startDate?.toString(),

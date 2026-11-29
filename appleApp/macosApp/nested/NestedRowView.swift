@@ -206,6 +206,29 @@ func nestedGuideBaseColor(_ depth: Int, override: NestedColorToken?) -> Color {
     return color
 }
 
+extension NestedGuideStyle {
+    /// Dash lengths in points matching `NestedGuideStyle.toPathEffect` in
+    /// NestedItemRow.kt so Compose and SwiftUI share one pattern.
+    var guideDash: [CGFloat] {
+        switch self {
+        case NestedGuideStyle.dashed: return [4.5, 3]
+        case NestedGuideStyle.dotted: return [0.5, 2.8]
+        default: return []
+        }
+    }
+}
+
+/// One vertical guide segment drawn as a stroked path so dashed and dotted
+/// styles are possible; the default solid style is the same 1pt line as before.
+struct NestedGuideLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
+    }
+}
+
 private let nestedDateFormatter: DateFormatter = {
     let fmt = DateFormatter()
     fmt.dateStyle = .medium
@@ -268,11 +291,15 @@ struct NestedRowView: View, Equatable {
             // Indent guides, sharing one x per depth (slightly right of
             // cell center) — the toggle column below uses the same grid.
             ForEach(0..<row.depth, id: \.self) { level in
-                Rectangle()
-                    .fill(nestedGuideColor(
-                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                        emphasized: level == spineLevel
-                    ))
+                let style = row.ancestorGuideStyles[level]
+                NestedGuideLine()
+                    .stroke(
+                        nestedGuideColor(
+                            nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                            emphasized: level == spineLevel
+                        ),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                    )
                     .frame(width: 1)
                     .padding(.leading, 10)
                     .frame(width: 16, alignment: .leading)
@@ -470,8 +497,11 @@ struct NestedRowView: View, Equatable {
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
             if row.node.hasChildren && !item.collapsed {
-                Rectangle()
-                    .fill(nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot))
+                NestedGuideLine()
+                    .stroke(
+                        nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: item.guideStyle.guideDash)
+                    )
                     .frame(width: 1)
                     .padding(.top, guideRingBottom)
                     .padding(.leading, CGFloat(row.depth * 16) + 10)

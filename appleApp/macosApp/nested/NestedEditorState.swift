@@ -75,6 +75,8 @@ struct NestedRow: Identifiable, Equatable {
     let depth: Int
     /// Palette overrides owned by ancestor spines, indexed by their depth.
     let ancestorGuideColors: [NestedColorToken?]
+    /// Stroke styles owned by ancestor spines, indexed by their depth.
+    let ancestorGuideStyles: [NestedGuideStyle]
     let node: NestedItemNode
     /// Self or any ancestor checked (Android `isInCheckedBranch` parity).
     let isInCheckedBranch: Bool
@@ -97,6 +99,7 @@ struct NestedRow: Identifiable, Equatable {
         lhs.id == rhs.id
             && lhs.depth == rhs.depth
             && lhs.ancestorGuideColors == rhs.ancestorGuideColors
+            && lhs.ancestorGuideStyles == rhs.ancestorGuideStyles
             && lhs.isInCheckedBranch == rhs.isInCheckedBranch
             && lhs.isContext == rhs.isContext
             && lhs.summaryRenderKey == rhs.summaryRenderKey
@@ -625,8 +628,8 @@ final class NestedEditorState: ObservableObject {
         let contextIds = Set(projection?.contextIds ?? [])
         let roots: [NestedItemNode] = projection?.roots ?? zoomRoots
         var out: [NestedRow] = []
-        var stack = roots.reversed().map { ($0, 0, false, [NestedColorToken?]()) }
-        while let (node, depth, ancestorChecked, ancestorGuideColors) = stack.popLast() {
+        var stack = roots.reversed().map { ($0, 0, false, [NestedColorToken?](), [NestedGuideStyle]()) }
+        while let (node, depth, ancestorChecked, ancestorGuideColors, ancestorGuideStyles) = stack.popLast() {
             let inCheckedBranch = ancestorChecked || node.item.checked
             let summary = helper.summaryFor(tree: tree, itemId: node.item.id)
             let numberingStyle = node.item.parentId.flatMap { nodeIndex[$0]?.item.numberingStyle }
@@ -640,6 +643,7 @@ final class NestedEditorState: ObservableObject {
                     index: out.count,
                     depth: depth,
                     ancestorGuideColors: ancestorGuideColors,
+                    ancestorGuideStyles: ancestorGuideStyles,
                     node: node,
                     isInCheckedBranch: inCheckedBranch,
                     isContext: contextIds.contains(node.item.id),
@@ -651,7 +655,7 @@ final class NestedEditorState: ObservableObject {
             )
             if !node.item.collapsed {
                 for child in node.children.reversed() {
-                    stack.append((child, depth + 1, inCheckedBranch, ancestorGuideColors + [node.item.guideDotColor]))
+                    stack.append((child, depth + 1, inCheckedBranch, ancestorGuideColors + [node.item.guideDotColor], ancestorGuideStyles + [node.item.guideStyle]))
                 }
             }
         }
@@ -1353,6 +1357,10 @@ final class NestedEditorState: ObservableObject {
 
     func updateGuideDotColor(id: String, color: NestedColorToken?) {
         helper.updateGuideDotColorByName(itemId: id, guideDotColorName: color?.name)
+    }
+
+    func updateGuideStyle(id: String, style: NestedGuideStyle) {
+        helper.updateGuideStyleByName(itemId: id, styleName: style.name)
     }
 
     /// Sets numbering style for direct children.

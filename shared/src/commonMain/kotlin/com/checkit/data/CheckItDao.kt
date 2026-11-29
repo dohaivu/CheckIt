@@ -1312,6 +1312,13 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
+    @Query("UPDATE nested_list_items SET guideStyle = :guideStyle, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
+    suspend fun updateNestedItemGuideStyle(
+        itemId: String,
+        guideStyle: String,
+        updatedAtMillis: Long
+    )
+
     @Query("UPDATE nested_list_items SET numberingStyle = :numberingStyle, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemNumberingStyle(
         itemId: String,

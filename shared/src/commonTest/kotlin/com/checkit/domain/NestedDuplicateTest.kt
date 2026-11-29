@@ -112,6 +112,7 @@ class NestedDuplicateTest {
             calloutTitle = "Tip",
             guideDot = "⭐️",
             guideDotColor = NestedColorToken.Purple,
+            guideStyle = NestedGuideStyle.Dashed,
             numberingStyle = NestedNumberingStyle.Decimal,
             startDate = LocalDate(2026, 11, 7),
             endDate = LocalDate(2026, 11, 8),
@@ -146,6 +147,7 @@ class NestedDuplicateTest {
         assertEquals(source.calloutTitle, duplicate.calloutTitle)
         assertEquals(source.guideDot, duplicate.guideDot)
         assertEquals(source.guideDotColor, duplicate.guideDotColor)
+        assertEquals(source.guideStyle, duplicate.guideStyle)
         assertEquals(source.numberingStyle, duplicate.numberingStyle)
         assertEquals(NestedNumberingStyle.Decimal, duplicate.numberingStyle)
         assertEquals(source.startDate, duplicate.startDate)

@@ -87,6 +87,7 @@ class NestedSyncDocumentTest {
             calloutIcon = "lightbulb",
             calloutLayout = "Rail",
             guideDot = GuideDot.fromSymbolKey("star"),
+            guideStyle = "Dashed",
             numberingStyle = "decimal",
             startDateEpochDays = 20000,
             endDateEpochDays = 20001,
@@ -125,6 +126,7 @@ class NestedSyncDocumentTest {
         assertEquals("lightbulb", remote?.calloutIcon)
         assertEquals("Rail", remote?.calloutLayout)
         assertEquals("sym:star", remote?.guideDot)
+        assertEquals("Dashed", remote?.guideStyle)
         assertEquals("decimal", remote?.numberingStyle)
         assertEquals("High", remote?.priority)
         assertEquals(25, remote?.actualMinutes)
@@ -244,6 +246,47 @@ class NestedSyncDocumentTest {
         )
 
         assertNull(legacy?.guideDot)
+    }
+
+    @Test
+    fun itemFromMapDefaultsGuideStyleToSolidWhenMissingOrUnknown() {
+        val base = NestedSyncDocument.itemToMap(
+            id = "item-1",
+            documentId = "doc-1",
+            parentId = null,
+            position = 0,
+            text = "x",
+            note = null,
+            checkboxEnabled = false,
+            checked = false,
+            textStyle = "Body",
+            textColor = "Default",
+            backgroundColor = "Default",
+            startDateEpochDays = null,
+            endDateEpochDays = null,
+            priority = "None",
+            actualMinutes = 0,
+            metricRollupPolicy = "IncludeChildren",
+            showTrackedMinutes = false,
+            progressPercent = null,
+            manualMetricsJson = "[]",
+            tagIds = emptyList(),
+            createdAtMillis = 100L,
+            updatedAtMillis = 200L,
+            deleted = false,
+        )
+
+        val missing = NestedSyncDocument.itemFromMap(
+            "doc-1",
+            base - NestedSyncDocument.FIELD_GUIDE_STYLE,
+        )
+        val unknown = NestedSyncDocument.itemFromMap(
+            "doc-1",
+            base + (NestedSyncDocument.FIELD_GUIDE_STYLE to "Wavy"),
+        )
+
+        assertEquals("Solid", missing?.guideStyle)
+        assertEquals("Solid", unknown?.guideStyle)
     }
 
     @Test

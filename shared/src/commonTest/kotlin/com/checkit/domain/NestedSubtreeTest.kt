@@ -39,6 +39,7 @@ class NestedSubtreeTest {
         callout = NestedCalloutStyle.Warning,
         calloutTitle = "Custom title",
         guideDotColor = NestedColorToken.Pink,
+        guideStyle = NestedGuideStyle.Dotted,
         guideDot = "🔥",
         numberingStyle = NestedNumberingStyle.Decimal,
         startDate = LocalDate(2026, 1, 1),
@@ -159,6 +160,7 @@ class NestedSubtreeTest {
         assertEquals(NestedCalloutStyle.Warning, root.callout)
         assertEquals("Custom title", root.calloutTitle)
         assertEquals(NestedColorToken.Pink, root.guideDotColor)
+        assertEquals(NestedGuideStyle.Dotted, root.guideStyle)
         assertEquals("🔥", root.guideDot)
         assertEquals(NestedNumberingStyle.Decimal, root.numberingStyle)
         assertEquals(LocalDate(2026, 1, 1), root.startDate)

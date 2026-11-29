@@ -31,6 +31,7 @@ import com.checkit.domain.NestedCalloutStyle
 import com.checkit.domain.normalizedIcon
 import com.checkit.domain.normalizedTitle
 import com.checkit.domain.NestedItemMove
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedNumberingStyle
 import com.checkit.domain.NestedTextStyle
@@ -205,6 +206,7 @@ interface CheckItRepository {
     suspend fun updateNestedItemPriority(itemId: String, priority: TaskPriority)
     suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?)
     suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?)
+    suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle)
     suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: NestedNumberingStyle)
     suspend fun updateNestedDocumentNumberingStyle(documentId: String, numberingStyle: NestedNumberingStyle)
     suspend fun updateNestedItemDateRange(itemId: String, startDate: LocalDate?, endDate: LocalDate?)
@@ -1673,6 +1675,10 @@ class RoomCheckItRepository(
         dao.updateNestedItemGuideDotColor(itemId, guideDotColor?.name, Clock.System.now().toEpochMilliseconds())
     }
 
+    override suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle) {
+        dao.updateNestedItemGuideStyle(itemId, guideStyle.name, Clock.System.now().toEpochMilliseconds())
+    }
+
     override suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: NestedNumberingStyle) {
         dao.updateNestedItemNumberingStyle(
             itemId,
@@ -1873,6 +1879,8 @@ class RoomCheckItRepository(
                     guideDotColor = item.guideDotColor?.let { color ->
                         runCatching { NestedColorToken.valueOf(color) }.getOrNull()?.takeIf { it != NestedColorToken.Default }?.name
                     },
+                    guideStyle = runCatching { NestedGuideStyle.valueOf(item.guideStyle) }
+                        .getOrDefault(NestedGuideStyle.Solid).name,
                     guideDot = sanitizeGuideDot(item.guideDot),
                     numberingStyle = item.numberingStyle,
                     startDateEpochDays = item.startDate?.let { runCatching { LocalDate.parse(it).toEpochDays().toInt() }.getOrNull() },
@@ -2273,6 +2281,7 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     calloutIcon = callout.normalizedIcon(calloutIcon),
     calloutLayout = calloutLayout?.name,
     guideDotColor = guideDotColor?.takeIf { it != NestedColorToken.Default }?.name,
+    guideStyle = guideStyle.name,
     guideDot = sanitizeGuideDot(guideDot),
     numberingStyle = numberingStyle.key,
     startDateEpochDays = startDate?.toEpochDays()?.toInt(),
@@ -2326,6 +2335,8 @@ private fun NestedListItemEntity.toNestedListItem(
             runCatching { com.checkit.domain.NestedColorToken.valueOf(value) }.getOrNull()
                 ?.takeIf { it != com.checkit.domain.NestedColorToken.Default }
         },
+        guideStyle = runCatching { NestedGuideStyle.valueOf(guideStyle) }
+            .getOrDefault(NestedGuideStyle.Solid),
         guideDot = sanitizeGuideDot(guideDot),
         numberingStyle = NestedNumberingStyle.fromKey(numberingStyle),
         startDate = startDateEpochDays?.let { LocalDate.fromEpochDays(it) },

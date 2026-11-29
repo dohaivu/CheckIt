@@ -119,6 +119,7 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutUseCase
 import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
@@ -287,6 +288,7 @@ val provideInteractorModule = module {
     single { UpdateNestedItemPriorityUseCase(get()) }
     single { UpdateNestedItemGuideDotUseCase(get()) }
     single { UpdateNestedItemGuideDotColorUseCase(get()) }
+    single { UpdateNestedItemGuideStyleUseCase(get()) }
     single { UpdateNestedItemNumberingStyleUseCase(get()) }
     single { UpdateNestedDocumentNumberingStyleUseCase(get()) }
     single { UpdateNestedItemDateRangeUseCase(get()) }
@@ -330,6 +332,7 @@ val provideInteractorModule = module {
             updateItemPriority = get(),
             updateItemGuideDot = get(),
             updateItemGuideDotColor = get(),
+            updateItemGuideStyle = get(),
             updateItemNumberingStyle = get(),
             updateDocumentNumberingStyle = get(),
             updateItemTags = get(),
@@ -508,6 +511,7 @@ val provideViewModelModule = module {
             updateItemPriorityUseCase = get(),
             updateItemGuideDotUseCase = get(),
             updateItemGuideDotColorUseCase = get(),
+            updateItemGuideStyleUseCase = get(),
             updateItemNumberingStyleUseCase = get(),
             updateDocumentNumberingStyleUseCase = get(),
             updateItemTagsUseCase = get(),

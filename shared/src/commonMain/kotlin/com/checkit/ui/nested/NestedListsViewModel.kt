@@ -16,6 +16,7 @@ import com.checkit.domain.NestedCalloutStyle
 import com.checkit.domain.NestedCalloutLayout
 import com.checkit.domain.NestedDocument
 import com.checkit.domain.NestedDocumentTree
+import com.checkit.domain.NestedGuideStyle
 import com.checkit.domain.NestedItemNode
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedSortOrder
@@ -54,6 +55,7 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
 import com.checkit.domain.NestedNumberingStyle
@@ -213,6 +215,7 @@ class NestedListsViewModel(
     private val updateItemPriorityUseCase: UpdateNestedItemPriorityUseCase,
     private val updateItemGuideDotUseCase: UpdateNestedItemGuideDotUseCase,
     private val updateItemGuideDotColorUseCase: UpdateNestedItemGuideDotColorUseCase,
+    private val updateItemGuideStyleUseCase: UpdateNestedItemGuideStyleUseCase,
     private val updateItemNumberingStyleUseCase: UpdateNestedItemNumberingStyleUseCase,
     private val updateDocumentNumberingStyleUseCase: UpdateNestedDocumentNumberingStyleUseCase,
     private val updateItemTagsUseCase: UpdateNestedItemTagsUseCase,
@@ -905,6 +908,10 @@ class NestedListsViewModel(
 
     fun updateItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {
         viewModelScope.launch { updateItemGuideDotColorUseCase(itemId, guideDotColor) }
+    }
+
+    fun updateItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle) {
+        viewModelScope.launch { updateItemGuideStyleUseCase(itemId, guideStyle) }
     }
 
     fun updateItemNumberingStyle(itemId: String, style: NestedNumberingStyle) {
