@@ -85,6 +85,11 @@ internal fun TaskEditorSheet(
     actions: TaskEditorActions,
     recentLabels: List<String> = emptyList()
 ) {
+    // A task that is scheduled in My Day is owned by its daily plan entry, so the
+    // task-level fields and the footer's item actions become read-only. The daily
+    // plan section, the subtask checklist, and the Schedule action stay editable.
+    val isScheduledTask = editor is TaskEditorState.TaskForm && editor.dailyPlanItem != null
+
     AppEditorBottomSheet(
         onDismiss = actions.common.onDismiss,
         modifier = Modifier.fillMaxHeight(0.9f),
@@ -146,7 +151,8 @@ internal fun TaskEditorSheet(
                             onLabelChange = actions.task.onLabelChange,
                             onMetricsChange = actions.task.onMetricsChange,
                             onNewTagClick = actions.common.onNewTagClick,
-                            enabled = editor.isFormEditable()
+                            enabled = editor.isFormEditable() && !isScheduledTask,
+                            actionsEnabled = editor.isFormEditable()
                         )
                     }
                 }
@@ -189,7 +195,9 @@ internal fun TaskEditorSheet(
             onComplete = actions.common.onComplete,
             onReopen = actions.common.onReopen,
             onPinToggle = actions.common.onPinToggle,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            enabled = !isScheduledTask,
+            actionsEnabled = editor.isFormEditable()
         )
     }
 }
@@ -249,9 +257,11 @@ private fun SheetFooter(
     onComplete: () -> Unit,
     onReopen: () -> Unit,
     onPinToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    actionsEnabled: Boolean = true
 ) {
-    val showOptionsMenu = (canDelete || isCompletable || isOpenable) && !isTrashed
+    val showOptionsMenu = enabled && (canDelete || isCompletable || isOpenable) && !isTrashed
     if (!showOptionsMenu && !isAddMode && !showAddToMyDay) return
 
     Row(
@@ -259,7 +269,7 @@ private fun SheetFooter(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showAddToMyDay) {
-            OutlinedButton(onClick = onAddToMyDay) {
+            OutlinedButton(onClick = onAddToMyDay, enabled = actionsEnabled) {
                 Text("Schedule")
             }
         }
@@ -345,7 +355,8 @@ private fun TaskFormContent(
     onMetricsChange: (List<MetricItem>) -> Unit,
     onNewTagClick: () -> Unit,
     recentLabels: List<String>,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    actionsEnabled: Boolean = enabled
 ) {
     val isHabit = form.type == TaskType.Habit
     val namePlaceholder = when (form.type) {
@@ -452,7 +463,7 @@ private fun TaskFormContent(
             onNameChange = onSubTaskNameChange,
             onRemove = onSubTaskRemove,
             onMove = onSubTaskMove,
-            enabled = enabled
+            enabled = actionsEnabled
         )
 
         MetricsSection(
