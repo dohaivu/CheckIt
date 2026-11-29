@@ -22,10 +22,6 @@ class AndroidSprintNotificationScheduler(
         SprintForegroundService.start(context)
     }
 
-    override fun updatePersistentNotification(running: SprintState.Running, isPaused: Boolean) {
-        // Foreground service handles its own updates by observing the SprintManager flow
-    }
-
     override fun cancelNotification() {
         SprintForegroundService.stop(context)
     }

@@ -8,6 +8,7 @@ import com.checkit.ui.nested.NestedListsViewModel
 import com.checkit.ui.quicknote.QuickNoteViewModel
 import com.checkit.ui.reflect.ReflectViewModel
 import com.checkit.ui.settings.SettingsViewModel
+import com.checkit.ui.sprint.SprintViewModel
 import com.checkit.ui.tasks.TaskViewModel
 import com.checkit.ui.tasks.list.ListViewModel
 import com.checkit.ui.tasks.list.ListSectionViewModel
@@ -21,6 +22,7 @@ data class CheckItViewModels(
     val listSection: ListSectionViewModel,
     val tag: TagViewModel,
     val myDay: MyDayViewModel,
+    val sprint: SprintViewModel,
     val calendar: CalendarViewModel,
     val journalHistory: JournalHistoryViewModel,
     val reflect: ReflectViewModel,
@@ -37,6 +39,7 @@ fun koinCheckItViewModels(): CheckItViewModels = CheckItViewModels(
     listSection = koinViewModel(),
     tag = koinViewModel(),
     myDay = koinViewModel(),
+    sprint = koinViewModel(),
     calendar = koinViewModel(),
     journalHistory = koinViewModel(),
     reflect = koinViewModel(),

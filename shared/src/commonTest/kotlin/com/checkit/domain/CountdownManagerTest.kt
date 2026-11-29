@@ -53,7 +53,7 @@ class CountdownManagerTest {
         assertTrue(env.manager.start("Focus", durationSeconds = 10))
 
         env.clock.advanceBy(10_000)
-        advanceTimeBy(300)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val finished = assertIs<CountdownState.Finished>(env.manager.state.value)
@@ -69,7 +69,7 @@ class CountdownManagerTest {
 
         // Jump almost to the end in one wall-clock step.
         env.clock.advanceBy(9_500)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val running = assertIs<CountdownState.Running>(env.manager.state.value)
@@ -81,7 +81,7 @@ class CountdownManagerTest {
         val env = createEnv()
         assertTrue(env.manager.start("Focus", durationSeconds = 10))
         env.clock.advanceBy(10_000)
-        advanceTimeBy(300)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val first = env.manager.takeFinished()

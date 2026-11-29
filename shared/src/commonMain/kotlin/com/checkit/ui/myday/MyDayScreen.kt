@@ -139,6 +139,7 @@ private enum class MyDaySegments(val title: String) {
 internal fun MyDayScreen(
     viewModel: MyDayViewModel,
     quickNoteViewModel: QuickNoteViewModel,
+    sprintState: SprintState,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
     onNoteTimeChange: (NoteItem, Int) -> Unit,
@@ -149,7 +150,6 @@ internal fun MyDayScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val sprintState by viewModel.sprintManager.state.collectAsState()
     val quickNotes by quickNoteViewModel.uiState.collectAsState()
     val pagerState = rememberPagerState { MyDaySegments.entries.size }
     val scope = rememberCoroutineScope()

@@ -5,13 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Generic single-shot countdown state. Reusable by any caller (QuickNote, tasks, ...):
@@ -113,32 +111,34 @@ class CountdownManager(
 
     private fun startTimer() {
         timerJob?.cancel()
-        timerJob = scope.launch {
-            while (true) {
-                delay(200.milliseconds)
-                val current = _state.value
-                if (current !is CountdownState.Running) break
+        timerJob = launchDeadlineTicker(
+            scope = scope,
+            clock = clock,
+            deadlineEpochMillis = { (_state.value as? CountdownState.Running)?.endsAtEpochMillis }
+        ) {
+            val current = _state.value
+            if (current !is CountdownState.Running) return@launchDeadlineTicker false
 
-                val remaining = remainingSeconds(current)
-                if (remaining <= 0) {
-                    finish(current)
-                    break
-                }
-                if (remaining != current.remainingSeconds) {
-                    val updated = current.copy(remainingSeconds = remaining)
-                    _state.value = updated
-                    notificationScheduler.updatePersistentNotification(updated)
-                }
+            val remaining = remainingSeconds(current)
+            if (remaining <= 0) {
+                finish(current)
+                return@launchDeadlineTicker false
             }
+            if (remaining != current.remainingSeconds) {
+                val updated = current.copy(remainingSeconds = remaining)
+                _state.value = updated
+                notificationScheduler.updatePersistentNotification(updated)
+            }
+            true
         }
     }
 
-    private fun remainingSeconds(running: CountdownState.Running): Int {
-        val now = clock.now().toEpochMilliseconds()
-        val millisLeft = running.endsAtEpochMillis - now
-        if (millisLeft <= 0L) return 0
-        return ((millisLeft + 999L) / 1000L).toInt().coerceAtMost(running.totalSeconds)
-    }
+    private fun remainingSeconds(running: CountdownState.Running): Int =
+        remainingSecondsForDeadline(
+            nowEpochMillis = clock.now().toEpochMilliseconds(),
+            endsAtEpochMillis = running.endsAtEpochMillis,
+            totalSeconds = running.totalSeconds
+        )
 
     private fun finish(running: CountdownState.Running) {
         timerJob?.cancel()

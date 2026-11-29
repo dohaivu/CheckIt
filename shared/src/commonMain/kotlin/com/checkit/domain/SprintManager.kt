@@ -7,13 +7,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 
 sealed interface SprintState {
     data object Idle : SprintState
@@ -116,16 +114,14 @@ class SprintManager(
     }
 
     fun pauseSprint() {
-        val frozen = synchronized(lock) {
+        synchronized(lock) {
             val current = _state.value as? SprintState.Running ?: return
             timerJob?.cancel()
             timerJob = null
             val remaining = remainingSeconds(current)
             val updated = current.copy(remainingSeconds = remaining)
             _state.value = SprintState.Paused(updated, remaining)
-            updated
         }
-        notificationScheduler.updatePersistentNotification(frozen, isPaused = true)
     }
 
     fun resumeSprint() {
@@ -194,43 +190,40 @@ class SprintManager(
 
     private fun startTimerLocked() {
         timerJob?.cancel()
-        timerJob = scope.launch {
-            while (true) {
-                delay(200.milliseconds)
-                var updatedRunning: SprintState.Running? = null
-                var finished: SprintState.Finished? = null
-                var shouldStop = false
+        timerJob = launchDeadlineTicker(
+            scope = scope,
+            clock = clock,
+            deadlineEpochMillis = { (_state.value as? SprintState.Running)?.endsAtEpochMillis }
+        ) {
+            var finished: SprintState.Finished? = null
+            var shouldContinue = true
 
-                synchronized(lock) {
-                    val current = _state.value
-                    if (current !is SprintState.Running) {
-                        shouldStop = true
-                        return@synchronized
-                    }
-                    val remaining = remainingSeconds(current)
-                    if (remaining <= 0) {
-                        finished = finishWithRemainingLocked(current, remainingSeconds = 0)
-                        shouldStop = true
-                    } else if (remaining != current.remainingSeconds) {
-                        val updated = current.copy(remainingSeconds = remaining)
-                        _state.value = updated
-                        updatedRunning = updated
-                    }
+            synchronized(lock) {
+                val current = _state.value
+                if (current !is SprintState.Running) {
+                    shouldContinue = false
+                    return@synchronized
                 }
-
-                updatedRunning?.let { notificationScheduler.updatePersistentNotification(it, isPaused = false) }
-                finished?.let { notifyFinished(it) }
-                if (shouldStop) break
+                val remaining = remainingSeconds(current)
+                if (remaining <= 0) {
+                    finished = finishWithRemainingLocked(current, remainingSeconds = 0)
+                    shouldContinue = false
+                } else if (remaining != current.remainingSeconds) {
+                    _state.value = current.copy(remainingSeconds = remaining)
+                }
             }
+
+            finished?.let { notifyFinished(it) }
+            shouldContinue
         }
     }
 
-    private fun remainingSeconds(running: SprintState.Running): Int {
-        val now = clock.now().toEpochMilliseconds()
-        val millisLeft = running.endsAtEpochMillis - now
-        if (millisLeft <= 0L) return 0
-        return ((millisLeft + 999L) / 1000L).toInt().coerceAtMost(running.totalSeconds)
-    }
+    private fun remainingSeconds(running: SprintState.Running): Int =
+        remainingSecondsForDeadline(
+            nowEpochMillis = clock.now().toEpochMilliseconds(),
+            endsAtEpochMillis = running.endsAtEpochMillis,
+            totalSeconds = running.totalSeconds
+        )
 
     private fun finishWithRemainingLocked(
         running: SprintState.Running,

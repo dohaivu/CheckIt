@@ -138,7 +138,7 @@ fun CheckItApp(
     val taskUiState by viewModels.task.uiState.collectAsState()
     val tagUiState by viewModels.tag.uiState.collectAsState()
     val myDayUiState by viewModels.myDay.uiState.collectAsState()
-    val sprintState by viewModels.myDay.sprintManager.state.collectAsState()
+    val sprintState by viewModels.sprint.state.collectAsState()
     val activeSprint = when (val s = sprintState) {
         is SprintState.Running -> s
         is SprintState.Paused -> s.runningState
@@ -238,19 +238,19 @@ fun CheckItApp(
         onWidgetLaunchConsumed()
     }
 
-    LaunchedEffect(startSprintItemIdLaunch, myDayUiState.dailyPlans) {
-        if (startSprintItemIdLaunch == null) return@LaunchedEffect
-        if (myDayUiState.dailyPlans.isEmpty()) return@LaunchedEffect
-        navState.resetTo(AppRoute.MyDay)
-        viewModels.myDay.startSprintByItemId(startSprintItemIdLaunch)
+    LaunchedEffect(startSprintItemIdLaunch) {
+        val itemId = startSprintItemIdLaunch ?: return@LaunchedEffect
+        if (!viewModels.sprint.startSprintByItemId(itemId)) {
+            snackbarHostState.showSnackbar("A sprint is already in progress")
+        }
         onWidgetLaunchConsumed()
     }
 
-    LaunchedEffect(startQuickSprintLaunch, quickSprintItemIdLaunch, myDayUiState.dailyPlans) {
+    LaunchedEffect(startQuickSprintLaunch, quickSprintItemIdLaunch) {
         if (!startQuickSprintLaunch) return@LaunchedEffect
-        if (quickSprintItemIdLaunch != null && myDayUiState.dailyPlans.isEmpty()) return@LaunchedEffect
-        navState.resetTo(AppRoute.MyDay)
-        viewModels.myDay.startSprintByItemId(quickSprintItemIdLaunch)
+        if (!viewModels.sprint.startSprintByItemId(quickSprintItemIdLaunch)) {
+            snackbarHostState.showSnackbar("A sprint is already in progress")
+        }
         onWidgetLaunchConsumed()
     }
 
@@ -296,9 +296,9 @@ fun CheckItApp(
                                         SprintBar(
                                             state = sprint,
                                             isPaused = sprintState is SprintState.Paused,
-                                            onPause = viewModels.myDay::pauseSprint,
-                                            onResume = viewModels.myDay::resumeSprint,
-                                            onStop = viewModels.myDay::completeSprint,
+                                            onPause = viewModels.sprint::pauseSprint,
+                                            onResume = viewModels.sprint::resumeSprint,
+                                            onStop = viewModels.sprint::completeSprint,
                                             onClick = {
                                                 val linkedPlanItem = sprint.dailyPlanItemId?.let { id ->
                                                     myDayUiState.items.firstOrNull { it.id == id }
@@ -380,6 +380,7 @@ fun CheckItApp(
                                         MyDayScreen(
                                             viewModel = viewModels.myDay,
                                             quickNoteViewModel = viewModels.quickNote,
+                                            sprintState = sprintState,
                                             onTaskClick = viewModels.task::openTask,
                                             onNoteClick = viewModels.task::openNote,
                                             onNoteTimeChange = viewModels.task::updateNoteTime,
@@ -651,12 +652,12 @@ fun CheckItApp(
                     (sprintState as? SprintState.Finished)?.let { finished ->
                         SprintCompletionDialog(
                             state = finished,
-                            onSaveWin = viewModels.myDay::saveSprintAsWin,
-                            onSaveAndBreak = viewModels.myDay::saveAndBreak,
-                            onContinueNewPomodoro = viewModels.myDay::continueNewPomodoro,
-                            onStartPomodoro = viewModels.myDay::upgradeToPomodoro,
-                            onStartNextPomodoro = viewModels.myDay::startNextPomodoro,
-                            onDismiss = viewModels.myDay::dismissFinishedSprint
+                            onSaveWin = viewModels.sprint::saveSprintAsWin,
+                            onSaveAndBreak = viewModels.sprint::saveAndBreak,
+                            onContinueNewPomodoro = viewModels.sprint::continueNewPomodoro,
+                            onStartPomodoro = viewModels.sprint::upgradeToPomodoro,
+                            onStartNextPomodoro = viewModels.sprint::startNextPomodoro,
+                            onDismiss = viewModels.sprint::dismissFinishedSprint
                         )
                     }
                 }

@@ -57,6 +57,7 @@ import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTagUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.GetDailyPlanItemUseCase
 import com.checkit.domain.usecase.GetNoteUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
 import com.checkit.domain.usecase.MoveNoteUseCase
@@ -160,6 +161,8 @@ import com.checkit.ui.reflect.ReflectViewModel
 import com.checkit.ui.journal.JournalHistoryViewModel
 import com.checkit.ui.quicknote.QuickNoteMenuHelper
 import com.checkit.ui.settings.SettingsViewModel
+import com.checkit.ui.sprint.SprintUiHolder
+import com.checkit.ui.sprint.SprintViewModel
 import com.checkit.ui.tasks.TaskViewModel
 import com.checkit.ui.tasks.list.ListViewModel
 import com.checkit.ui.tasks.list.ListSectionViewModel
@@ -202,12 +205,14 @@ val provideInteractorModule = module {
     single { CountdownManager(get()) }
     single { SaveSprintAsWinUseCase(get(), get(), get(), get(), get()) }
     single { SprintTransitionUseCase(get(), get(), get()) }
+    single { SprintUiHolder(get(), get(), get()) }
     single { UpsertDailyPlanItemUseCase(get()) }
     single { AddSuggestedTaskToMyDayUseCase(get(), get(), get()) }
     single { RoomCheckItRepository(get(), get(), get(), get()) as CheckItRepository }
     single { ObserveTaskBoardUseCase(get()) }
     single { ObserveTagUsageCountsUseCase(get()) }
     single { GetTaskUseCase(get()) }
+    single { GetDailyPlanItemUseCase(get()) }
     single { GetNoteUseCase(get()) }
     single { ObserveTasksForDateUseCase(get()) }
     single { ObserveNotesForDateUseCase(get()) }
@@ -446,6 +451,7 @@ val provideViewModelModule = module {
         )
     }
     viewModel { JournalHistoryViewModel(get(), get(), get()) }
+    viewModel { SprintViewModel(get()) }
     viewModel {
         MyDayViewModel(
             observeDailyPlans = get(),
@@ -473,8 +479,7 @@ val provideViewModelModule = module {
             deleteRoutine = get(),
             toggleRoutineStep = get(),
             updateRoutineOrder = get(),
-            sprintManager = get(),
-            sprintTransition = get()
+            sprint = get()
         )
     }
     viewModel {

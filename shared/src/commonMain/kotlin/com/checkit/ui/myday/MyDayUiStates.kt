@@ -71,49 +71,57 @@ data class MyDayUiState(
     val plannedItems: List<DailyPlanItem> = items.filter { it.status != DailyPlanItemStatus.Done }
     val doneItems: List<DailyPlanItem> = items.filter { it.status == DailyPlanItemStatus.Done }
 
-    /** True when nothing on today's plan sits within ±30 minutes of now (floating quick-add bar). */
-    val showFloatingQuickAdd: Boolean =
-        !hasDailyPlanItemNearby(items, currentMyDayTimeMinutes())
+    /** True when nothing on today's plan sits within ±15 minutes of now (floating quick-add bar). */
+    val showFloatingQuickAdd: Boolean
+        get() = !hasDailyPlanItemNearby(items, nowMinutes)
 
-    val suggestedTasks: List<TaskItem> = tasks
-        .filter { task ->
-            !task.isTrashed &&
-                task.status != TaskStatus.Completed
-        }
-        .sortedWith(
-            compareBy<TaskItem> { task ->
-                // Prefer tasks that appear as yesterday leftovers (linked).
-                val leftoverTaskIds = pendingYesterdayLeftovers.mapNotNull { it.taskId }.toSet()
-                if (task.id in leftoverTaskIds) 0 else 1
+    val suggestedTasks: List<TaskItem> by lazy {
+        val leftoverTaskIds = pendingYesterdayLeftovers.mapNotNull { it.taskId }.toSet()
+        tasks
+            .filter { task ->
+                !task.isTrashed &&
+                    task.status != TaskStatus.Completed
             }
-                .thenBy { it.doDate ?: LocalDate.fromEpochDays(Int.MAX_VALUE) }
-                .thenBy { it.sortOrder }
-        )
-
-    val sprintSuggestedToday: List<SprintChoice> = plannedItems
-        .take(5)
-        .map { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
-
-    val sprintSuggestedYesterday: List<SprintChoice> = pendingYesterdayLeftovers
-        .take(3)
-        .map { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
-
-    val sprintSuggestedTasks: List<TaskItem> = suggestedTasks
-        .filter { task ->
-            val excludedTaskIds = (sprintSuggestedToday + sprintSuggestedYesterday).mapNotNull { choice ->
-                when (choice) {
-                    is SprintChoice.Task -> choice.task.id
-                    is SprintChoice.PlanItem -> choice.task?.id
+            .sortedWith(
+                compareBy<TaskItem> { task ->
+                    // Prefer tasks that appear as yesterday leftovers (linked).
+                    if (task.id in leftoverTaskIds) 0 else 1
                 }
-            }.toSet()
-            task.id !in excludedTaskIds
-        }
-        .take(5)
+                    .thenBy { it.doDate ?: LocalDate.fromEpochDays(Int.MAX_VALUE) }
+                    .thenBy { it.sortOrder }
+            )
+    }
 
-    val continueSprintItem: SprintChoice? = doneItems.lastOrNull()?.let { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
-        ?: sprintSuggestedToday.firstOrNull()
-        ?: sprintSuggestedYesterday.firstOrNull()
-        ?: sprintSuggestedTasks.firstOrNull()?.let { SprintChoice.Task(it) }
+    val sprintSuggestedToday: List<SprintChoice> by lazy {
+        plannedItems
+            .take(5)
+            .map { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
+    }
+
+    val sprintSuggestedYesterday: List<SprintChoice> by lazy {
+        pendingYesterdayLeftovers
+            .take(3)
+            .map { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
+    }
+
+    val sprintSuggestedTasks: List<TaskItem> by lazy {
+        val excludedTaskIds = (sprintSuggestedToday + sprintSuggestedYesterday).mapNotNull { choice ->
+            when (choice) {
+                is SprintChoice.Task -> choice.task.id
+                is SprintChoice.PlanItem -> choice.task?.id
+            }
+        }.toSet()
+        suggestedTasks
+            .filter { task -> task.id !in excludedTaskIds }
+            .take(5)
+    }
+
+    val continueSprintItem: SprintChoice? by lazy {
+        doneItems.lastOrNull()?.let { item -> SprintChoice.PlanItem(item, tasks.find { it.id == item.taskId }) }
+            ?: sprintSuggestedToday.firstOrNull()
+            ?: sprintSuggestedYesterday.firstOrNull()
+            ?: sprintSuggestedTasks.firstOrNull()?.let { SprintChoice.Task(it) }
+    }
 
     private val periodGoalIndex: Map<Pair<Period, Int>, PeriodGoal> by lazy {
         periodGoals.associateBy { it.period to it.startEpochDays }

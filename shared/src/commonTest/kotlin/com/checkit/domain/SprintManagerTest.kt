@@ -65,14 +65,14 @@ class SprintManagerTest {
 
         // Jump almost to the end in one wall-clock step.
         env.clock.advanceBy(9_500)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val running = assertIs<SprintState.Running>(env.manager.state.value)
         assertEquals(1, running.remainingSeconds)
 
         env.clock.advanceBy(600)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val finished = assertIs<SprintState.Finished>(env.manager.state.value)
@@ -142,7 +142,7 @@ class SprintManagerTest {
         assertEquals(1_000_000L + 1_200_000L, running.endsAtEpochMillis)
 
         env.clock.advanceBy(1_200_000L)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val finished = assertIs<SprintState.Finished>(env.manager.state.value)
@@ -189,14 +189,9 @@ class SprintManagerTest {
     private class RecordingSprintNotificationScheduler : SprintNotificationScheduler {
         var startCount = 0
         var cancelCount = 0
-        var updateCount = 0
 
         override fun startPersistentNotification(running: SprintState.Running) {
             startCount++
-        }
-
-        override fun updatePersistentNotification(running: SprintState.Running, isPaused: Boolean) {
-            updateCount++
         }
 
         override fun cancelNotification() {
