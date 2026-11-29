@@ -28,6 +28,7 @@ struct NestedFocusMenuView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help("Open Nested Lists")
+                .accessibilityLabel("Open Nested Lists")
                 Button {
                     state.refresh()
                 } label: {
@@ -37,6 +38,7 @@ struct NestedFocusMenuView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help("Refresh focus items")
+                .accessibilityLabel("Refresh focus items")
             }
 
             if state.hasDocuments {
@@ -53,18 +55,31 @@ struct NestedFocusMenuView: View {
 
     @ViewBuilder
     private var content: some View {
-        if !state.hasDocuments {
+        if state.isLoading && state.rows.isEmpty {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Loading…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+        } else if !state.hasDocuments {
             emptyText("No nested documents")
         } else if state.rows.isEmpty {
             emptyText("No high-priority items")
         } else {
+            let documentId = state.selectedDocumentId
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(state.rows) { row in
                         NestedFocusRowView(row: row)
                             .onTapGesture {
-                                onOpenDocument(state.selectedDocumentId)
+                                onOpenDocument(documentId)
                             }
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHint("Opens this document in Nested Lists")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,6 +165,18 @@ struct NestedFocusMenuView: View {
 /// guide dot/ring (or its emoji/symbol), checkbox, priority, label and rich
 /// text. Editing, drag/drop, selection and metadata stay in the full editor.
 private struct NestedFocusRowView: View {
+    /// Mirrors the editor's guide grid: 16pt per level with the 1pt line at
+    /// x = 10, and a 20pt dot slot whose center also sits at x = 10.
+    private enum Layout {
+        static let indentStep: CGFloat = 16
+        static let guideInset: CGFloat = 10
+        static let dotColumnWidth: CGFloat = 20
+        static let dotColumnHeight: CGFloat = 18
+        static let dotTopPadding: CGFloat = 2
+        static let continuationTop: CGFloat = 15
+        static let badgeHeight: CGFloat = 18
+    }
+
     let row: NestedFocusDisplayRow
 
     @State private var hovering = false
@@ -164,8 +191,8 @@ private struct NestedFocusRowView: View {
         HStack(alignment: .top, spacing: 0) {
             indentGuides
             guideDot
-                .frame(width: 20, height: 18, alignment: .center)
-                .padding(.top, 2)
+                .frame(width: Layout.dotColumnWidth, height: Layout.dotColumnHeight, alignment: .center)
+                .padding(.top, Layout.dotTopPadding)
             contentRow
         }
         .background(alignment: .topLeading) {
@@ -178,7 +205,9 @@ private struct NestedFocusRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help(item.text.isEmpty ? "Untitled item" : RichTextKt.parseRichText(input: item.text).text)
+        .help(plainText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
     }
 
     private var indentGuides: some View {
@@ -195,8 +224,8 @@ private struct NestedFocusRowView: View {
                     )
                 )
                 .frame(width: 1)
-                .padding(.leading, 10)
-                .frame(width: 16, alignment: .leading)
+                .padding(.leading, Layout.guideInset)
+                .frame(width: Layout.indentStep, alignment: .leading)
         }
     }
 
@@ -205,9 +234,9 @@ private struct NestedFocusRowView: View {
         if let symbolKey = GuideDot.shared.symbolKey(raw: item.guideDot) {
             if row.hasChildren {
                 ZStack {
-                    parentRing
+                    parentRing(diameter: 18)
                     Image(systemName: appSymbol(symbolKey))
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                         .foregroundStyle(guideBaseColor)
                 }
             } else {
@@ -218,9 +247,9 @@ private struct NestedFocusRowView: View {
         } else if let emoji = GuideDot.shared.emoji(raw: item.guideDot) {
             if row.hasChildren {
                 ZStack {
-                    parentRing
+                    parentRing(diameter: 18)
                     Text(emoji)
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                 }
             } else {
                 Text(emoji)
@@ -264,10 +293,10 @@ private struct NestedFocusRowView: View {
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 1)
             }
-            .frame(width: badgeWidth, height: 18)
+            .frame(width: badgeWidth, height: Layout.badgeHeight)
         } else if row.hasChildren {
             ZStack {
-                parentRing
+                parentRing(diameter: 11)
                 Circle()
                     .fill(guideBaseColor.opacity(0.55))
                     .frame(width: 3.5, height: 3.5)
@@ -279,10 +308,10 @@ private struct NestedFocusRowView: View {
         }
     }
 
-    private var parentRing: some View {
+    private func parentRing(diameter: CGFloat) -> some View {
         Circle()
             .stroke(guideBaseColor.opacity(0.85), lineWidth: 1.2)
-            .frame(width: 11, height: 11)
+            .frame(width: diameter, height: diameter)
     }
 
     private var contentRow: some View {
@@ -334,6 +363,30 @@ private struct NestedFocusRowView: View {
         return .primary
     }
 
+    /// Rich-text markers stripped, used for the tooltip and VoiceOver.
+    private var plainText: String {
+        let parsed = RichTextKt.parseRichText(input: item.text).text
+        return parsed.isEmpty ? "Untitled item" : parsed
+    }
+
+    private var accessibilityText: String {
+        var parts: [String] = []
+        if item.checkboxEnabled {
+            parts.append(item.checked ? "Checked" : "Not checked")
+        }
+        parts.append(plainText)
+        if let number = row.numberText {
+            parts.append("Number \(number)")
+        }
+        if item.priority == TaskPriority.high {
+            parts.append("High priority")
+        }
+        if let label = item.label, !label.isEmpty {
+            parts.append("Label \(label)")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     @ViewBuilder
     private var continuationGuide: some View {
         if row.hasChildren {
@@ -347,8 +400,8 @@ private struct NestedFocusRowView: View {
                     )
                 )
                 .frame(width: 1)
-                .padding(.top, 15)
-                .padding(.leading, CGFloat(row.depth * 16) + 10)
+                .padding(.top, Layout.continuationTop)
+                .padding(.leading, CGFloat(row.depth) * Layout.indentStep + Layout.guideInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }

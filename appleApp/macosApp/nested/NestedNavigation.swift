@@ -12,6 +12,7 @@ import Foundation
 
 extension Notification.Name {
     /// Posted on the main thread with the document id the editor should show.
+    /// An empty string means "show the window without changing the selection".
     static let nestedOpenDocument = Notification.Name("checkit.nestedOpenDocument")
 }
 

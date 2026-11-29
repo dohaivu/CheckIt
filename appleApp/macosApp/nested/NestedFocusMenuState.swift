@@ -5,22 +5,22 @@
 //  Mirrors the Android `NestedFocusWidget`: one selected document, promoted
 //  high-priority subtrees limited to a configurable depth, checked rows
 //  hidden. The shared bridge does the promotion/flattening so both platforms
-//  keep identical semantics; Swift only owns selection and persistence.
+//  keep identical semantics; Swift owns selection, presentation context
+//  (guide inheritance/numbering) and persistence.
 //
 
 import Foundation
 import Combine
 import Shared
 
-/// One focus row plus the guide context its ancestors contribute. `FocusRow`
-/// only carries depth/hasChildren; the popover resolves ancestor colors and
-/// styles here so indent guides match the editor's inheritance.
+/// One focus row plus the presentation context the tree contributes:
+/// ancestor guide colors/styles and the guide-slot number.
 struct NestedFocusDisplayRow: Identifiable {
     let item: NestedListItem
     let depth: Int
     let hasChildren: Bool
     let ancestorGuideColors: [NestedColorToken?]
-    let ancestorGuideStyles: [NestedGuideStyle]    
+    let ancestorGuideStyles: [NestedGuideStyle]
     let numberText: String?
 
     var id: String { item.id }
@@ -41,6 +41,9 @@ final class NestedFocusMenuState: ObservableObject {
     @Published private(set) var documents: [NestedDocument] = []
     @Published private(set) var rows: [NestedFocusDisplayRow] = []
     @Published private(set) var selectedDocumentId: String = ""
+    /// True between starting a tree subscription and its first emission, so
+    /// the popover can show progress instead of a false "empty" state.
+    @Published private(set) var isLoading = false
     @Published var maxDepth: Int {
         didSet {
             guard oldValue != maxDepth else { return }
@@ -53,6 +56,9 @@ final class NestedFocusMenuState: ObservableObject {
     private var docsSub: NestedAppleSubscription?
     private var treeSub: NestedAppleSubscription?
     private var tree: NestedDocumentTree?
+    private var nodesById: [String: NestedItemNode] = [:]
+    /// Guards queued callbacks so a close cannot resurrect a subscription.
+    private var isActive = false
 
     init() {
         NestedAppleBridge.shared.ensureKoin()
@@ -75,21 +81,29 @@ final class NestedFocusMenuState: ObservableObject {
     /// bar app from holding a tree flow the user cannot see.
     func start() {
         guard docsSub == nil else { return }
+        isActive = true
+        if tree == nil { isLoading = true }
+        // The document list emits immediately; `apply` then opens the
+        // remembered (or fallback) document. Waiting for it avoids observing
+        // a tree for a document that no longer exists.
         docsSub = helper.observeDocumentList { [weak self] docs in
-            DispatchQueue.main.async { self?.apply(documents: docs) }
-        }
-        if treeSub == nil, !selectedDocumentId.isEmpty {
-            observeTree(selectedDocumentId)
+            DispatchQueue.main.async {
+                guard let self, self.isActive else { return }
+                self.apply(documents: docs)
+            }
         }
     }
 
     func stop() {
+        isActive = false
         docsSub?.cancel()
         docsSub = nil
         treeSub?.cancel()
         treeSub = nil
         tree = nil
+        nodesById = [:]
         rows = []
+        isLoading = false
     }
 
     /// Re-subscribes so both the document list and selected tree re-emit.
@@ -98,6 +112,7 @@ final class NestedFocusMenuState: ObservableObject {
         docsSub = nil
         treeSub?.cancel()
         treeSub = nil
+        isLoading = true
         start()
     }
 
@@ -114,7 +129,9 @@ final class NestedFocusMenuState: ObservableObject {
             treeSub?.cancel()
             treeSub = nil
             tree = nil
+            nodesById = [:]
             rows = []
+            isLoading = false
             selectedDocumentId = ""
             return
         }
@@ -136,14 +153,28 @@ final class NestedFocusMenuState: ObservableObject {
     private func observeTree(_ documentId: String) {
         treeSub?.cancel()
         tree = nil
+        nodesById = [:]
         rows = []
+        isLoading = true
         treeSub = helper.observeDocumentTree(documentId: documentId) { [weak self] tree in
             DispatchQueue.main.async {
-                guard let self, self.selectedDocumentId == documentId else { return }
+                guard let self, self.isActive, self.selectedDocumentId == documentId else { return }
                 self.tree = tree
+                self.nodesById = Self.indexNodes(tree)
                 self.recomputeRows()
+                self.isLoading = false
             }
         }
+    }
+
+    private static func indexNodes(_ tree: NestedDocumentTree) -> [String: NestedItemNode] {
+        var index: [String: NestedItemNode] = [:]
+        var stack = tree.rootNodes
+        while let node = stack.popLast() {
+            index[node.item.id] = node
+            stack.append(contentsOf: node.children)
+        }
+        return index
     }
 
     private func recomputeRows() {
@@ -155,12 +186,6 @@ final class NestedFocusMenuState: ObservableObject {
             roots: tree.rootNodes,
             maxDepth: Int32(maxDepth)
         )
-        var nodesById: [String: NestedItemNode] = [:]
-        var stack = tree.rootNodes
-        while let node = stack.popLast() {
-            nodesById[node.item.id] = node
-            stack.append(contentsOf: node.children)
-        }
         rows = focusRows.map { focusRow in
             let item = focusRow.item
             let depth = Int(focusRow.depth)
