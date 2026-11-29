@@ -367,6 +367,11 @@ final class NestedEditorState: ObservableObject {
                 }
             }
         }
+        // A menu-bar row tapped before this window existed leaves a request
+        // behind; consume it now that the editor is alive.
+        if let pending = NestedNavigation.shared.consumePending() {
+            openDocument(id: pending)
+        }
     }
 
     func stop() {

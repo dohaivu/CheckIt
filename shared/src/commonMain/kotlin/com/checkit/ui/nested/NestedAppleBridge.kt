@@ -15,9 +15,12 @@ import com.checkit.domain.NestedItemNode
 import com.checkit.domain.NestedListItem
 import com.checkit.domain.NestedSortOrder
 import com.checkit.domain.MoveDestinations
+import com.checkit.domain.FocusRow
 import com.checkit.domain.NestedDatePreset
 import com.checkit.domain.NestedDateWindow
 import com.checkit.domain.NestedRollingPreset
+import com.checkit.domain.flattenFocusRows
+import com.checkit.domain.focusSubtrees
 import com.checkit.domain.moveDestinations
 import com.checkit.domain.NestedMetricSummary
 import com.checkit.domain.NestedOutlineProjection
@@ -752,6 +755,15 @@ object NestedAppleBridge {
                 ?.let(LocalDate::fromEpochDays)
         )
     }
+
+    /**
+     * macOS menu-bar focus projection: promotes high-priority subtrees to
+     * [maxDepth] levels, flattens them, and drops checked rows — the same
+     * recipe as `NestedFocusWidget` on Android. Keeping it here means Swift
+     * never reimplements the promotion/limit rules.
+     */
+    fun nestedFocusRows(roots: List<NestedItemNode>, maxDepth: Int): List<FocusRow> =
+        flattenFocusRows(focusSubtrees(roots, maxDepth)).filterNot { it.item.checked }
 
     /**
      * Resolves a [NestedDatePreset] name for Swift using the device-local

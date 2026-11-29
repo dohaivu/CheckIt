@@ -2,6 +2,7 @@ package com.checkit.ui.nested
 
 import com.checkit.domain.NestedItemNode
 import com.checkit.domain.NestedListItem
+import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,13 +22,17 @@ class NestedAppleBridgeProjectionTest {
         parentId: String? = null,
         start: LocalDate? = null,
         end: LocalDate? = null,
-        text: String = id
+        text: String = id,
+        priority: TaskPriority = TaskPriority.None,
+        checked: Boolean = false
     ) = NestedListItem(
         id = id,
         documentId = "doc-1",
         parentId = parentId,
         position = 0,
         text = text,
+        priority = priority,
+        checked = checked,
         startDate = start,
         endDate = end,
         createdAtMillis = 0L,
@@ -40,9 +45,11 @@ class NestedAppleBridgeProjectionTest {
         start: LocalDate? = null,
         end: LocalDate? = null,
         text: String = id,
+        priority: TaskPriority = TaskPriority.None,
+        checked: Boolean = false,
         children: List<NestedItemNode> = emptyList()
     ) = NestedItemNode(
-        item = item(id, parentId, start, end, text),
+        item = item(id, parentId, start, end, text, priority, checked),
         children = children
     )
 
@@ -288,5 +295,28 @@ class NestedAppleBridgeProjectionTest {
                 todayEpochDays = today.toEpochDays().toInt()
             )
         )
+    }
+
+    @Test
+    fun nestedFocusRowsPromoteHighPrioritySubtreesWithinDepth() {
+        val roots = listOf(
+            node("plain", children = listOf(node("plain-child", priority = TaskPriority.High))),
+            node(
+                "high",
+                priority = TaskPriority.High,
+                children = listOf(
+                    node("child", children = listOf(node("grandchild"))),
+                    node("done", checked = true)
+                )
+            )
+        )
+
+        val rows = NestedAppleBridge.nestedFocusRows(roots = roots, maxDepth = 1)
+
+        // Only promoted branches are kept; a plain root's high-priority child
+        // is promoted on its own, and checked rows are dropped.
+        assertEquals(listOf("plain-child", "high", "child"), rows.map { it.item.id })
+        assertEquals(listOf(0, 0, 1), rows.map { it.depth })
+        assertEquals(listOf(false, true, false), rows.map { it.hasChildren })
     }
 }

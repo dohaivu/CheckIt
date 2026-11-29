@@ -567,6 +567,12 @@ struct QuickNoteMenuView: View {
     @FocusState private var captureFocused: Bool
     @State private var showDeleted = false
     @State private var showCaptureTimer = false
+    /// Measured height of the notes content, so the slice wraps its real
+    /// content instead of reserving a fixed block.
+    @State private var notesContentHeight: CGFloat = 130
+
+    private static let notesMinHeight: CGFloat = 44
+    private static let notesMaxHeight: CGFloat = 220
 
     var body: some View {
         VStack(spacing: 8) {
@@ -675,8 +681,14 @@ struct QuickNoteMenuView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { height in
+                    guard abs(height - notesContentHeight) > 0.5 else { return }
+                    notesContentHeight = height
+                }
             }
-            .frame(height: listHeight)
+            .frame(height: notesListHeight)
 
             // Capture bar (bottom, like QuickCaptureBar in QuickNoteContent).
             // Multi-line: Return inserts a newline, Shift+Return saves.
@@ -737,11 +749,12 @@ struct QuickNoteMenuView: View {
             syncStatusLine
         }
         .padding()
-        .frame(width: 380)
         .onAppear {
             state.start()
         }
-        .onDisappear { state.stop() }
+        .onDisappear {
+            state.stop()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .quickNoteMenuOpened)) { _ in
             state.menuOpened()
             // Cursor straight into capture so hotkey-open means type-and-go.
@@ -758,6 +771,10 @@ struct QuickNoteMenuView: View {
             tickTimer?.invalidate()
             tickTimer = nil
         }
+    }
+
+    private var notesListHeight: CGFloat {
+        min(max(notesContentHeight, Self.notesMinHeight), Self.notesMaxHeight)
     }
 
     @ViewBuilder
@@ -781,10 +798,5 @@ struct QuickNoteMenuView: View {
             Text(sync.uiState.message ?? "Sync failed. Will retry automatically.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-    }
-
-    private var listHeight: CGFloat {
-        let rows = state.notes.count + state.deletedNotes.count
-        return min(CGFloat(rows * 52 + 130), 330)
     }
 }

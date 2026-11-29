@@ -128,6 +128,11 @@ struct NestedListsWindowView: View {
             Task { @MainActor in state.attachWindow(win) }
         }))
         .onAppear { state.start() }
+        .onReceive(NotificationCenter.default.publisher(for: .nestedOpenDocument)) { note in
+            guard let id = note.object as? String, !id.isEmpty else { return }
+            NestedNavigation.shared.clearPending()
+            state.openDocument(id: id)
+        }
         .onDisappear {
             state.detachWindow()
             state.stop()
