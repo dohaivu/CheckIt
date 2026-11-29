@@ -29,6 +29,7 @@ import com.checkit.domain.usecase.ResetStaleRoutineTodayUseCase
 import com.checkit.domain.usecase.ObserveRoutinesUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
 import com.checkit.domain.SprintManager
+import com.checkit.domain.SprintState
 import com.checkit.domain.usecase.UpdateDailyPlanItemStatusUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTimeUseCase
 import com.checkit.domain.usecase.UpsertDailyPlanItemUseCase
@@ -56,8 +57,16 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MyDayViewModelTest {
@@ -75,7 +84,10 @@ class MyDayViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
     }
 
-    private fun createViewModel(): MyDayViewModel {
+    private fun createViewModel(
+        clock: Clock = Clock.System,
+        sprintScope: CoroutineScope = CoroutineScope(Job() + dispatcher)
+    ): MyDayViewModel {
         val buildSummary = BuildDayCloseSummaryUseCase(dispatcher)
         val carryOver = CarryOverDailyPlanItemsUseCase(repository, dispatcher)
         val observeDailyPlans = ObserveDailyPlansUseCase(repository)
@@ -86,6 +98,11 @@ class MyDayViewModelTest {
         val routineRepository = FakeRoutineRepository()
         val routineTodayStore = FakeRoutineTodayStore()
         val routineReminderScheduler = NoOpRoutineReminderScheduler()
+        val sprintManager = SprintManager(
+            notificationScheduler = NoOpSprintNotificationScheduler(),
+            clock = clock,
+            scope = sprintScope
+        )
 
         return MyDayViewModel(
             observeDailyPlans = observeDailyPlans,
@@ -121,9 +138,9 @@ class MyDayViewModelTest {
             deleteRoutine = DeleteRoutineUseCase(routineRepository, routineTodayStore, routineReminderScheduler),
             toggleRoutineStep = ToggleRoutineStepUseCase(routineRepository, routineTodayStore),
             updateRoutineOrder = UpdateRoutineOrderUseCase(routineRepository),
-            sprintManager = SprintManager(NoOpSprintNotificationScheduler()),
+            sprintManager = sprintManager,
             sprintTransition = SprintTransitionUseCase(
-                sprintManager = SprintManager(NoOpSprintNotificationScheduler()), // Separate instance for transition if needed or reuse
+                sprintManager = sprintManager,
                 saveSprintAsWin = SaveSprintAsWinUseCase(
                     repository = repository,
                     addTaskToDailyPlan = addTaskToDailyPlan,
@@ -132,7 +149,8 @@ class MyDayViewModelTest {
                     updateDailyPlanItemStatus = UpdateDailyPlanItemStatusUseCase(repository)
                 ),
                 getTask = GetTaskUseCase(repository)
-            )
+            ),
+            clock = clock
         )
     }
 
@@ -557,6 +575,57 @@ class MyDayViewModelTest {
         assertEquals(listOf("7"), repository.deletedJournalEntryIds)
         assertEquals(null, viewModel.uiState.value.journalEditor)
         assertTrue(viewModel.uiState.value.journalEntries.isEmpty())
+    }
+
+    @Test
+    fun startOngoingSprintForScheduledItemComputesElapsedPomodoroAndUpgradeWorksThroughViewModel() = runTest(dispatcher) {
+        val scheduledDate = LocalDate(2026, 6, 1)
+        val tz = TimeZone.currentSystemDefault()
+        val nowInstant = LocalDateTime(2026, 6, 1, 10, 10, 0).toInstant(tz)
+        val fakeClock = object : Clock {
+            override fun now(): Instant = nowInstant
+        }
+        val vm = createViewModel(clock = fakeClock, sprintScope = backgroundScope)
+        val item = DailyPlanItem(
+            id = "plan-1",
+            dateEpochDays = scheduledDate.toEpochDays().toInt(),
+            title = "Deep Work",
+            source = DailyPlanItemSource.MyDayTask,
+            status = DailyPlanItemStatus.Planned,
+            sortOrder = 0,
+            startTimeMinutes = 10 * 60,
+            addedAtMillis = 0L
+        )
+
+        vm.startSprintForItem(item)
+        val running = assertIs<SprintState.Running>(vm.sprintManager.state.value)
+        assertTrue(running.isPomodoro)
+        assertEquals(1500, running.totalSeconds)
+        assertEquals(900, running.remainingSeconds)
+        assertEquals("plan-1", running.dailyPlanItemId)
+
+        vm.completeSprint()
+        assertIs<SprintState.Finished>(vm.sprintManager.state.value)
+
+        vm.saveSprintAsWin()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertIs<SprintState.Idle>(vm.sprintManager.state.value)
+        assertEquals(Triple("plan-1", 600, 610), repository.updatedDailyPlanItemTimes.single())
+    }
+
+    @Test
+    fun startSprintForDoneItemStartsNewSessionWithoutLinkingExistingItem() = runTest(dispatcher) {
+        val vm = createViewModel(sprintScope = backgroundScope)
+        val doneItem = dailyPlanItem(
+            source = DailyPlanItemSource.MyDayTask,
+            status = DailyPlanItemStatus.Done,
+            startTimeMinutes = 9 * 60
+        )
+
+        vm.startSprintForItem(doneItem)
+        val running = assertIs<SprintState.Running>(vm.sprintManager.state.value)
+        assertEquals(null, running.dailyPlanItemId)
+        assertEquals("Original", running.description)
     }
 
     private fun dailyPlanItem(

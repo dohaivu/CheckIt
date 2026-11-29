@@ -15,7 +15,9 @@ import kotlin.time.Clock
 internal class SprintController(
     private val deps: MyDayDependencies,
     private val state: MyDayStateHolder,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val clock: Clock = Clock.System,
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.currentSystemDefault() }
 ) {
     fun executeFabAction(action: FabAction) {
         when (action) {
@@ -99,8 +101,8 @@ internal class SprintController(
         val startTimeMinutes = item.startTimeMinutes ?: return
 
         val date = LocalDate.fromEpochDays(item.dateEpochDays)
-        val scheduledTimeMillis = date.atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds() + (startTimeMinutes * 60 * 1000L)
-        val nowMillis = Clock.System.now().toEpochMilliseconds()
+        val scheduledTimeMillis = date.atStartOfDayIn(timeZoneProvider()).toEpochMilliseconds() + (startTimeMinutes * 60 * 1000L)
+        val nowMillis = clock.now().toEpochMilliseconds()
 
         val elapsedSeconds = ((nowMillis - scheduledTimeMillis) / 1000).toInt()
         val pomodoroDurationSeconds = 25 * 60

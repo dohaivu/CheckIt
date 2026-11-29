@@ -119,6 +119,49 @@ class SprintManagerTest {
         assertEquals(45, finished.elapsedSeconds)
     }
 
+    @Test
+    fun startSprintWithInitialElapsedSecondsPreservesStartTimeAndRemainingDuration() = runTest {
+        val env = createEnv()
+        val originalStart = 500_000L // 500 seconds ago (includes pause/dialog wait)
+        assertTrue(
+            env.manager.startSprint(
+                taskId = "t1",
+                dailyPlanItemId = "p1",
+                description = "Deep Work",
+                durationSeconds = 1500,
+                isPomodoro = true,
+                startTimeEpochMillis = originalStart,
+                initialElapsedSeconds = 300
+            )
+        )
+
+        val running = assertIs<SprintState.Running>(env.manager.state.value)
+        assertEquals(1500, running.totalSeconds)
+        assertEquals(1200, running.remainingSeconds)
+        assertEquals(originalStart, running.startTimeEpochMillis)
+        assertEquals(1_000_000L + 1_200_000L, running.endsAtEpochMillis)
+
+        env.clock.advanceBy(1_200_000L)
+        advanceTimeBy(200)
+        runCurrent()
+
+        val finished = assertIs<SprintState.Finished>(env.manager.state.value)
+        assertEquals(1500, finished.elapsedSeconds)
+        assertEquals(originalStart, finished.startTimeEpochMillis)
+    }
+
+    @Test
+    fun dismissFinishedTransitionsToIdleAndCancelsNotification() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+        assertEquals(1, env.scheduler.cancelCount)
+
+        env.manager.dismissFinished()
+        assertIs<SprintState.Idle>(env.manager.state.value)
+        assertEquals(2, env.scheduler.cancelCount)
+    }
+
     private fun TestScope.createEnv(): TestEnv {
         val clock = FakeClock(Instant.fromEpochMilliseconds(1_000_000L))
         val scheduler = RecordingSprintNotificationScheduler()

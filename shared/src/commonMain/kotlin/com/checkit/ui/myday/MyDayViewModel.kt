@@ -45,6 +45,7 @@ import com.checkit.ui.today
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.LocalDate
+import kotlin.time.Clock
 
 /**
  * Orchestrates the My Day feature. Heavy lifting is split into small controllers:
@@ -78,7 +79,8 @@ class MyDayViewModel(
     toggleRoutineStep: ToggleRoutineStepUseCase,
     updateRoutineOrder: UpdateRoutineOrderUseCase,
     val sprintManager: SprintManager,
-    sprintTransition: SprintTransitionUseCase
+    sprintTransition: SprintTransitionUseCase,
+    clock: Clock = Clock.System
 ) : ViewModel() {
     private val deps = MyDayDependencies(
         observeDailyPlans = observeDailyPlans,
@@ -107,7 +109,8 @@ class MyDayViewModel(
         saveRoutine = saveRoutine,
         deleteRoutine = deleteRoutine,
         toggleRoutineStep = toggleRoutineStep,
-        updateRoutineOrder = updateRoutineOrder
+        updateRoutineOrder = updateRoutineOrder,
+        clock = clock
     )
 
     private val state = MyDayStateHolder(viewModelScope)
@@ -119,7 +122,7 @@ class MyDayViewModel(
     private val dayClose = DayCloseController(deps, state, viewModelScope)
     private val planAssist = PlanAssistController(deps, state, viewModelScope)
     private val dailyPlanEditor = DailyPlanEditorController(deps, state, viewModelScope)
-    private val sprints = SprintController(deps, state, viewModelScope)
+    private val sprints = SprintController(deps, state, viewModelScope, clock = clock)
     private val smartScheduler = SmartSchedulerController(deps, state, viewModelScope)
     private val journal = JournalController(deps, state, viewModelScope)
 

@@ -29,6 +29,7 @@ import com.checkit.domain.usecase.SprintTransitionUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTimeUseCase
 import com.checkit.domain.usecase.UpdateJournalEntryUseCase
 import com.checkit.domain.usecase.UpsertDailyPlanItemUseCase
+import kotlin.time.Clock
 
 /** Bundles the dependencies shared by the My Day feature controllers. */
 internal class MyDayDependencies(
@@ -58,5 +59,6 @@ internal class MyDayDependencies(
     val saveRoutine: SaveRoutineUseCase,
     val deleteRoutine: DeleteRoutineUseCase,
     val toggleRoutineStep: ToggleRoutineStepUseCase,
-    val updateRoutineOrder: UpdateRoutineOrderUseCase
+    val updateRoutineOrder: UpdateRoutineOrderUseCase,
+    val clock: Clock = Clock.System
 )

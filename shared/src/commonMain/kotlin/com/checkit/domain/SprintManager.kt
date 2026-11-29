@@ -1,6 +1,8 @@
 package com.checkit.domain
 
 import com.checkit.notifications.SprintNotificationScheduler
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +55,7 @@ class SprintManager(
     private val clock: Clock = Clock.System,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
+    private val lock = SynchronizedObject()
     private val _state = MutableStateFlow<SprintState>(SprintState.Idle)
     val state: StateFlow<SprintState> = _state.asStateFlow()
 
@@ -70,74 +73,98 @@ class SprintManager(
         isPomodoro: Boolean = false,
         isBreak: Boolean = false,
         tagIds: List<String> = emptyList(),
-        startTimeEpochMillis: Long? = null
+        startTimeEpochMillis: Long? = null,
+        initialElapsedSeconds: Int = 0
     ): Boolean {
-        when (_state.value) {
-            is SprintState.Running, is SprintState.Paused -> return false
-            is SprintState.Idle, is SprintState.Finished -> Unit
-        }
+        val running = synchronized(lock) {
+            when (_state.value) {
+                is SprintState.Running, is SprintState.Paused -> return false
+                is SprintState.Idle, is SprintState.Finished -> Unit
+            }
 
-        val safeDuration = durationSeconds.coerceAtLeast(1)
-        val now = clock.now().toEpochMilliseconds()
-        val start = startTimeEpochMillis ?: now
-        val running = SprintState.Running(
-            taskId = taskId,
-            dailyPlanItemId = dailyPlanItemId,
-            description = description.ifBlank { 
-                if (isBreak) "Short Break" else if (isPomodoro) "Deep Focus" else "Quick Sprint" 
-            },
-            totalSeconds = safeDuration,
-            remainingSeconds = ((start + safeDuration * 1000L - now) / 1000L).toInt().coerceIn(1, safeDuration),
-            startTimeEpochMillis = start,
-            endsAtEpochMillis = start + safeDuration * 1000L,
-            isPomodoro = isPomodoro,
-            isBreak = isBreak,
-            tagIds = tagIds
-        )
-        timerJob?.cancel()
-        _state.value = running
+            val safeDuration = durationSeconds.coerceAtLeast(1)
+            val now = clock.now().toEpochMilliseconds()
+            val start = startTimeEpochMillis ?: now
+            val endsAt = if (initialElapsedSeconds > 0) {
+                val safeInitial = initialElapsedSeconds.coerceIn(0, (safeDuration - 1).coerceAtLeast(0))
+                now + (safeDuration - safeInitial) * 1000L
+            } else {
+                start + safeDuration * 1000L
+            }
+            val initialRemaining = ((endsAt - now + 999L) / 1000L).toInt().coerceIn(1, safeDuration)
+            val created = SprintState.Running(
+                taskId = taskId,
+                dailyPlanItemId = dailyPlanItemId,
+                description = description.ifBlank {
+                    if (isBreak) "Short Break" else if (isPomodoro) "Deep Focus" else "Quick Sprint"
+                },
+                totalSeconds = safeDuration,
+                remainingSeconds = initialRemaining,
+                startTimeEpochMillis = start,
+                endsAtEpochMillis = endsAt,
+                isPomodoro = isPomodoro,
+                isBreak = isBreak,
+                tagIds = tagIds
+            )
+            timerJob?.cancel()
+            _state.value = created
+            startTimerLocked()
+            created
+        }
         notificationScheduler.startPersistentNotification(running)
-        startTimer()
         return true
     }
 
     fun pauseSprint() {
-        val current = _state.value
-        if (current is SprintState.Running) {
+        val frozen = synchronized(lock) {
+            val current = _state.value as? SprintState.Running ?: return
             timerJob?.cancel()
+            timerJob = null
             val remaining = remainingSeconds(current)
-            val frozen = current.copy(remainingSeconds = remaining)
-            _state.value = SprintState.Paused(frozen, remaining)
-            notificationScheduler.updatePersistentNotification(frozen, isPaused = true)
+            val updated = current.copy(remainingSeconds = remaining)
+            _state.value = SprintState.Paused(updated, remaining)
+            updated
         }
+        notificationScheduler.updatePersistentNotification(frozen, isPaused = true)
     }
 
     fun resumeSprint() {
-        val current = _state.value
-        if (current is SprintState.Paused) {
+        var resumedRunning: SprintState.Running? = null
+        var completedFinished: SprintState.Finished? = null
+
+        synchronized(lock) {
+            val current = _state.value as? SprintState.Paused ?: return
             val remaining = current.remainingSecondsAtPause.coerceAtLeast(0)
             if (remaining <= 0) {
-                finishWithRemaining(current.runningState, remainingSeconds = 0)
-                return
+                completedFinished = finishWithRemainingLocked(current.runningState, remainingSeconds = 0)
+            } else {
+                val now = clock.now().toEpochMilliseconds()
+                val running = current.runningState.copy(
+                    remainingSeconds = remaining,
+                    endsAtEpochMillis = now + remaining * 1000L
+                )
+                _state.value = running
+                startTimerLocked()
+                resumedRunning = running
             }
-            val now = clock.now().toEpochMilliseconds()
-            val running = current.runningState.copy(
-                remainingSeconds = remaining,
-                endsAtEpochMillis = now + remaining * 1000L
-            )
-            _state.value = running
-            // Re-assert foreground service in case it was stopped while paused.
-            notificationScheduler.startPersistentNotification(running)
-            startTimer()
         }
+
+        resumedRunning?.let {
+            // Re-assert foreground service in case it was stopped while paused.
+            notificationScheduler.startPersistentNotification(it)
+        }
+        completedFinished?.let { notifyFinished(it) }
     }
 
     fun completeSprintManually() {
-        when (val current = _state.value) {
-            is SprintState.Running -> finishWithRemaining(current, remainingSeconds(current))
-            is SprintState.Paused -> finishWithRemaining(current.runningState, current.remainingSecondsAtPause)
-            else -> Unit
-        }
+        val finished = synchronized(lock) {
+            when (val current = _state.value) {
+                is SprintState.Running -> finishWithRemainingLocked(current, remainingSeconds(current))
+                is SprintState.Paused -> finishWithRemainingLocked(current.runningState, current.remainingSecondsAtPause)
+                else -> null
+            }
+        } ?: return
+        notifyFinished(finished)
     }
 
     /**
@@ -145,38 +172,55 @@ class SprintManager(
      * Cancels persistent notification if still showing.
      */
     fun takeFinished(): SprintState.Finished? {
-        val current = _state.value
-        if (current !is SprintState.Finished) return null
-        _state.value = SprintState.Idle
+        val finished = synchronized(lock) {
+            val current = _state.value as? SprintState.Finished ?: return null
+            _state.value = SprintState.Idle
+            current
+        }
         notificationScheduler.cancelNotification()
-        return current
+        return finished
     }
 
     fun dismissFinished() {
-        if (_state.value is SprintState.Finished) {
+        val dismissed = synchronized(lock) {
+            if (_state.value !is SprintState.Finished) return
             _state.value = SprintState.Idle
+            true
+        }
+        if (dismissed) {
             notificationScheduler.cancelNotification()
         }
     }
 
-    private fun startTimer() {
+    private fun startTimerLocked() {
         timerJob?.cancel()
         timerJob = scope.launch {
             while (true) {
                 delay(200.milliseconds)
-                val current = _state.value
-                if (current !is SprintState.Running) break
+                var updatedRunning: SprintState.Running? = null
+                var finished: SprintState.Finished? = null
+                var shouldStop = false
 
-                val remaining = remainingSeconds(current)
-                if (remaining <= 0) {
-                    finishWithRemaining(current, remainingSeconds = 0)
-                    break
+                synchronized(lock) {
+                    val current = _state.value
+                    if (current !is SprintState.Running) {
+                        shouldStop = true
+                        return@synchronized
+                    }
+                    val remaining = remainingSeconds(current)
+                    if (remaining <= 0) {
+                        finished = finishWithRemainingLocked(current, remainingSeconds = 0)
+                        shouldStop = true
+                    } else if (remaining != current.remainingSeconds) {
+                        val updated = current.copy(remainingSeconds = remaining)
+                        _state.value = updated
+                        updatedRunning = updated
+                    }
                 }
-                if (remaining != current.remainingSeconds) {
-                    val updated = current.copy(remainingSeconds = remaining)
-                    _state.value = updated
-                    notificationScheduler.updatePersistentNotification(updated, isPaused = false)
-                }
+
+                updatedRunning?.let { notificationScheduler.updatePersistentNotification(it, isPaused = false) }
+                finished?.let { notifyFinished(it) }
+                if (shouldStop) break
             }
         }
     }
@@ -188,7 +232,10 @@ class SprintManager(
         return ((millisLeft + 999L) / 1000L).toInt().coerceAtMost(running.totalSeconds)
     }
 
-    private fun finishWithRemaining(running: SprintState.Running, remainingSeconds: Int) {
+    private fun finishWithRemainingLocked(
+        running: SprintState.Running,
+        remainingSeconds: Int
+    ): SprintState.Finished {
         timerJob?.cancel()
         timerJob = null
         val remaining = remainingSeconds.coerceIn(0, running.totalSeconds)
@@ -205,6 +252,10 @@ class SprintManager(
             tagIds = running.tagIds
         )
         _state.value = finished
+        return finished
+    }
+
+    private fun notifyFinished(finished: SprintState.Finished) {
         notificationScheduler.cancelNotification()
         scope.launch {
             notificationScheduler.showFinishedNotification(finished)

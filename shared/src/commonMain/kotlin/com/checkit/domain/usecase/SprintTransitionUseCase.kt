@@ -16,30 +16,32 @@ class SprintTransitionUseCase(
     suspend fun saveAndBreak() {
         val finished = sprintManager.takeFinished() ?: return
         saveSprintAsWin(finished)
-        
+
         sprintManager.startSprint(
             taskId = null,
             dailyPlanItemId = null,
             description = "Short Break",
-            durationSeconds = 300,
+            durationSeconds = DEFAULT_BREAK_SECONDS,
             isBreak = true
         )
     }
 
     suspend fun saveAndContinue() {
         val finished = sprintManager.takeFinished() ?: return
-        val savedItemId = saveSprintAsWin(finished)
+        saveSprintAsWin(finished)
 
         val taskName = finished.taskId?.let { getTask(it)?.name }
 
+        // Start a fresh Pomodoro session (do not reuse the already-saved dailyPlanItemId or
+        // original startTimeEpochMillis, which would overwrite the previous session's time slot
+        // and subtract pauses/dialog wait time).
         sprintManager.startSprint(
             taskId = finished.taskId,
-            dailyPlanItemId = savedItemId ?: finished.dailyPlanItemId,
+            dailyPlanItemId = null,
             description = taskName ?: finished.description,
-            durationSeconds = finished.durationSeconds + 1500,
+            durationSeconds = DEFAULT_POMODORO_SECONDS,
             isPomodoro = true,
-            tagIds = finished.tagIds,
-            startTimeEpochMillis = finished.startTimeEpochMillis
+            tagIds = finished.tagIds
         )
     }
 
@@ -52,7 +54,7 @@ class SprintTransitionUseCase(
             taskId = finished.taskId,
             dailyPlanItemId = finished.dailyPlanItemId,
             description = taskName ?: finished.description,
-            durationSeconds = 1500,
+            durationSeconds = DEFAULT_POMODORO_SECONDS,
             isPomodoro = true,
             tagIds = finished.tagIds
         )
@@ -60,16 +62,30 @@ class SprintTransitionUseCase(
 
     suspend fun upgradeToPomodoro() {
         val finished = sprintManager.takeFinished() ?: return
-        // No saveWin yet, we are extending it
-        
+        // No saveWin yet, we are extending the active session.
+        val activeElapsed = finished.elapsedSeconds.coerceAtLeast(0)
+        val totalDuration = if (activeElapsed < DEFAULT_POMODORO_SECONDS) {
+            DEFAULT_POMODORO_SECONDS
+        } else {
+            activeElapsed + DEFAULT_POMODORO_SECONDS
+        }
+        val initialElapsed = activeElapsed.coerceAtMost(totalDuration - MIN_UPGRADE_REMAINING_SECONDS)
+
         sprintManager.startSprint(
             taskId = finished.taskId,
             dailyPlanItemId = finished.dailyPlanItemId,
             description = finished.description,
-            durationSeconds = 1500,
+            durationSeconds = totalDuration,
             isPomodoro = true,
             tagIds = finished.tagIds,
-            startTimeEpochMillis = finished.startTimeEpochMillis
+            startTimeEpochMillis = finished.startTimeEpochMillis,
+            initialElapsedSeconds = initialElapsed
         )
+    }
+
+    private companion object {
+        const val DEFAULT_POMODORO_SECONDS = 25 * 60
+        const val DEFAULT_BREAK_SECONDS = 5 * 60
+        const val MIN_UPGRADE_REMAINING_SECONDS = 60
     }
 }
