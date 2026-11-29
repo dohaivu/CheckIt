@@ -251,7 +251,11 @@ class SprintManager(
     private fun notifyFinished(finished: SprintState.Finished) {
         notificationScheduler.cancelNotification()
         scope.launch {
-            notificationScheduler.showFinishedNotification(finished)
+            // The user may have dismissed/saved the sprint or started another one
+            // while this coroutine was queued; do not post a stale notification.
+            if (_state.value == finished) {
+                notificationScheduler.showFinishedNotification(finished)
+            }
         }
     }
 }

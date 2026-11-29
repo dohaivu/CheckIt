@@ -162,6 +162,29 @@ class SprintManagerTest {
         assertEquals(2, env.scheduler.cancelCount)
     }
 
+    @Test
+    fun dismissedSprintDoesNotPostAStaleFinishedNotification() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+        env.manager.dismissFinished()
+
+        runCurrent()
+
+        assertEquals(0, env.scheduler.finishedCount)
+    }
+
+    @Test
+    fun finishedSprintPostsFinishedNotificationOnce() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+
+        runCurrent()
+
+        assertEquals(1, env.scheduler.finishedCount)
+    }
+
     private fun TestScope.createEnv(): TestEnv {
         val clock = FakeClock(Instant.fromEpochMilliseconds(1_000_000L))
         val scheduler = RecordingSprintNotificationScheduler()
@@ -189,6 +212,7 @@ class SprintManagerTest {
     private class RecordingSprintNotificationScheduler : SprintNotificationScheduler {
         var startCount = 0
         var cancelCount = 0
+        var finishedCount = 0
 
         override fun startPersistentNotification(running: SprintState.Running) {
             startCount++
@@ -199,7 +223,7 @@ class SprintManagerTest {
         }
 
         override suspend fun showFinishedNotification(finished: SprintState.Finished) {
-            // Record if needed
+            finishedCount++
         }
     }
 }

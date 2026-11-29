@@ -18,11 +18,12 @@ class SprintTransitionUseCase(
         saveSprintAsWin(finished)
 
         sprintManager.startSprint(
-            taskId = null,
+            taskId = finished.taskId,
             dailyPlanItemId = null,
-            description = "Short Break",
+            description = finished.description,
             durationSeconds = DEFAULT_BREAK_SECONDS,
-            isBreak = true
+            isBreak = true,
+            tagIds = finished.tagIds
         )
     }
 

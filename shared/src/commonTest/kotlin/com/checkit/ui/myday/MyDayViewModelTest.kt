@@ -638,6 +638,31 @@ class MyDayViewModelTest {
     }
 
     @Test
+    fun startSprintFromEditorResolvesItemsOutsideTodayPlan() = runTest(dispatcher) {
+        val vm = createViewModel(sprintScope = backgroundScope)
+        val date = LocalDate(2026, 6, 10)
+        val item = DailyPlanItem(
+            id = "future-1",
+            dateEpochDays = date.toEpochDays().toInt(),
+            title = "Future focus",
+            source = DailyPlanItemSource.MyDayTask,
+            status = DailyPlanItemStatus.Planned,
+            sortOrder = 0,
+            addedAtMillis = 0L
+        )
+        repository.setDailyPlans(listOf(DailyPlan(date, listOf(item))))
+
+        vm.openItemEditor(item, date)
+        vm.startSprintFromEditor()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val running = assertIs<SprintState.Running>(sprintHolder.state.value)
+        assertEquals("future-1", running.dailyPlanItemId)
+        assertEquals("Future focus", running.description)
+        assertEquals(null, vm.uiState.value.itemEditor)
+    }
+
+    @Test
     fun startSprintWith25mPresetMarksPomodoroAndClosesSheet() = runTest(dispatcher) {
         val vm = createViewModel(sprintScope = backgroundScope)
         vm.openQuickSprint()

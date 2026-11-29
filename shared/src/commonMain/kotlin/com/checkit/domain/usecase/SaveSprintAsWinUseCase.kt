@@ -35,7 +35,7 @@ class SaveSprintAsWinUseCase(
             updateDailyPlanItemStatus(dailyPlanItemId, DailyPlanItemStatus.Done)
             dailyPlanItemId
         } else if (taskId != null) {
-            val board = repository.observeTaskBoard().first()
+            val board = repository.observeTaskBoard(onlyOpen = false).first()
             val task = board.tasksById[taskId] ?: return null
 
             val itemId = addTaskToDailyPlan(sessionDate, task)

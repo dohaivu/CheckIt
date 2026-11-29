@@ -22,6 +22,7 @@ import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -102,6 +103,29 @@ class SprintUseCasesTest {
         assertEquals(taskId, task.id)
         assertEquals(Triple(itemId!!, 9 * 60 + 30, 9 * 60 + 55), env.repository.updatedDailyPlanItemTimes.single())
         assertEquals(itemId to DailyPlanItemStatus.Done, env.repository.statusUpdates.single())
+    }
+
+    @Test
+    fun saveSprintAsWinKeepsTaskThatWasCompletedDuringSprint() = runTest {
+        val env = createEnv()
+        val taskId = env.repository.addTask(
+            taskInput(name = "Finished mid-sprint", status = TaskStatus.Completed)
+        )
+
+        val itemId = env.saveSprintAsWin(
+            SprintState.Finished(
+                taskId = taskId,
+                dailyPlanItemId = null,
+                description = "Finished mid-sprint",
+                durationSeconds = 300,
+                elapsedSeconds = 300,
+                startTimeEpochMillis = 1_000_000_000L,
+                isPomodoro = false
+            )
+        )
+
+        assertNotNull(itemId)
+        assertEquals(taskId, env.repository.addedDailyPlanTasks.single().second.id)
     }
 
     @Test
@@ -197,9 +221,10 @@ class SprintUseCasesTest {
         val onBreak = assertIs<SprintState.Running>(env.manager.state.value)
         assertTrue(onBreak.isBreak)
         assertEquals(300, onBreak.totalSeconds)
-        assertNull(onBreak.taskId)
+        assertEquals(taskId, onBreak.taskId)
+        assertEquals("Deep task", onBreak.description)
 
-        // Break finishes -> startNext should start a fresh Pomodoro (not carry break's null task, though break didn't have taskId).
+        // Break finishes -> startNext starts a fresh Pomodoro for the same task.
         env.clock.advanceBy(300_000L)
         env.manager.completeSprintManually()
         env.transition.startNext()
@@ -207,13 +232,18 @@ class SprintUseCasesTest {
         val nextFocus = assertIs<SprintState.Running>(env.manager.state.value)
         assertTrue(nextFocus.isPomodoro)
         assertEquals(1500, nextFocus.totalSeconds)
+        assertEquals(taskId, nextFocus.taskId)
+        assertEquals("Deep task", nextFocus.description)
     }
 
-    private fun taskInput(name: String) = TaskWriteInput(
+    private fun taskInput(
+        name: String,
+        status: TaskStatus = TaskStatus.Open
+    ) = TaskWriteInput(
         name = name,
         description = "",
         subtasks = emptyList(),
-        status = TaskStatus.Open,
+        status = status,
         priority = TaskPriority.None,
         doDate = null,
         startTimeMinutes = null,

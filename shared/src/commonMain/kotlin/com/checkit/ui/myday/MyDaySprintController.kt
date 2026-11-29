@@ -88,10 +88,13 @@ internal class MyDaySprintController(
     fun startSprintFromEditor() {
         val editor = state.uiState.value.itemEditor ?: return
         val itemId = editor.itemId ?: return
-        val planItem = state.uiState.value.items.firstOrNull { it.id == itemId } ?: return
-
-        startSprintForItem(planItem)
-        state.update { it.copy(itemEditor = null) }
+        scope.launch {
+            if (sprint.startSprintByItemId(itemId)) {
+                state.update { it.copy(itemEditor = null) }
+            } else {
+                showSprintInProgress()
+            }
+        }
     }
 
     fun openQuickSprint() {

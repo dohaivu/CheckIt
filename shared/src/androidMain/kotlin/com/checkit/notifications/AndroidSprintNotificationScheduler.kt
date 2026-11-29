@@ -19,10 +19,12 @@ class AndroidSprintNotificationScheduler(
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     override fun startPersistentNotification(running: SprintState.Running) {
+        notificationManager.cancel(NotificationIds.SprintFinished)
         SprintForegroundService.start(context)
     }
 
     override fun cancelNotification() {
+        notificationManager.cancel(NotificationIds.SprintFinished)
         SprintForegroundService.stop(context)
     }
 
