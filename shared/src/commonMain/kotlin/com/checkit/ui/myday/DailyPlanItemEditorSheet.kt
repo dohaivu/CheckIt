@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -84,7 +85,6 @@ internal fun DailyPlanItemEditorSheet(
         DailyPlanItemSheetHeader(
             state = state,
             onDelete = onDelete,
-            onDuplicate = onDuplicate,
             onUpgradeToTask = onUpgradeToTask
         )
         LazyColumn(
@@ -118,7 +118,8 @@ internal fun DailyPlanItemEditorSheet(
             state = state,
             enabled = enabled,
             onAdd = onAdd,
-            onStartSprint = onStartSprint
+            onStartSprint = onStartSprint,
+            onDuplicate = onDuplicate
         )
     }
 }
@@ -127,7 +128,6 @@ internal fun DailyPlanItemEditorSheet(
 private fun DailyPlanItemSheetHeader(
     state: DailyPlanItemEditorState,
     onDelete: () -> Unit,
-    onDuplicate: () -> Unit,
     onUpgradeToTask: () -> Unit
 ) {
     Column(
@@ -160,22 +160,11 @@ private fun DailyPlanItemSheetHeader(
                 )
             }
 
-            val hasDuplicate = state.isEditMode && state.source == DailyPlanItemSource.MyDayTask
             val hasUpgrade = state.isEditMode && state.taskId == null
             val hasDelete = state.canDelete
 
-            if (hasDuplicate || hasUpgrade || hasDelete) {
+            if (hasUpgrade || hasDelete) {
                 EditorOverflowMenu { onDismiss ->
-                    if (hasDuplicate) {
-                        DropdownMenuItem(
-                            text = { Text("Schedule new session") },
-                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                            onClick = {
-                                onDismiss()
-                                onDuplicate()
-                            }
-                        )
-                    }
                     if (hasUpgrade) {
                         DropdownMenuItem(
                             text = { Text("Upgrade to task") },
@@ -207,47 +196,65 @@ private fun DailyPlanItemSheetFooter(
     state: DailyPlanItemEditorState,
     enabled: Boolean,
     onAdd: () -> Unit,
-    onStartSprint: () -> Unit
+    onStartSprint: () -> Unit,
+    onDuplicate: () -> Unit
 ) {
-    if (enabled) {
-        if (state.isAddMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+    if (enabled && state.isAddMode) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Add to My Day")
-                }
+                Text("Add to My Day")
             }
-        } else if (state.source == DailyPlanItemSource.MyDayTask) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+        }
+        return
+    }
+    if (state.isAddMode || state.source != DailyPlanItemSource.MyDayTask) return
+
+    val showStartSprint = enabled
+    // A My Day task can spawn another session for the same day while the original
+    // keeps its place in the plan.
+    val showScheduleNewSession = state.isEditMode
+    if (!showStartSprint && !showScheduleNewSession) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (showStartSprint) {
+            val isOngoing = state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null
+            Button(
+                onClick = onStartSprint,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                val isOngoing = state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null
-                Button(
-                    onClick = onStartSprint,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Bolt, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        when {
-                            isOngoing -> "Focus ongoing"
-                            state.status == DailyPlanItemStatus.Done -> "Start new focus"
-                            else -> "Start focus"
-                        }
-                    )
-                }
+                Icon(Icons.Default.Bolt, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    when {
+                        isOngoing -> "Focus ongoing"
+                        state.status == DailyPlanItemStatus.Done -> "Start new focus"
+                        else -> "Start focus"
+                    }
+                )
+            }
+        }
+        if (showScheduleNewSession) {
+            OutlinedButton(
+                onClick = onDuplicate,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Schedule new session")
             }
         }
     }
