@@ -20,7 +20,8 @@ struct NestedFocusDisplayRow: Identifiable {
     let depth: Int
     let hasChildren: Bool
     let ancestorGuideColors: [NestedColorToken?]
-    let ancestorGuideStyles: [NestedGuideStyle]
+    let ancestorGuideStyles: [NestedGuideStyle]    
+    let numberText: String?
 
     var id: String { item.id }
 }
@@ -154,16 +155,19 @@ final class NestedFocusMenuState: ObservableObject {
             roots: tree.rootNodes,
             maxDepth: Int32(maxDepth)
         )
-        let itemsById = Dictionary(
-            tree.flatItems.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        var nodesById: [String: NestedItemNode] = [:]
+        var stack = tree.rootNodes
+        while let node = stack.popLast() {
+            nodesById[node.item.id] = node
+            stack.append(contentsOf: node.children)
+        }
         rows = focusRows.map { focusRow in
+            let item = focusRow.item
             let depth = Int(focusRow.depth)
             var colors: [NestedColorToken?] = []
             var styles: [NestedGuideStyle] = []
-            var parentId = focusRow.item.parentId
-            while colors.count < depth, let id = parentId, let parent = itemsById[id] {
+            var parentId = item.parentId
+            while colors.count < depth, let id = parentId, let parent = nodesById[id]?.item {
                 colors.insert(parent.guideDotColor, at: 0)
                 styles.insert(parent.guideStyle, at: 0)
                 parentId = parent.parentId
@@ -174,12 +178,27 @@ final class NestedFocusMenuState: ObservableObject {
                 colors.insert(nil, at: 0)
                 styles.insert(NestedGuideStyle.solid, at: 0)
             }
+            // Mirrors NestedEditorState.recomputeVisibleRows: the parent's
+            // numbering style wins, roots fall back to the document's, and an
+            // explicit guide glyph suppresses the number.
+            let numberingStyle = item.parentId
+                .flatMap { nodesById[$0]?.item.numberingStyle }
+                ?? tree.document.numberingStyle
+            let numberText: String? =
+                (item.guideDot == nil && numberingStyle != NestedNumberingStyle.none)
+                ? NestedModelsKt.formatNestedNumber(
+                    style: numberingStyle,
+                    ordinal: nodesById[item.id]?.ordinal ?? 1,
+                    ancestorOrdinals: tree.ancestorOrdinals(itemId: item.id)
+                )
+                : nil
             return NestedFocusDisplayRow(
-                item: focusRow.item,
+                item: item,
                 depth: depth,
                 hasChildren: focusRow.hasChildren,
                 ancestorGuideColors: colors,
-                ancestorGuideStyles: styles
+                ancestorGuideStyles: styles,
+                numberText: numberText
             )
         }
     }

@@ -226,6 +226,45 @@ private struct NestedFocusRowView: View {
                 Text(emoji)
                     .font(.system(size: 12))
             }
+        } else if let number = row.numberText {
+            // Numbered level, compact enough for the 20pt guide slot: a
+            // circle for one/two characters and a capsule beyond that, with
+            // the parent ring drawn around it.
+            let isCapsule = number.count >= 3
+            let badgeWidth: CGFloat = isCapsule ? 20 : 18
+            let fontScale: CGFloat = {
+                switch number.count {
+                case ...2: return 10
+                case 3: return 8.5
+                case 4: return 7.5
+                default: return 6.5
+                }
+            }()
+            ZStack {
+                if isCapsule {
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(guideBaseColor.opacity(0.16))
+                    if row.hasChildren {
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(nestedDotColor(guideBaseColor), lineWidth: 1)
+                    }
+                } else {
+                    Circle()
+                        .fill(guideBaseColor.opacity(0.16))
+                    if row.hasChildren {
+                        Circle()
+                            .stroke(nestedDotColor(guideBaseColor), lineWidth: 1)
+                    }
+                }
+                Text(number)
+                    .font(.system(size: fontScale, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 1)
+            }
+            .frame(width: badgeWidth, height: 18)
         } else if row.hasChildren {
             ZStack {
                 parentRing
