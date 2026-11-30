@@ -12,6 +12,7 @@ import com.checkit.domain.DayCloseSummary
 import com.checkit.domain.DayCloseTagMinutes
 import com.checkit.domain.LeftoverAction
 import com.checkit.domain.PeriodGoal
+import com.checkit.domain.isOpen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -31,10 +32,10 @@ class BuildDayCloseSummaryUseCase(
             .filter { it.status == DailyPlanItemStatus.Done }
             .sortedBy { it.startTimeMinutes ?: Int.MAX_VALUE }
         val plannedItems = items
-            .filter { it.status == DailyPlanItemStatus.Planned && it.handledAtMillis == null }
+            .filter { it.status.isOpen && it.handledAtMillis == null }
             .sortedBy { it.startTimeMinutes ?: Int.MAX_VALUE }
         val alreadyCarriedItems = items
-            .filter { it.status == DailyPlanItemStatus.Planned && it.handledAtMillis != null }
+            .filter { it.status.isOpen && it.handledAtMillis != null }
             .sortedBy { it.startTimeMinutes ?: Int.MAX_VALUE }
         val doneMinutes = doneItems.sumOf { it.workMinutes() }
         val topTags = doneItems

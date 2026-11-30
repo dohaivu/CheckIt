@@ -226,8 +226,8 @@ internal class DailyPlanEditorController(
         }
     }
 
-    fun updateStatus(isDone: Boolean) = updateItemEditor {
-        it.copy(status = if (isDone) DailyPlanItemStatus.Done else DailyPlanItemStatus.Planned, error = null)
+    fun updateStatus(status: DailyPlanItemStatus) = updateItemEditor {
+        it.copy(status = status, error = null)
     }
     fun updateEditorSource(source: DailyPlanItemSource) = updateItemEditor {
         it.copy(

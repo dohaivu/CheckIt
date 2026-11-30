@@ -67,6 +67,31 @@ class DayCloseUseCasesTest {
     }
 
     @Test
+    fun summaryTreatsInProgressAsUnfinished() = runTest {
+        val plan = DailyPlan(
+            date = date,
+            items = listOf(
+                item(
+                    id = "1",
+                    title = "Started",
+                    status = DailyPlanItemStatus.InProgress,
+                    startTimeMinutes = 9 * 60
+                ),
+                item(
+                    id = "2",
+                    title = "Finished",
+                    status = DailyPlanItemStatus.Done
+                )
+            )
+        )
+
+        val summary = buildSummary(date, plan)
+        assertEquals(1, summary.plannedCount)
+        assertEquals(listOf("1"), summary.plannedItems.map { it.id })
+        assertEquals(listOf("2"), summary.doneItems.map { it.id })
+    }
+
+    @Test
     fun emptyPlanSummaryIsZeroed() = runTest {
         val summary = buildSummary(date, null)
         assertEquals(0, summary.doneCount)

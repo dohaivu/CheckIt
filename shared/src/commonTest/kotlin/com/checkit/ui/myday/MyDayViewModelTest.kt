@@ -274,7 +274,7 @@ class MyDayViewModelTest {
         )
         viewModel.updateTitle("Updated win")
 
-        viewModel.updateStatus(isDone = true)
+        viewModel.updateStatus(DailyPlanItemStatus.Done)
         dispatcher.scheduler.advanceUntilIdle()
 
         val (_, input) = repository.updatedDailyPlanItems.single()
@@ -284,6 +284,26 @@ class MyDayViewModelTest {
         dispatcher.scheduler.advanceTimeBy(600)
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, repository.updatedDailyPlanItems.size)
+    }
+
+    @Test
+    fun editStatusToInProgressPersistsItemStatus() = runTest(dispatcher) {
+        viewModel.openItemEditor(
+            dailyPlanItem(
+                source = DailyPlanItemSource.MyDayTask,
+                status = DailyPlanItemStatus.Planned,
+                startTimeMinutes = 60,
+                endTimeMinutes = 90
+            ),
+            TestDate
+        )
+
+        viewModel.updateStatus(DailyPlanItemStatus.InProgress)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(DailyPlanItemStatus.InProgress, viewModel.uiState.value.itemEditor?.status)
+        val (_, input) = repository.updatedDailyPlanItems.single()
+        assertEquals(DailyPlanItemStatus.InProgress, input.status)
     }
 
     @Test

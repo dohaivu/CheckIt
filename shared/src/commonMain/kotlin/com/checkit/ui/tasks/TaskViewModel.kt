@@ -729,21 +729,17 @@ class TaskViewModel(
         )
     }
 
-    fun updateDailyPlanStatus() {
+    fun updateDailyPlanStatus(status: DailyPlanItemStatus) {
         val form = _uiState.value.editor as? TaskEditorState.TaskForm ?: return
         val item = form.dailyPlanItem ?: return
-        val previousStatus = item.status
-        val nextStatus = when (previousStatus) {
-            DailyPlanItemStatus.Planned -> DailyPlanItemStatus.Done
-            DailyPlanItemStatus.Done -> DailyPlanItemStatus.Planned
-        }
-        val updatedItem = item.copy(status = nextStatus)
+        if (item.status == status) return
+        val updatedItem = item.copy(status = status)
         _uiState.update { state ->
             val currentForm = state.editor as? TaskEditorState.TaskForm ?: return@update state
             state.copy(editor = currentForm.copy(dailyPlanItem = updatedItem))
         }
         viewModelScope.launch {
-            updateDailyPlanItemStatus(item.id, nextStatus)
+            updateDailyPlanItemStatus(item.id, status)
         }
     }
 

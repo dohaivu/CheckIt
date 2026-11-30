@@ -42,6 +42,7 @@ import com.checkit.domain.TagItem
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AutocompleteTextField
 import com.checkit.ui.components.DatePicker
+import com.checkit.ui.components.DailyPlanStatusChips
 import com.checkit.ui.components.EditorOverflowMenu
 import com.checkit.ui.components.LabelTextField
 import com.checkit.ui.components.MarkdownTextField
@@ -59,7 +60,7 @@ internal fun DailyPlanItemEditorSheet(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: (Boolean) -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onSourceChange: (DailyPlanItemSource) -> Unit,
     onDateChange: (LocalDate?) -> Unit,
     onTimeChange: (Int?, Int?) -> Unit,
@@ -231,7 +232,6 @@ private fun DailyPlanItemSheetFooter(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (showStartSprint) {
-            val isOngoing = state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null
             Button(
                 onClick = onStartSprint,
                 modifier = Modifier.fillMaxWidth()
@@ -239,10 +239,10 @@ private fun DailyPlanItemSheetFooter(
                 Icon(Icons.Default.Bolt, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    when {
-                        isOngoing -> "Focus ongoing"
-                        state.status == DailyPlanItemStatus.Done -> "Start new focus"
-                        else -> "Start focus"
+                    when (state.status) {
+                        DailyPlanItemStatus.InProgress -> "Continue focus"
+                        DailyPlanItemStatus.Done -> "Start new focus"
+                        DailyPlanItemStatus.Planned -> "Start focus"
                     }
                 )
             }
@@ -287,7 +287,7 @@ private fun DailyPlanItemFormContent(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: (Boolean) -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onSourceChange: (DailyPlanItemSource) -> Unit,
     onDateChange: (LocalDate?) -> Unit,
     onTimeChange: (Int?, Int?) -> Unit,
@@ -297,7 +297,7 @@ private fun DailyPlanItemFormContent(
 ) {
     val sourceLocked = state.isEditMode
     val displaySource = state.displaySource()
-    val doneChecked = state.status == DailyPlanItemStatus.Done
+    val selectedStatus = state.status
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -319,7 +319,7 @@ private fun DailyPlanItemFormContent(
             }
         }
 
-        // Choice Chips for Type Selection (Add Mode) or Status Chip (Edit Mode)
+        // Choice Chips for Type Selection (Add Mode)
         if (!sourceLocked) {
             TypeChoiceChips(
                 selectedSource = state.source,
@@ -329,16 +329,9 @@ private fun DailyPlanItemFormContent(
                     } else {
                         nextSource.inferredAddStatus(state.startTimeMinutes)
                     }
-                    onStatusChange(nextStatus == DailyPlanItemStatus.Done)
+                    onStatusChange(nextStatus)
                     onSourceChange(nextSource)
                 },
-                enabled = enabled
-            )
-        } else if (displaySource.usesStatusControl()) {
-            StatusChoiceChip(
-                source = displaySource,
-                doneChecked = doneChecked,
-                onDoneChange = onStatusChange,
                 enabled = enabled
             )
         }
@@ -382,6 +375,15 @@ private fun DailyPlanItemFormContent(
             )
         }
 
+        if (sourceLocked && displaySource.usesStatusControl()) {
+            DailyPlanStatusChips(
+                status = selectedStatus,
+                source = displaySource,
+                onStatusChange = onStatusChange,
+                enabled = enabled
+            )
+        }
+
         TimeSection(
             source = displaySource,
             date = state.date,
@@ -393,7 +395,7 @@ private fun DailyPlanItemFormContent(
                 onTimeChange(startTime, endTime)
                 if (!sourceLocked) {
                     val nextStatus = displaySource.inferredAddStatus(startTime)
-                    onStatusChange(nextStatus == DailyPlanItemStatus.Done)
+                    onStatusChange(nextStatus)
                 }
             },
             enabled = enabled
@@ -443,33 +445,6 @@ private fun TypeChoiceChips(
             label = { Text("Reminder") },
             leadingIcon = {
                 Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-            },
-            enabled = enabled
-        )
-    }
-}
-
-@Composable
-private fun StatusChoiceChip(
-    source: DailyPlanItemSource,
-    doneChecked: Boolean,
-    onDoneChange: (Boolean) -> Unit,
-    enabled: Boolean
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FilterChip(
-            selected = doneChecked,
-            onClick = { onDoneChange(!doneChecked) },
-            label = { Text(source.statusTitle(doneChecked)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (doneChecked) Icons.Default.TaskAlt else source.icon(),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
             },
             enabled = enabled
         )
@@ -566,13 +541,6 @@ private fun DailyPlanItemSource.titlePlaceholder(): String = when (this) {
     DailyPlanItemSource.MyDayTask -> "Task name"
     DailyPlanItemSource.MyDayNote -> "Note title"
     DailyPlanItemSource.MyDayReminder -> "Reminder"
-}
-
-private fun DailyPlanItemSource.statusTitle(doneChecked: Boolean): String = when (this) {
-    DailyPlanItemSource.ExistingTask,
-    DailyPlanItemSource.MyDayTask -> if (doneChecked) "Completed" else "Incomplete"
-    DailyPlanItemSource.MyDayReminder -> if (doneChecked) "Passed" else "Pending"
-    DailyPlanItemSource.MyDayNote -> "Saved"
 }
 
 private fun DailyPlanItemSource.supportingLabel(): String = when (this) {

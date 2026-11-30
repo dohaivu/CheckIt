@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -988,17 +990,13 @@ internal fun MyDayAgenda(
                 is DailyPlanItem -> if (item.startTimeMinutes == null) {
                     DailyPlanAllDayCard(
                         item = tag,
-                        trailingContent = onSprintClick?.let {
-                            { SprintTrailingContent(tag, activeSprint, it) }
-                        }
+                        trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                     )
                 } else {
                     DailyPlanTimelineCard(
                         item = tag,
                         isOverdue = tag.isOverdue(date),
-                        trailingContent = onSprintClick?.let {
-                            { SprintTrailingContent(tag, activeSprint, it) }
-                        }
+                        trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                     )
                 }
 
@@ -1059,9 +1057,7 @@ private fun MyDayTimeline(
             when (val tag = item.tag) {
                 is DailyPlanItem -> DailyPlanAllDayCard(
                     item = tag,
-                    trailingContent = onSprintClick?.let {
-                        { SprintTrailingContent(tag, activeSprint, it) }
-                    }
+                    trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                 )
 
                 is NoteItem -> NoteAllDayCard(tag)
@@ -1075,9 +1071,7 @@ private fun MyDayTimeline(
                     modifier = Modifier.matchParentSize(),
                     displayMode = displayMode,
                     isOverdue = tag.isOverdue(date),
-                    trailingContent = onSprintClick?.let {
-                        { SprintTrailingContent(tag, activeSprint, it) }
-                    }
+                    trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                 )
 
                 is NoteItem -> NoteTimelineCard(
@@ -1092,12 +1086,12 @@ private fun MyDayTimeline(
 }
 
 @Composable
-private fun SprintTrailingContent(
+private fun DailyPlanTrailingContent(
     item: DailyPlanItem,
     activeSprint: SprintState.Running?,
     onSprintClick: ((DailyPlanItem) -> Unit)?
 ) {
-    if (item.status == DailyPlanItemStatus.Done || onSprintClick == null) return
+    if (item.status == DailyPlanItemStatus.Done) return
 
     if (activeSprint?.dailyPlanItemId == item.id) {
         val dotColor = when {
@@ -1109,9 +1103,24 @@ private fun SprintTrailingContent(
             modifier = Modifier.size(20.dp),
             contentAlignment = Alignment.Center
         ) {
-            PulsingDot(color = dotColor)
+            PulsingDot(color = dotColor, size = 14.dp)
         }
-    } else {
+        return
+    }
+
+    if (item.status == DailyPlanItemStatus.InProgress) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .semantics { contentDescription = "In progress" },
+            contentAlignment = Alignment.Center
+        ) {
+            PulsingDot(color = MaterialTheme.colorScheme.primary, size = 14.dp)
+        }
+        return
+    }
+
+    if (onSprintClick != null) {
         SprintButton(onClick = { onSprintClick(item) })
     }
 }

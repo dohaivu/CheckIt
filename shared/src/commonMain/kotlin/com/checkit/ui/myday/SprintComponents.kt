@@ -270,7 +270,7 @@ fun SprintBar(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!isPaused) {
-                            PulsingDot(color = progressColor, size = 8.dp)
+                            PulsingDot(color = progressColor, size = 10.dp)
                             Spacer(Modifier.width(4.dp))
                         }
                         Text(

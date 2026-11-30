@@ -3,11 +3,11 @@ package com.checkit.ui.myday
 import com.checkit.data.UserSettings
 import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
-import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.NoteItem
 import com.checkit.domain.Period
 import com.checkit.domain.PeriodGoal
+import com.checkit.domain.isOpen
 import com.checkit.domain.startOf
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskItem
@@ -131,7 +131,7 @@ internal class MyDayDataLoader(
         val todayCarriedFromIds = todayItems.mapNotNull { it.carriedFromItemId }.toSet()
 
         return yesterdayPlan.items
-            .filter { it.status == DailyPlanItemStatus.Planned && it.handledAtMillis == null }
+            .filter { it.status.isOpen && it.handledAtMillis == null }
             .filter { item ->
                 val taskId = item.taskId
                 (taskId == null || taskId !in todayTaskIds) && item.id !in todayCarriedFromIds

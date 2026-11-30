@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
+import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.LeftoverAction
 import com.checkit.domain.RepeatRule
@@ -200,7 +201,7 @@ class MyDayViewModel(
     fun updateTitle(title: String) = dailyPlanEditor.updateTitle(title)
     fun updateNote(note: String) = dailyPlanEditor.updateNote(note)
     fun updateLabel(label: String) = dailyPlanEditor.updateLabel(label)
-    fun updateStatus(isDone: Boolean) = dailyPlanEditor.updateStatus(isDone)
+    fun updateStatus(status: DailyPlanItemStatus) = dailyPlanEditor.updateStatus(status)
     fun updateEditorSource(source: DailyPlanItemSource) = dailyPlanEditor.updateEditorSource(source)
     fun updateDate(date: LocalDate?) = dailyPlanEditor.updateDate(date)
     fun updateTime(startTimeMinutes: Int?, endTimeMinutes: Int?) = dailyPlanEditor.updateTime(startTimeMinutes, endTimeMinutes)

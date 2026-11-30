@@ -279,8 +279,13 @@ fun DailyPlanItemSource.hasEndTime(): Boolean =
 
 enum class DailyPlanItemStatus {
     Planned,
+    InProgress,
     Done
 }
+
+/** True while the item still needs work (planned or in progress). */
+val DailyPlanItemStatus.isOpen: Boolean
+    get() = this != DailyPlanItemStatus.Done
 
 data class JournalEntry(
     val id: String,

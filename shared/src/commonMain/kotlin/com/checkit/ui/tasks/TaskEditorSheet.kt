@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.checkit.domain.DailyPlanItem
+import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.ListItem
 import com.checkit.domain.MetricItem
@@ -60,6 +61,7 @@ import com.checkit.ui.TaskIcon
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppHorizontalDivider
 import com.checkit.ui.components.AppOutlinedTextField
+import com.checkit.ui.components.DailyPlanStatusChips
 import com.checkit.ui.components.DatePicker
 import com.checkit.ui.components.EditorOverflowMenu
 import com.checkit.ui.components.LabelTextField
@@ -510,7 +512,7 @@ private fun DailyPlanSection(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: () -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onDelete: (String) -> Unit,
     onStartSprint: (DailyPlanItem) -> Unit,
     recentLabels: List<String>,
@@ -527,7 +529,13 @@ private fun DailyPlanSection(
                     true
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onStatusChange()
+                    onStatusChange(
+                        if (item.status == DailyPlanItemStatus.Done) {
+                            DailyPlanItemStatus.Planned
+                        } else {
+                            DailyPlanItemStatus.Done
+                        }
+                    )
                     false
                 }
                 else -> false
@@ -626,7 +634,7 @@ private fun DailyPlanSection(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (enabled && item.status == DailyPlanItemStatus.Planned) {
+                            if (enabled && item.status != DailyPlanItemStatus.Done) {
                                 IconButton(
                                     onClick = { onStartSprint(item) },
                                     modifier = Modifier.size(32.dp)
@@ -647,6 +655,16 @@ private fun DailyPlanSection(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
+                    if (item.source != DailyPlanItemSource.MyDayNote) {
+                        DailyPlanStatusChips(
+                            status = item.status,
+                            source = item.source,
+                            onStatusChange = onStatusChange,
+                            enabled = enabled,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                        )
+                    }
+
                     if (enabled || item.title.isNotBlank()) {
                         AppOutlinedTextField(
                             value = item.title,
