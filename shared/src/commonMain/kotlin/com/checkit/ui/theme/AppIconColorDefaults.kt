@@ -2,6 +2,7 @@ package com.checkit.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.checkit.domain.NestedColorToken
 
 object AppIconColorDefaults {
     const val FallbackColorHex: String = "#64748B"
@@ -15,6 +16,18 @@ object AppIconColorDefaults {
      * indices are user-visible as `c1`..`c13`.
      */
     val CommonColors: List<String> = com.checkit.domain.HighlightPalette
+
+    /**
+     * Bright, high-contrast subset used by the in-progress pulse indicator.
+     * Derived from [CommonColors] via the same single-sourced tokens.
+     */
+    val InProgressPulseColors: List<Color> = listOf(
+        NestedColorToken.Red,
+        NestedColorToken.Yellow,
+        NestedColorToken.Green,
+        NestedColorToken.Blue,
+        NestedColorToken.Purple
+    ).map { colorFromHex(requireNotNull(it.hex())) }
 
     /**
      * List icons referenced in icon pickers and task views.

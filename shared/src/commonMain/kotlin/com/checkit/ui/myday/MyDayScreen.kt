@@ -124,6 +124,7 @@ import com.checkit.ui.tasks.views.SprintButton
 import com.checkit.ui.tasks.views.TaskAllDayCard
 import com.checkit.ui.tasks.views.TaskTimelineCard
 import com.checkit.ui.tasks.views.TimelineView
+import com.checkit.ui.theme.AppIconColorDefaults
 import com.checkit.ui.today
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -1115,7 +1116,11 @@ private fun DailyPlanTrailingContent(
                 .semantics { contentDescription = "In progress" },
             contentAlignment = Alignment.Center
         ) {
-            PulsingDot(color = MaterialTheme.colorScheme.primary, size = 14.dp)
+            PulsingDot(
+                color = MaterialTheme.colorScheme.primary,
+                size = 14.dp,
+                pulseColors = AppIconColorDefaults.InProgressPulseColors
+            )
         }
         return
     }

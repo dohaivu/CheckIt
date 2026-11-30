@@ -1,6 +1,8 @@
 package com.checkit.ui.myday
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -336,8 +338,14 @@ fun SprintBar(
 internal fun PulsingDot(
     color: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 10.dp
+    size: Dp = 10.dp,
+    pulseColors: List<Color> = emptyList(),
+    pulseDurationMillis: Int = 1200
 ) {
+    val colors = remember(color, pulseColors) {
+        pulseColors.ifEmpty { listOf(color) }
+    }
+    val pulseDuration = pulseDurationMillis.coerceAtLeast(1)
     val infiniteTransition = rememberInfiniteTransition(label = "PulsingDotTransition")
 
     // Outer radiating halo scale animation (expands from core size up to 2.2x)
@@ -345,7 +353,7 @@ internal fun PulsingDot(
         initialValue = 1f,
         targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = pulseDuration, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "pulseScale"
@@ -356,7 +364,7 @@ internal fun PulsingDot(
         initialValue = 0.55f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = pulseDuration, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "pulseAlpha"
@@ -371,6 +379,26 @@ internal fun PulsingDot(
             repeatMode = RepeatMode.Reverse
         ),
         label = "coreAlpha"
+    )
+
+    // One color per pulse cycle; aligned with the halo's restart boundary.
+    val colorProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = colors.size.toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = pulseDuration * colors.size,
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseColorProgress"
+    )
+    val targetColor = colors[pulseColorIndex(colorProgress, colors.size)]
+    val pulsingColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = PulseColorCrossfadeMillis),
+        label = "pulseColor"
     )
 
     val coreSize = size * 0.6f
@@ -388,17 +416,25 @@ internal fun PulsingDot(
                     scaleY = pulseScale
                     alpha = pulseAlpha
                 }
-                .background(color, CircleShape)
+                .background(pulsingColor, CircleShape)
         )
 
         // Inner solid core dot
         Box(
             modifier = Modifier
                 .size(coreSize)
-                .background(color.copy(alpha = coreAlpha), CircleShape)
+                .background(pulsingColor.copy(alpha = coreAlpha), CircleShape)
         )
     }
 }
+
+/** Maps an animated color cycle progress to a palette index. */
+internal fun pulseColorIndex(progress: Float, colorCount: Int): Int {
+    if (colorCount <= 1) return 0
+    return progress.toInt().coerceIn(0, colorCount - 1)
+}
+
+private const val PulseColorCrossfadeMillis = 200
 
 @Composable
 fun QuickSprintSheet(
