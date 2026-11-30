@@ -221,6 +221,12 @@ fun SprintBar(
     val seconds = state.remainingSeconds % 60
     val timeLabel = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
     val progress = ((state.totalSeconds - state.remainingSeconds).toFloat() / state.totalSeconds.toFloat()).coerceIn(0f, 1f)
+    val typeLabel = when {
+        isPaused -> "Paused"
+        state.isBreak -> "Short Break"
+        state.isPomodoro -> "Deep Focus"
+        else -> "Quick Sprint"
+    }
 
     val containerColor = when {
         isPaused -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -239,8 +245,7 @@ fun SprintBar(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = MaterialTheme.shapes.extraLarge,
-        shadowElevation = 6.dp,
+        shape = MaterialTheme.shapes.large,
         border = BorderStroke(
             width = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isPaused) 0.5f else 0.3f)
@@ -248,13 +253,13 @@ fun SprintBar(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(min = 320.dp)
+                .widthIn(min = 280.dp)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -266,38 +271,30 @@ fun SprintBar(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!isPaused) {
-                            PulsingDot(color = progressColor)
-                            Spacer(Modifier.width(6.dp))
+                            PulsingDot(color = progressColor, size = 8.dp)
+                            Spacer(Modifier.width(4.dp))
                         }
                         Text(
-                            text = when {
-                                isPaused -> "Paused"
-                                state.isBreak -> "Short Break"
-                                state.isPomodoro -> "Deep Focus"
-                                else -> "Quick Sprint"
-                            },
+                            text = "$typeLabel · ${state.startTimeEpochMillis.toTimeMinutes().toClockLabel()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "Started at ${state.startTimeEpochMillis.toTimeMinutes().toClockLabel()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
                 }
 
                 Text(
                     text = timeLabel,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilledIconButton(
                         onClick = if (isPaused) onResume else onPause,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
@@ -305,13 +302,13 @@ fun SprintBar(
                         Icon(
                             if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = if (isPaused) "Resume" else "Pause",
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     FilledTonalIconButton(
                         onClick = onStop,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(36.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -320,14 +317,14 @@ fun SprintBar(
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Stop",
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
             LinearProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(4.dp),
+                modifier = Modifier.fillMaxWidth().height(3.dp),
                 color = progressColor,
                 trackColor = progressColor.copy(alpha = 0.2f),
                 strokeCap = StrokeCap.Round
