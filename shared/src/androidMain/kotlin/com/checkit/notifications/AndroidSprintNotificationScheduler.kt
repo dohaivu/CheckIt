@@ -80,11 +80,11 @@ class AndroidSprintNotificationScheduler(
                 builder.addAction(createAction(context, nextLabel, SprintActionReceiver.ACTION_START_NEXT))
                 builder.addAction(createAction(context, cancelLabel, SprintActionReceiver.ACTION_SAVE_WIN))
             } else if (finished.isPomodoro) {
-                val saveBreakLabel = getString(Res.string.sprint_action_save_and_break)
-                val continueLabel = getString(Res.string.sprint_action_continue_pomodoro)
+                val breakLabel = getString(Res.string.sprint_action_break)
+                val continueLabel = getString(Res.string.sprint_action_continue)
                 val saveLabel = getString(Res.string.sprint_action_save)
-                builder.addAction(createAction(context, saveBreakLabel, SprintActionReceiver.ACTION_SAVE_BREAK))
-                builder.addAction(createAction(context, continueLabel, SprintActionReceiver.ACTION_SAVE_CONTINUE))
+                builder.addAction(createAction(context, breakLabel, SprintActionReceiver.ACTION_BREAK))
+                builder.addAction(createAction(context, continueLabel, SprintActionReceiver.ACTION_CONTINUE))
                 builder.addAction(createAction(context, saveLabel, SprintActionReceiver.ACTION_SAVE_WIN))
             } else {
                 val pomodoroLabel = getString(Res.string.sprint_action_pomodoro)

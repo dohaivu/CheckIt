@@ -85,9 +85,9 @@ class SprintUiHolder(
 
     suspend fun saveSprintAsWin() = sprintTransition.saveWin()
 
-    suspend fun saveAndBreak() = sprintTransition.saveAndBreak()
+    suspend fun startBreak() = sprintTransition.startBreak()
 
-    suspend fun continueNewPomodoro() = sprintTransition.saveAndContinue()
+    suspend fun continueSprint() = sprintTransition.continueSprint()
 
     suspend fun startNextPomodoro() = sprintTransition.startNext()
 

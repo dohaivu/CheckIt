@@ -59,12 +59,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.cancel
-import checkit.shared.generated.resources.sprint_action_continue_pomodoro
+import checkit.shared.generated.resources.sprint_action_break
+import checkit.shared.generated.resources.sprint_action_continue
 import checkit.shared.generated.resources.sprint_action_discard
 import checkit.shared.generated.resources.sprint_action_next_pomodoro
 import checkit.shared.generated.resources.sprint_action_pomodoro
 import checkit.shared.generated.resources.sprint_action_save
-import checkit.shared.generated.resources.sprint_action_save_and_break
 import checkit.shared.generated.resources.sprint_adhoc_placeholder
 import checkit.shared.generated.resources.sprint_break_finish_subtitle
 import checkit.shared.generated.resources.sprint_break_finish_title
@@ -92,8 +92,8 @@ import org.jetbrains.compose.resources.stringResource
 fun SprintCompletionDialog(
     state: SprintState.Finished,
     onSaveWin: () -> Unit,
-    onSaveAndBreak: () -> Unit,
-    onContinueNewPomodoro: () -> Unit,
+    onBreak: () -> Unit,
+    onContinue: () -> Unit,
     onStartPomodoro: () -> Unit,
     onStartNextPomodoro: () -> Unit,
     onDismiss: () -> Unit
@@ -120,7 +120,7 @@ fun SprintCompletionDialog(
                     Text(
                         text = stringResource(
                             Res.string.sprint_elapsed_summary,
-                            formatElapsedDuration(state.elapsedSeconds)
+                            formatElapsedDuration(state.totalFocusSeconds)
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
@@ -149,17 +149,17 @@ fun SprintCompletionDialog(
                     }
                     state.isPomodoro -> {
                         Button(
-                            onClick = onSaveAndBreak,
+                            onClick = onBreak,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(stringResource(Res.string.sprint_action_save_and_break))
+                            Text(stringResource(Res.string.sprint_action_break))
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
-                            onClick = onContinueNewPomodoro,
+                            onClick = onContinue,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(stringResource(Res.string.sprint_action_continue_pomodoro))
+                            Text(stringResource(Res.string.sprint_action_continue))
                         }
                     }
                     else -> {

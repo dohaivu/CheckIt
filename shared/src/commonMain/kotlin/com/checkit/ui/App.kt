@@ -653,8 +653,8 @@ fun CheckItApp(
                         SprintCompletionDialog(
                             state = finished,
                             onSaveWin = viewModels.sprint::saveSprintAsWin,
-                            onSaveAndBreak = viewModels.sprint::saveAndBreak,
-                            onContinueNewPomodoro = viewModels.sprint::continueNewPomodoro,
+                            onBreak = viewModels.sprint::startBreak,
+                            onContinue = viewModels.sprint::continueSprint,
                             onStartPomodoro = viewModels.sprint::upgradeToPomodoro,
                             onStartNextPomodoro = viewModels.sprint::startNextPomodoro,
                             onDismiss = viewModels.sprint::dismissFinishedSprint

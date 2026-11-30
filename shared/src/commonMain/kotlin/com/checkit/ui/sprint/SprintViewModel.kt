@@ -30,12 +30,12 @@ class SprintViewModel(
         viewModelScope.launch { holder.saveSprintAsWin() }
     }
 
-    fun saveAndBreak() {
-        viewModelScope.launch { holder.saveAndBreak() }
+    fun startBreak() {
+        viewModelScope.launch { holder.startBreak() }
     }
 
-    fun continueNewPomodoro() {
-        viewModelScope.launch { holder.continueNewPomodoro() }
+    fun continueSprint() {
+        viewModelScope.launch { holder.continueSprint() }
     }
 
     fun startNextPomodoro() {

@@ -21,8 +21,8 @@ class SprintActionReceiver : BroadcastReceiver(), KoinComponent {
 
     companion object {
         const val ACTION_SAVE_WIN = "com.checkit.ACTION_SAVE_WIN"
-        const val ACTION_SAVE_BREAK = "com.checkit.ACTION_SAVE_BREAK"
-        const val ACTION_SAVE_CONTINUE = "com.checkit.ACTION_SAVE_CONTINUE"
+        const val ACTION_BREAK = "com.checkit.ACTION_BREAK"
+        const val ACTION_CONTINUE = "com.checkit.ACTION_CONTINUE"
         const val ACTION_START_NEXT = "com.checkit.ACTION_START_NEXT"
         const val ACTION_UPGRADE = "com.checkit.ACTION_UPGRADE"
         const val ACTION_PAUSE = "com.checkit.ACTION_PAUSE"
@@ -43,8 +43,8 @@ class SprintActionReceiver : BroadcastReceiver(), KoinComponent {
             try {
                 when (action) {
                     ACTION_SAVE_WIN -> transitionUseCase.saveWin()
-                    ACTION_SAVE_BREAK -> transitionUseCase.saveAndBreak()
-                    ACTION_SAVE_CONTINUE -> transitionUseCase.saveAndContinue()
+                    ACTION_BREAK -> transitionUseCase.startBreak()
+                    ACTION_CONTINUE -> transitionUseCase.continueSprint()
                     ACTION_START_NEXT -> transitionUseCase.startNext()
                     ACTION_UPGRADE -> transitionUseCase.upgradeToPomodoro()
                     ACTION_PAUSE -> sprintManager.pauseSprint()

@@ -27,7 +27,11 @@ sealed interface SprintState {
         val endsAtEpochMillis: Long,
         val isPomodoro: Boolean = false,
         val isBreak: Boolean = false,
-        val tagIds: List<String> = emptyList()
+        val tagIds: List<String> = emptyList(),
+        /** Focus seconds accumulated from earlier sessions in the same chain. */
+        val carriedFocusSeconds: Int = 0,
+        /** Wall-clock start of the first focus session in the chain. */
+        val chainStartTimeEpochMillis: Long = startTimeEpochMillis
     ) : SprintState
 
     data class Paused(
@@ -44,8 +48,16 @@ sealed interface SprintState {
         val startTimeEpochMillis: Long,
         val isPomodoro: Boolean,
         val isBreak: Boolean = false,
-        val tagIds: List<String> = emptyList()
-    ) : SprintState
+        val tagIds: List<String> = emptyList(),
+        /** Focus seconds accumulated from earlier sessions in the same chain. */
+        val carriedFocusSeconds: Int = 0,
+        /** Wall-clock start of the first focus session in the chain. */
+        val chainStartTimeEpochMillis: Long = startTimeEpochMillis
+    ) : SprintState {
+        /** Total focused time across the whole continue/break chain. */
+        val totalFocusSeconds: Int
+            get() = carriedFocusSeconds + if (isBreak) 0 else elapsedSeconds
+    }
 }
 
 class SprintManager(
@@ -72,7 +84,9 @@ class SprintManager(
         isBreak: Boolean = false,
         tagIds: List<String> = emptyList(),
         startTimeEpochMillis: Long? = null,
-        initialElapsedSeconds: Int = 0
+        initialElapsedSeconds: Int = 0,
+        carriedFocusSeconds: Int = 0,
+        chainStartTimeEpochMillis: Long? = null
     ): Boolean {
         val running = synchronized(lock) {
             when (_state.value) {
@@ -83,6 +97,8 @@ class SprintManager(
             val safeDuration = durationSeconds.coerceAtLeast(1)
             val now = clock.now().toEpochMilliseconds()
             val start = startTimeEpochMillis ?: now
+            val chainStart = chainStartTimeEpochMillis ?: start
+            val carriedFocus = carriedFocusSeconds.coerceAtLeast(0)
             val endsAt = if (initialElapsedSeconds > 0) {
                 val safeInitial = initialElapsedSeconds.coerceIn(0, (safeDuration - 1).coerceAtLeast(0))
                 now + (safeDuration - safeInitial) * 1000L
@@ -102,7 +118,9 @@ class SprintManager(
                 endsAtEpochMillis = endsAt,
                 isPomodoro = isPomodoro,
                 isBreak = isBreak,
-                tagIds = tagIds
+                tagIds = tagIds,
+                carriedFocusSeconds = carriedFocus,
+                chainStartTimeEpochMillis = chainStart
             )
             timerJob?.cancel()
             _state.value = created
@@ -242,7 +260,9 @@ class SprintManager(
             startTimeEpochMillis = running.startTimeEpochMillis,
             isPomodoro = running.isPomodoro,
             isBreak = running.isBreak,
-            tagIds = running.tagIds
+            tagIds = running.tagIds,
+            carriedFocusSeconds = running.carriedFocusSeconds,
+            chainStartTimeEpochMillis = running.chainStartTimeEpochMillis
         )
         _state.value = finished
         return finished

@@ -150,8 +150,8 @@
     <string name="sprint_action_save">Stop &amp; Save</string>
     <string name="sprint_action_discard">Discard</string>
     <string name="sprint_elapsed_summary">Focused for %1$s</string>
-    <string name="sprint_action_save_and_break">Save &amp; Break (5m)</string>
-    <string name="sprint_action_continue_pomodoro">Continue New Pomodoro</string>
+    <string name="sprint_action_break">Break (5m)</string>
+    <string name="sprint_action_continue">Continue (25m)</string>
     <string name="sprint_action_next_pomodoro">Start New Pomodoro</string>
     <string name="sprint_action_pomodoro">Keep Going (25m Pomodoro)</string>
     <string name="sprint_ongoing_title">Focusing: %1$s</string>

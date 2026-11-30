@@ -172,7 +172,7 @@ class SprintUseCasesTest {
     }
 
     @Test
-    fun saveAndContinueSavesFirstSessionAndStartsFreshPomodoroWithoutOverwritingItem() = runTest {
+    fun continueSprintAccumulatesFocusAndSavesOneLinkedPlanItem() = runTest {
         val start = LocalDateTime(2026, 6, 10, 14, 0, 0).toInstant(TimeZone.UTC)
         val env = createEnv(initialNow = start)
         val taskId = env.repository.addTask(taskInput(name = "Refactor"))
@@ -193,47 +193,113 @@ class SprintUseCasesTest {
         env.manager.completeSprintManually()
 
         env.clock.advanceBy(120_000L)
-        env.transition.saveAndContinue()
+        env.transition.continueSprint()
 
-        // First item is marked Done with its 25m window.
-        assertEquals(Triple("p1", 14 * 60, 14 * 60 + 25), env.repository.updatedDailyPlanItemTimes.single())
-        assertEquals("p1" to DailyPlanItemStatus.Done, env.repository.statusUpdates.single())
+        // No database writes until the user explicitly saves.
+        assertTrue(env.repository.updatedDailyPlanItemTimes.isEmpty())
+        assertTrue(env.repository.statusUpdates.isEmpty())
+        assertTrue(env.repository.addedDailyPlanTasks.isEmpty())
+        assertTrue(env.repository.addedManualDailyPlanItems.isEmpty())
 
-        // Second Pomodoro starts fresh for 25m without reusing p1.
         val next = assertIs<SprintState.Running>(env.manager.state.value)
         assertTrue(next.isPomodoro)
         assertEquals(taskId, next.taskId)
-        assertNull(next.dailyPlanItemId)
+        assertEquals("p1", next.dailyPlanItemId)
         assertEquals(1500, next.totalSeconds)
         assertEquals(1500, next.remainingSeconds)
+        assertEquals(1500, next.carriedFocusSeconds)
+        assertEquals(start.toEpochMilliseconds(), next.chainStartTimeEpochMillis)
         assertEquals(start.toEpochMilliseconds() + 1620_000L, next.startTimeEpochMillis)
+
+        env.clock.advanceBy(1500_000L)
+        env.manager.completeSprintManually()
+        env.transition.saveWin()
+
+        // One row for the whole 50m chain, linked to the original plan item.
+        assertEquals(Triple("p1", 14 * 60, 14 * 60 + 50), env.repository.updatedDailyPlanItemTimes.single())
+        assertEquals("p1" to DailyPlanItemStatus.Done, env.repository.statusUpdates.single())
+        assertTrue(env.repository.addedDailyPlanTasks.isEmpty())
+        assertTrue(env.repository.addedManualDailyPlanItems.isEmpty())
     }
 
     @Test
-    fun saveAndBreakAndStartNextTransitionCorrectly() = runTest {
-        val env = createEnv()
+    fun breakDoesNotSaveAndStartNextKeepsAccumulatedFocus() = runTest {
+        val start = LocalDateTime(2026, 6, 10, 9, 0, 0).toInstant(TimeZone.UTC)
+        val env = createEnv(initialNow = start)
         val taskId = env.repository.addTask(taskInput(name = "Deep task"))
         assertTrue(env.manager.startSprint(taskId, null, "Deep task", durationSeconds = 1500, isPomodoro = true))
         env.clock.advanceBy(1500_000L)
         env.manager.completeSprintManually()
 
-        env.transition.saveAndBreak()
+        env.transition.startBreak()
+
+        // Break transition must not write to the database.
+        assertTrue(env.repository.addedDailyPlanTasks.isEmpty())
+        assertTrue(env.repository.addedManualDailyPlanItems.isEmpty())
+        assertTrue(env.repository.updatedDailyPlanItemTimes.isEmpty())
+        assertTrue(env.repository.statusUpdates.isEmpty())
+
         val onBreak = assertIs<SprintState.Running>(env.manager.state.value)
         assertTrue(onBreak.isBreak)
         assertEquals(300, onBreak.totalSeconds)
         assertEquals(taskId, onBreak.taskId)
         assertEquals("Deep task", onBreak.description)
+        assertEquals(1500, onBreak.carriedFocusSeconds)
+        assertEquals(start.toEpochMilliseconds(), onBreak.chainStartTimeEpochMillis)
 
         // Break finishes -> startNext starts a fresh Pomodoro for the same task.
         env.clock.advanceBy(300_000L)
         env.manager.completeSprintManually()
+        val breakFinished = assertIs<SprintState.Finished>(env.manager.state.value)
+        assertTrue(breakFinished.isBreak)
+        assertEquals(1500, breakFinished.totalFocusSeconds)
         env.transition.startNext()
 
+        assertTrue(env.repository.addedDailyPlanTasks.isEmpty())
         val nextFocus = assertIs<SprintState.Running>(env.manager.state.value)
         assertTrue(nextFocus.isPomodoro)
         assertEquals(1500, nextFocus.totalSeconds)
         assertEquals(taskId, nextFocus.taskId)
         assertEquals("Deep task", nextFocus.description)
+        assertEquals(1500, nextFocus.carriedFocusSeconds)
+        assertEquals(start.toEpochMilliseconds(), nextFocus.chainStartTimeEpochMillis)
+
+        env.clock.advanceBy(1500_000L)
+        env.manager.completeSprintManually()
+        env.transition.saveWin()
+
+        // Break time is excluded: 25m + 25m = 50m focus.
+        val (_, task) = env.repository.addedDailyPlanTasks.single()
+        assertEquals(taskId, task.id)
+        assertEquals(
+            Triple(env.repository.lastAssignedDailyPlanItemId, 9 * 60, 9 * 60 + 50),
+            env.repository.updatedDailyPlanItemTimes.single()
+        )
+    }
+
+    @Test
+    fun repeatedContinueAndSaveInsertsSingleAdHocEntry() = runTest {
+        val start = LocalDateTime(2026, 6, 10, 9, 0, 0).toInstant(TimeZone.UTC)
+        val env = createEnv(initialNow = start)
+        assertTrue(env.manager.startSprint(null, null, "Write report", durationSeconds = 300))
+        env.clock.advanceBy(300_000L)
+        env.manager.completeSprintManually()
+
+        repeat(2) {
+            env.transition.continueSprint()
+            assertTrue(env.repository.addedManualDailyPlanItems.isEmpty())
+
+            env.clock.advanceBy(300_000L)
+            env.manager.completeSprintManually()
+        }
+
+        env.transition.saveWin()
+
+        val added = env.repository.addedManualDailyPlanItems.single()
+        assertEquals("Write report", added.title)
+        assertEquals(9 * 60, added.startTimeMinutes)
+        assertEquals(9 * 60 + 15, added.endTimeMinutes)
+        assertEquals(DailyPlanItemStatus.Done, added.status)
     }
 
     private fun taskInput(

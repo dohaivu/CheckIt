@@ -20,11 +20,11 @@ class SaveSprintAsWinUseCase(
     suspend operator fun invoke(finished: SprintState.Finished): String? {
         if (finished.isBreak) return null
 
-        val startInstant = Instant.fromEpochMilliseconds(finished.startTimeEpochMillis)
+        val startInstant = Instant.fromEpochMilliseconds(finished.chainStartTimeEpochMillis)
         val startDateTime = startInstant.toLocalDateTime(timeZoneProvider())
         val sessionDate = startDateTime.date
         val startMinutes = startDateTime.hour * 60 + startDateTime.minute
-        val durationMinutes = (finished.elapsedSeconds / 60).coerceAtLeast(1)
+        val durationMinutes = (finished.totalFocusSeconds / 60).coerceAtLeast(1)
         val endMinutes = (startMinutes + durationMinutes).coerceAtMost(MINUTES_PER_DAY)
 
         val taskId = finished.taskId
