@@ -91,11 +91,10 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun SprintCompletionDialog(
     state: SprintState.Finished,
-    onSaveWin: () -> Unit,
+    onSaveSprint: () -> Unit,
     onBreak: () -> Unit,
     onContinue: () -> Unit,
     onStartPomodoro: () -> Unit,
-    onStartNextPomodoro: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val title = when {
@@ -141,7 +140,7 @@ fun SprintCompletionDialog(
                 when {
                     state.isBreak -> {
                         Button(
-                            onClick = onStartNextPomodoro,
+                            onClick = onContinue,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(stringResource(Res.string.sprint_action_next_pomodoro))
@@ -175,7 +174,7 @@ fun SprintCompletionDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedButton(
-                    onClick = onSaveWin,
+                    onClick = onSaveSprint,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(if (state.isBreak) Res.string.cancel else Res.string.sprint_action_save))

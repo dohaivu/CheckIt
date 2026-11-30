@@ -652,11 +652,10 @@ fun CheckItApp(
                     (sprintState as? SprintState.Finished)?.let { finished ->
                         SprintCompletionDialog(
                             state = finished,
-                            onSaveWin = viewModels.sprint::saveSprintAsWin,
+                            onSaveSprint = viewModels.sprint::saveSprint,
                             onBreak = viewModels.sprint::startBreak,
                             onContinue = viewModels.sprint::continueSprint,
                             onStartPomodoro = viewModels.sprint::upgradeToPomodoro,
-                            onStartNextPomodoro = viewModels.sprint::startNextPomodoro,
                             onDismiss = viewModels.sprint::dismissFinishedSprint
                         )
                     }

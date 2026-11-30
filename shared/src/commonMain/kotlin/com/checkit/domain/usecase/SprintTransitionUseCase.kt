@@ -5,12 +5,12 @@ import com.checkit.domain.SprintState
 
 class SprintTransitionUseCase(
     private val sprintManager: SprintManager,
-    private val saveSprintAsWin: SaveSprintAsWinUseCase,
+    private val saveSprintUseCase: SaveSprintAsWinUseCase,
     private val getTask: GetTaskUseCase
 ) {
-    suspend fun saveWin() {
+    suspend fun saveSprint() {
         val finished = sprintManager.takeFinished() ?: return
-        saveSprintAsWin(finished)
+        saveSprintUseCase(finished)
     }
 
     /**
@@ -21,52 +21,28 @@ class SprintTransitionUseCase(
     suspend fun startBreak() {
         val finished = sprintManager.takeFinished() ?: return
 
-        sprintManager.startSprint(
-            taskId = finished.taskId,
-            dailyPlanItemId = finished.dailyPlanItemId,
+        startSession(
+            finished = finished,
             description = finished.description,
             durationSeconds = DEFAULT_BREAK_SECONDS,
-            isBreak = true,
-            tagIds = finished.tagIds,
-            carriedFocusSeconds = finished.accumulatedFocusSeconds(),
-            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
+            isBreak = true
         )
     }
 
     /**
-     * Starts the next pomodoro without writing the finished focus session to the
-     * database. The accumulated focus time and original chain start are preserved
-     * so the eventual single save covers the whole chain.
+     * Starts the next focus session from either a finished focus session or a
+     * break. Nothing is written to the database; the accumulated focus time and
+     * chain start are preserved until the user explicitly saves.
      */
     suspend fun continueSprint() {
         val finished = sprintManager.takeFinished() ?: return
         val taskName = finished.taskId?.let { getTask(it)?.name }
 
-        sprintManager.startSprint(
-            taskId = finished.taskId,
-            dailyPlanItemId = finished.dailyPlanItemId,
+        startSession(
+            finished = finished,
             description = taskName ?: finished.description,
             durationSeconds = DEFAULT_POMODORO_SECONDS,
-            isPomodoro = true,
-            tagIds = finished.tagIds,
-            carriedFocusSeconds = finished.accumulatedFocusSeconds(),
-            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
-        )
-    }
-
-    suspend fun startNext() {
-        val finished = sprintManager.takeFinished() ?: return
-        val taskName = finished.taskId?.let { getTask(it)?.name }
-
-        sprintManager.startSprint(
-            taskId = finished.taskId,
-            dailyPlanItemId = finished.dailyPlanItemId,
-            description = taskName ?: finished.description,
-            durationSeconds = DEFAULT_POMODORO_SECONDS,
-            isPomodoro = true,
-            tagIds = finished.tagIds,
-            carriedFocusSeconds = finished.accumulatedFocusSeconds(),
-            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
+            isPomodoro = true
         )
     }
 
@@ -95,9 +71,25 @@ class SprintTransitionUseCase(
         )
     }
 
-    /** Break elapsed time is not focus time, so only the carried total counts. */
-    private fun SprintState.Finished.accumulatedFocusSeconds(): Int =
-        if (isBreak) carriedFocusSeconds else carriedFocusSeconds + elapsedSeconds
+    private fun startSession(
+        finished: SprintState.Finished,
+        description: String,
+        durationSeconds: Int,
+        isPomodoro: Boolean = false,
+        isBreak: Boolean = false
+    ) {
+        sprintManager.startSprint(
+            taskId = finished.taskId,
+            dailyPlanItemId = finished.dailyPlanItemId,
+            description = description,
+            durationSeconds = durationSeconds,
+            isPomodoro = isPomodoro,
+            isBreak = isBreak,
+            tagIds = finished.tagIds,
+            carriedFocusSeconds = finished.totalFocusSeconds,
+            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
+        )
+    }
 
     private companion object {
         const val DEFAULT_POMODORO_SECONDS = 25 * 60

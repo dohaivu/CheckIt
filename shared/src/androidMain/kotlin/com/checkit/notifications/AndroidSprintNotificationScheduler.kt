@@ -77,20 +77,20 @@ class AndroidSprintNotificationScheduler(
             if (finished.isBreak) {
                 val nextLabel = getString(Res.string.sprint_action_next_pomodoro)
                 val cancelLabel = getString(Res.string.cancel)
-                builder.addAction(createAction(context, nextLabel, SprintActionReceiver.ACTION_START_NEXT))
-                builder.addAction(createAction(context, cancelLabel, SprintActionReceiver.ACTION_SAVE_WIN))
+                builder.addAction(createAction(context, nextLabel, SprintActionReceiver.ACTION_CONTINUE))
+                builder.addAction(createAction(context, cancelLabel, SprintActionReceiver.ACTION_SAVE_SPRINT))
             } else if (finished.isPomodoro) {
                 val breakLabel = getString(Res.string.sprint_action_break)
                 val continueLabel = getString(Res.string.sprint_action_continue)
                 val saveLabel = getString(Res.string.sprint_action_save)
                 builder.addAction(createAction(context, breakLabel, SprintActionReceiver.ACTION_BREAK))
                 builder.addAction(createAction(context, continueLabel, SprintActionReceiver.ACTION_CONTINUE))
-                builder.addAction(createAction(context, saveLabel, SprintActionReceiver.ACTION_SAVE_WIN))
+                builder.addAction(createAction(context, saveLabel, SprintActionReceiver.ACTION_SAVE_SPRINT))
             } else {
                 val pomodoroLabel = getString(Res.string.sprint_action_pomodoro)
                 val saveLabel = getString(Res.string.sprint_action_save)
                 builder.addAction(createAction(context, pomodoroLabel, SprintActionReceiver.ACTION_UPGRADE))
-                builder.addAction(createAction(context, saveLabel, SprintActionReceiver.ACTION_SAVE_WIN))
+                builder.addAction(createAction(context, saveLabel, SprintActionReceiver.ACTION_SAVE_SPRINT))
             }
 
             Log.d("SprintNotification", "Sending notification ${NotificationIds.SprintFinished}")

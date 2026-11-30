@@ -78,7 +78,7 @@ class SprintUiHolderTest {
         )
         val transition = SprintTransitionUseCase(
             sprintManager = sprintManager,
-            saveSprintAsWin = SaveSprintAsWinUseCase(
+            saveSprintUseCase = SaveSprintAsWinUseCase(
                 repository = repository,
                 addTaskToDailyPlan = AddTaskToDailyPlanUseCase(repository),
                 addDailyPlanItem = AddDailyPlanItemUseCase(repository),

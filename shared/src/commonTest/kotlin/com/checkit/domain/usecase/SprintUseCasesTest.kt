@@ -213,7 +213,7 @@ class SprintUseCasesTest {
 
         env.clock.advanceBy(1500_000L)
         env.manager.completeSprintManually()
-        env.transition.saveWin()
+        env.transition.saveSprint()
 
         // One row for the whole 50m chain, linked to the original plan item.
         assertEquals(Triple("p1", 14 * 60, 14 * 60 + 50), env.repository.updatedDailyPlanItemTimes.single())
@@ -223,7 +223,7 @@ class SprintUseCasesTest {
     }
 
     @Test
-    fun breakDoesNotSaveAndStartNextKeepsAccumulatedFocus() = runTest {
+    fun breakDoesNotSaveAndContinueKeepsAccumulatedFocus() = runTest {
         val start = LocalDateTime(2026, 6, 10, 9, 0, 0).toInstant(TimeZone.UTC)
         val env = createEnv(initialNow = start)
         val taskId = env.repository.addTask(taskInput(name = "Deep task"))
@@ -247,13 +247,13 @@ class SprintUseCasesTest {
         assertEquals(1500, onBreak.carriedFocusSeconds)
         assertEquals(start.toEpochMilliseconds(), onBreak.chainStartTimeEpochMillis)
 
-        // Break finishes -> startNext starts a fresh Pomodoro for the same task.
+        // Break finishes -> continue starts a fresh Pomodoro for the same task.
         env.clock.advanceBy(300_000L)
         env.manager.completeSprintManually()
         val breakFinished = assertIs<SprintState.Finished>(env.manager.state.value)
         assertTrue(breakFinished.isBreak)
         assertEquals(1500, breakFinished.totalFocusSeconds)
-        env.transition.startNext()
+        env.transition.continueSprint()
 
         assertTrue(env.repository.addedDailyPlanTasks.isEmpty())
         val nextFocus = assertIs<SprintState.Running>(env.manager.state.value)
@@ -266,7 +266,7 @@ class SprintUseCasesTest {
 
         env.clock.advanceBy(1500_000L)
         env.manager.completeSprintManually()
-        env.transition.saveWin()
+        env.transition.saveSprint()
 
         // Break time is excluded: 25m + 25m = 50m focus.
         val (_, task) = env.repository.addedDailyPlanTasks.single()
@@ -293,7 +293,7 @@ class SprintUseCasesTest {
             env.manager.completeSprintManually()
         }
 
-        env.transition.saveWin()
+        env.transition.saveSprint()
 
         val added = env.repository.addedManualDailyPlanItems.single()
         assertEquals("Write report", added.title)
@@ -338,7 +338,7 @@ class SprintUseCasesTest {
         )
         val transition = SprintTransitionUseCase(
             sprintManager = manager,
-            saveSprintAsWin = saveSprintAsWin,
+            saveSprintUseCase = saveSprintAsWin,
             getTask = GetTaskUseCase(repository)
         )
         return TestEnv(clock, repository, manager, saveSprintAsWin, transition)

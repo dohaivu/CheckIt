@@ -109,7 +109,7 @@ class MyDayViewModelTest {
         )
         val sprintTransition = SprintTransitionUseCase(
             sprintManager = sprintManager,
-            saveSprintAsWin = SaveSprintAsWinUseCase(
+            saveSprintUseCase = SaveSprintAsWinUseCase(
                 repository = repository,
                 addTaskToDailyPlan = addTaskToDailyPlan,
                 addDailyPlanItem = AddDailyPlanItemUseCase(repository),
@@ -616,7 +616,7 @@ class MyDayViewModelTest {
         sprintHolder.completeSprint()
         assertIs<SprintState.Finished>(sprintHolder.state.value)
 
-        sprintHolder.saveSprintAsWin()
+        sprintHolder.saveSprint()
         dispatcher.scheduler.advanceUntilIdle()
         assertIs<SprintState.Idle>(sprintHolder.state.value)
         assertEquals(Triple("plan-1", 600, 610), repository.updatedDailyPlanItemTimes.single())

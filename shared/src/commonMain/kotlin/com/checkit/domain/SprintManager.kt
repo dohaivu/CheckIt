@@ -196,14 +196,8 @@ class SprintManager(
     }
 
     fun dismissFinished() {
-        val dismissed = synchronized(lock) {
-            if (_state.value !is SprintState.Finished) return
-            _state.value = SprintState.Idle
-            true
-        }
-        if (dismissed) {
-            notificationScheduler.cancelNotification()
-        }
+        // Dismissing and saving both consume the finished state exactly once.
+        takeFinished()
     }
 
     private fun startTimerLocked() {

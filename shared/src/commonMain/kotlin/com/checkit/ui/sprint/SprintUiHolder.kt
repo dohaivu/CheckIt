@@ -83,13 +83,11 @@ class SprintUiHolder(
 
     suspend fun upgradeToPomodoro() = sprintTransition.upgradeToPomodoro()
 
-    suspend fun saveSprintAsWin() = sprintTransition.saveWin()
+    suspend fun saveSprint() = sprintTransition.saveSprint()
 
     suspend fun startBreak() = sprintTransition.startBreak()
 
     suspend fun continueSprint() = sprintTransition.continueSprint()
-
-    suspend fun startNextPomodoro() = sprintTransition.startNext()
 
     /** Starts a sprint that is already in progress from its scheduled start time. */
     private fun startOngoingSprintForItem(item: DailyPlanItem): Boolean {
