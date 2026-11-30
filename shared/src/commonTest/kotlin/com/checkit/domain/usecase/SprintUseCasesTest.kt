@@ -5,9 +5,9 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus
 import com.checkit.notifications.NoOpSprintNotificationScheduler

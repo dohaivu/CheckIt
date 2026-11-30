@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.MoodFilter
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.journal.MoodFilter
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.TagItem
 import com.checkit.domain.usecase.ObservePeriodGoalsUseCase
 import com.checkit.domain.usecase.ObserveTagsUseCase

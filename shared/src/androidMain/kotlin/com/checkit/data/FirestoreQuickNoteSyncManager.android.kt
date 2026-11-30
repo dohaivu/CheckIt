@@ -9,9 +9,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteRules
-import com.checkit.domain.QuickNoteType
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteRules
+import com.checkit.domain.quicknote.QuickNoteType
 import com.checkit.notifications.QuickNoteReminderScheduler
 import com.checkit.util.awaitTask
 import com.google.firebase.Timestamp

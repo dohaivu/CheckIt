@@ -14,7 +14,7 @@ import com.checkit.domain.NoteItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem
 import com.checkit.domain.TaskPriority
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.TaskType
 import com.checkit.domain.usecase.AddNoteUseCase

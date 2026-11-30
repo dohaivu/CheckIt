@@ -81,18 +81,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.checkit.domain.GuideDot
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedGuideStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.EffectiveRowVisuals
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
-import com.checkit.domain.hasMissedDeadline
-import com.checkit.ui.today
+import com.checkit.domain.nested.EffectiveRowVisuals
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.hasMissedDeadline
 import com.checkit.ui.components.DateRangePill
 import com.checkit.ui.components.MetricChip
 import com.checkit.ui.components.TagPill
@@ -101,6 +101,7 @@ import com.checkit.ui.isValidForSave
 import com.checkit.ui.noRippleClickable
 import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
+import com.checkit.ui.today
 
 // Palette shared with macOS NestedRowView (nestedDepthSolids).
 private val nestedDepthSolids: List<Color> = listOf(
@@ -141,7 +142,7 @@ internal fun nestedDotColor(
     )
 
 /**
- * Dash metrics match [com.checkit.domain.NestedBorderStyle] so Compose and
+ * Dash metrics match [com.checkit.domain.nested.NestedBorderStyle] so Compose and
  * SwiftUI draw the same guide pattern at any density.
  */
 internal fun NestedGuideStyle.toPathEffect(density: Density): PathEffect? = when (this) {
@@ -291,10 +292,10 @@ internal fun nestedRowSnapshot(
             val style = if (item.parentId == null) {
                 tree.document.numberingStyle
             } else {
-                tree.itemById[item.parentId]?.numberingStyle ?: com.checkit.domain.NestedNumberingStyle.None
+                tree.itemById[item.parentId]?.numberingStyle ?: com.checkit.domain.nested.NestedNumberingStyle.None
             }
-            if (style != com.checkit.domain.NestedNumberingStyle.None) {
-                com.checkit.domain.formatNestedNumber(
+            if (style != com.checkit.domain.nested.NestedNumberingStyle.None) {
+                com.checkit.domain.nested.formatNestedNumber(
                     style = style,
                     ordinal = row.node.ordinal,
                     ancestorOrdinals = tree.ancestorOrdinals(item.id)

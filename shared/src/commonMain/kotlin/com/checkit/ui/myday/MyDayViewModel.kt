@@ -7,10 +7,10 @@ import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.RoutineDefaultColorHex
-import com.checkit.domain.RoutineStepTemplate
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.routine.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineStepTemplate
 import com.checkit.domain.TaskItem
 import com.checkit.domain.usecase.AddJournalEntryUseCase
 import com.checkit.domain.usecase.AddSuggestedTaskToMyDayUseCase

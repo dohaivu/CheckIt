@@ -1,5 +1,7 @@
 package com.checkit.domain
 
+import com.checkit.domain.markdown.HighlightPalette
+import com.checkit.domain.nested.NestedColorToken
 import com.checkit.ui.theme.AppIconColorDefaults
 import kotlin.test.Test
 import kotlin.test.assertEquals

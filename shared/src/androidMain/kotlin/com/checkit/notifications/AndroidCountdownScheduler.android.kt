@@ -6,7 +6,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import android.app.NotificationManager
 import android.os.Build
-import com.checkit.domain.CountdownState
+import com.checkit.domain.timer.CountdownState
 import com.checkit.shared.R
 
 class AndroidCountdownScheduler(

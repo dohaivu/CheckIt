@@ -1,13 +1,13 @@
 package com.checkit.ui.tasks
 
-import com.checkit.domain.ActiveTagToken
+import com.checkit.domain.task.ActiveTagToken
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DueDatePreset
 import com.checkit.domain.ListItem
 import com.checkit.domain.ListSection
 import com.checkit.domain.MetricItem
 import com.checkit.domain.NoteItem
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.SubTaskItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskFilter

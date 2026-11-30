@@ -4,10 +4,10 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.DailyPlanItemSource
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.Period
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.reflect.Period
 import com.checkit.domain.TagItem
 import com.checkit.domain.usecase.AddDailyPlanItemUseCase
 import com.checkit.domain.usecase.AddJournalEntryUseCase
@@ -29,8 +29,8 @@ import com.checkit.domain.usecase.ResetStaleRoutineTodayUseCase
 import com.checkit.domain.usecase.ObserveRoutinesUseCase
 import com.checkit.domain.usecase.GetDailyPlanItemUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import com.checkit.domain.usecase.UpdateDailyPlanItemStatusUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTimeUseCase
 import com.checkit.domain.usecase.UpsertDailyPlanItemUseCase

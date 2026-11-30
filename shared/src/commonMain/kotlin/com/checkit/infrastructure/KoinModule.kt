@@ -16,10 +16,10 @@ import com.checkit.data.SettingsRepository
 import com.checkit.data.buildCheckItDatabase
 import com.checkit.data.createPreferencesDataStore
 import com.checkit.data.provideDatabaseBuilder
-import com.checkit.domain.CheckInReminderPolicy
-import com.checkit.domain.CountdownManager
-import com.checkit.domain.DailyPlanScheduleReminderPolicy
-import com.checkit.domain.SprintManager
+import com.checkit.domain.notification.CheckInReminderPolicy
+import com.checkit.domain.timer.CountdownManager
+import com.checkit.domain.notification.DailyPlanScheduleReminderPolicy
+import com.checkit.domain.sprint.SprintManager
 import com.checkit.domain.usecase.AddDailyPlanItemUseCase
 import com.checkit.domain.usecase.AddJournalEntryUseCase
 import com.checkit.domain.usecase.AddListUseCase

@@ -1,7 +1,7 @@
 package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.TagItem
 import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlinx.coroutines.test.runTest

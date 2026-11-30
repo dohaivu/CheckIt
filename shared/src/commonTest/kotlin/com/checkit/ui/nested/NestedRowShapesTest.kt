@@ -4,9 +4,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

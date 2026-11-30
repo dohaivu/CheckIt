@@ -10,8 +10,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import com.checkit.shared.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

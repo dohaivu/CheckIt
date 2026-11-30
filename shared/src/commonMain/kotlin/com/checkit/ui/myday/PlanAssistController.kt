@@ -1,12 +1,12 @@
 package com.checkit.ui.myday
 
-import com.checkit.domain.CarryOverTimePolicy
+import com.checkit.domain.dailyplan.CarryOverTimePolicy
 import com.checkit.domain.DailyPlanItem
-import com.checkit.domain.DefaultTaskDurationMinutes
+import com.checkit.domain.dailyplan.DefaultTaskDurationMinutes
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.TaskItem
-import com.checkit.domain.nextAvailableTimeRange
+import com.checkit.domain.dailyplan.nextAvailableTimeRange
 import com.checkit.ui.UiEvent
 import com.checkit.ui.currentMyDayTimeMinutes
 import com.checkit.ui.tasks.EditorMode

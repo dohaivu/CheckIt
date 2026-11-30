@@ -1,8 +1,8 @@
 package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.HabitDailyRollup
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 

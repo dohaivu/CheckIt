@@ -1,11 +1,11 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.AllWeekdays
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineLog
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.RoutineTodayState
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.AllWeekdays
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineLog
+import com.checkit.domain.routine.RoutineStepTemplate
+import com.checkit.domain.routine.RoutineTodayState
+import com.checkit.domain.task.RepeatRule
 import com.checkit.notifications.RoutineReminderScheduler
 import com.checkit.notifications.ScheduledRoutineReminder
 import com.checkit.ui.myday.FakeRoutineRepository

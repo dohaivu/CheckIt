@@ -1,6 +1,6 @@
 package com.checkit.notifications
 
-import com.checkit.domain.QuickNote
+import com.checkit.domain.quicknote.QuickNote
 
 interface QuickNoteReminderScheduler {
     suspend fun schedule(note: QuickNote)

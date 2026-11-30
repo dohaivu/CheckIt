@@ -2,7 +2,7 @@ package com.checkit.notifications
 
 import android.content.Context
 import androidx.work.WorkManager
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 
 class AndroidRoutineReminderScheduler(
     context: Context

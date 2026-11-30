@@ -5,13 +5,13 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.NoteItem
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.isOpen
-import com.checkit.domain.startOf
+import com.checkit.domain.reflect.startOf
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskItem
-import com.checkit.domain.defaultReviewAction
+import com.checkit.domain.dailyplan.defaultReviewAction
 import com.checkit.ui.UiEvent
 import com.checkit.ui.currentMyDayTimeMinutes
 import com.checkit.ui.today

@@ -1,12 +1,15 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.hasMissedDeadline
+import com.checkit.domain.nested.isOpenDeadlineItem
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * A red date label means "missed deadline", not "this range is in the past".

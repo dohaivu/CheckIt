@@ -1,7 +1,7 @@
 package com.checkit.data
 
-import com.checkit.domain.NestedGuideStyle
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

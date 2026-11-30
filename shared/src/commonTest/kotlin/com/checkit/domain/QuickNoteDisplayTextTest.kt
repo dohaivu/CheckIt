@@ -1,5 +1,6 @@
 package com.checkit.domain
 
+import com.checkit.domain.quicknote.QuickNoteDisplayText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

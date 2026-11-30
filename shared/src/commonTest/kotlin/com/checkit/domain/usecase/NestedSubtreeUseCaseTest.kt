@@ -1,11 +1,11 @@
 package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSubtreeClip
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

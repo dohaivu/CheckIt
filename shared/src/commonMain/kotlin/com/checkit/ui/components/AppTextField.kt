@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.clear_text
-import com.checkit.domain.RichSpanKind
-import com.checkit.domain.parseRichText
+import com.checkit.domain.markdown.RichSpanKind
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.ui.tasks.views.ContentContainerAlpha
 
 @Composable

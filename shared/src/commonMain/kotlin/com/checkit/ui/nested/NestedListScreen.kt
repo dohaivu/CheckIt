@@ -41,11 +41,11 @@ import checkit.shared.generated.resources.nested_batch_delete
 import checkit.shared.generated.resources.nested_confirm_delete
 import checkit.shared.generated.resources.nested_delete_confirm
 import checkit.shared.generated.resources.nested_delete_confirm_multiple
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.filterNestedTreeWithContext
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.overdueBefore
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.filterNestedTreeWithContext
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.overdueBefore
 import com.checkit.ui.today
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource

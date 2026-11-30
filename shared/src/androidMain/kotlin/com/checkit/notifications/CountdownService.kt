@@ -10,8 +10,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.checkit.domain.CountdownManager
-import com.checkit.domain.CountdownState
+import com.checkit.domain.timer.CountdownManager
+import com.checkit.domain.timer.CountdownState
 import com.checkit.shared.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

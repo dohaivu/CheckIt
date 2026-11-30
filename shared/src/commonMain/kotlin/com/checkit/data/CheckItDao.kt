@@ -9,8 +9,8 @@ import androidx.room3.RoomRawQuery
 import androidx.room3.Transaction
 import androidx.room3.Upsert
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DayCloseCommitResult
-import com.checkit.domain.Period
+import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.reflect.Period
 import kotlinx.coroutines.flow.Flow
 import kotlin.uuid.Uuid
 
@@ -1392,7 +1392,7 @@ interface CheckItDao {
      * hard-deleted later via [getPurgeableNestedItemTombstones] once uploaded.
      *
      * Cascades to all descendants so children of a deleted parent don't
-     * resurface as extra roots in [com.checkit.domain.buildNestedTree].
+     * resurface as extra roots in [com.checkit.domain.nested.buildNestedTree].
      */
     @Query("UPDATE nested_list_items SET deleted = 1, updatedAtMillis = :nowMillis, dirty = 1 WHERE id IN (:itemIds)")
     suspend fun markNestedItemsDeleted(itemIds: List<String>, nowMillis: Long)

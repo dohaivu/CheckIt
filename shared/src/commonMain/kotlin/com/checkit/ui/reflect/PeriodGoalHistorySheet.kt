@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.ui.components.AppEditorBottomSheet
 
 /**

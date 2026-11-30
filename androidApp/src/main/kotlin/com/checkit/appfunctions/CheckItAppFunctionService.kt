@@ -7,7 +7,7 @@ import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.checkit.data.JournalEntryWriteInput
 import com.checkit.data.TaskWriteInput
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.TaskType

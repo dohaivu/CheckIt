@@ -8,7 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.ui.MinutesPerDay
 import java.time.Duration
 import java.time.LocalDateTime

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.calendar_open_review
 import checkit.shared.generated.resources.reflect_review_empty
+import com.checkit.domain.MetricItem
 import com.checkit.ui.color
 import com.checkit.ui.components.MetricChip
 import com.checkit.ui.components.RatingBar

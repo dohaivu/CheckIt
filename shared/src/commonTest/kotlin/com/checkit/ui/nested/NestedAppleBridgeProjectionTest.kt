@@ -1,7 +1,7 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test

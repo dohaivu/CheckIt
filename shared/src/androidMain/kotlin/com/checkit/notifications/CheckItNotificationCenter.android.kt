@@ -12,7 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.checkit.MainActivity
-import com.checkit.domain.NotificationDoNotDisturbPolicy
+import com.checkit.domain.notification.NotificationDoNotDisturbPolicy
 import com.checkit.shared.R
 import com.checkit.widget.ExtraDailyPlanItemId
 import com.checkit.widget.ExtraOpenCheckIn

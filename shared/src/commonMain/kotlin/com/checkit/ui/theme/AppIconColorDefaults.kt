@@ -2,7 +2,7 @@ package com.checkit.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.checkit.domain.NestedColorToken
+import com.checkit.domain.nested.NestedColorToken
 
 object AppIconColorDefaults {
     const val FallbackColorHex: String = "#64748B"
@@ -11,11 +11,11 @@ object AppIconColorDefaults {
 
     /**
      * Shared color palette (pickers and `=={cN}==` highlight tokens).
-     * Single-sourced from [com.checkit.domain.NestedColorToken] via
-     * [com.checkit.domain.HighlightPalette]: one hex per token, append-only,
+     * Single-sourced from [com.checkit.domain.nested.NestedColorToken] via
+     * [com.checkit.domain.markdown.HighlightPalette]: one hex per token, append-only,
      * indices are user-visible as `c1`..`c13`.
      */
-    val CommonColors: List<String> = com.checkit.domain.HighlightPalette
+    val CommonColors: List<String> = com.checkit.domain.markdown.HighlightPalette
 
     /**
      * Bright, high-contrast subset used by the in-progress pulse indicator.

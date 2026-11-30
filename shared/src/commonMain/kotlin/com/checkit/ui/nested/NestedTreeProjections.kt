@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
 
 internal data class VisibleNestedRow(
     val node: NestedItemNode,

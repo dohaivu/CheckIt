@@ -13,7 +13,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.sqlite.SQLiteConnection
 import com.checkit.domain.TaskType
-import com.checkit.domain.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineDefaultColorHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.Serializable

@@ -1,10 +1,10 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.GuideDot
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -24,17 +24,17 @@ class NestedListJsonTest {
             label = "🔥 TOP 3",
             checkboxEnabled = true,
             checked = false,
-            borderShape = com.checkit.domain.NestedBorderShape.Ticket,
-            borderStyle = com.checkit.domain.NestedBorderStyle.Dotted,
-            borderColor = com.checkit.domain.NestedColorToken.Green,
-            borderWidth = com.checkit.domain.NestedBorderWidth.Thick,
-            callout = com.checkit.domain.NestedCalloutStyle.Important,
+            borderShape = com.checkit.domain.nested.NestedBorderShape.Ticket,
+            borderStyle = com.checkit.domain.nested.NestedBorderStyle.Dotted,
+            borderColor = com.checkit.domain.nested.NestedColorToken.Green,
+            borderWidth = com.checkit.domain.nested.NestedBorderWidth.Thick,
+            callout = com.checkit.domain.nested.NestedCalloutStyle.Important,
             calloutTitle = "Read this first",
             calloutIcon = "warning",
-            calloutLayout = com.checkit.domain.NestedCalloutLayout.Text,
+            calloutLayout = com.checkit.domain.nested.NestedCalloutLayout.Text,
             guideDot = GuideDot.fromSymbolKey("lightbulb"),
-            guideStyle = com.checkit.domain.NestedGuideStyle.Dashed,
-            numberingStyle = com.checkit.domain.NestedNumberingStyle.Decimal,
+            guideStyle = com.checkit.domain.nested.NestedGuideStyle.Dashed,
+            numberingStyle = com.checkit.domain.nested.NestedNumberingStyle.Decimal,
             createdAtMillis = 1000L,
             updatedAtMillis = 2000L
         )
@@ -51,7 +51,7 @@ class NestedListJsonTest {
             updatedAtMillis = 2100L
         )
         val tree = NestedDocumentTree(
-            document = NestedDocument("doc-1", "My Document", 1000L, 2000L, numberingStyle = com.checkit.domain.NestedNumberingStyle.Decimal),
+            document = NestedDocument("doc-1", "My Document", 1000L, 2000L, numberingStyle = com.checkit.domain.nested.NestedNumberingStyle.Decimal),
             rootNodes = listOf(
                 NestedItemNode(item = rootItem, children = listOf(NestedItemNode(item = childItem)))
             )

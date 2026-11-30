@@ -49,11 +49,11 @@ import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.NoteItem
-import com.checkit.domain.QuickNote
-import com.checkit.domain.Routine
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.routine.Routine
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus
-import com.checkit.domain.resolveRoutineTodayChecks
+import com.checkit.domain.routine.resolveRoutineTodayChecks
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
 import com.checkit.domain.usecase.ObserveNotesForDateUseCase
 import com.checkit.domain.usecase.ObserveQuickNotesForWidgetUseCase

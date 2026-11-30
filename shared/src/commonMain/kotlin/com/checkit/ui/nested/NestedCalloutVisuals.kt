@@ -25,13 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutTitlePlacement
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutTitlePlacement
 import com.checkit.ui.theme.AppSymbols
 
 /**
- * Maps the shared [com.checkit.domain.NestedCalloutSpec.iconKey] to a Compose
+ * Maps the shared [com.checkit.domain.nested.NestedCalloutSpec.iconKey] to a Compose
  * vector using the central [AppSymbols] registry.
  */
 internal fun nestedCalloutIcon(iconKey: String): ImageVector = AppSymbols.materialIcon(iconKey)

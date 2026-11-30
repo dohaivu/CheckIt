@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.sanitizeGuideDot
 
 /**
  * Pure decision logic for the manual "force push" / "force pull" actions,

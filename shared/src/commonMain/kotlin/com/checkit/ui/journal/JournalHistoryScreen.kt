@@ -35,8 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.MoodFilter
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.journal.MoodFilter
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.TagOptionMenu

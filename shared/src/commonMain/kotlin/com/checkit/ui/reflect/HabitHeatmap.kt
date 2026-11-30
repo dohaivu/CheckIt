@@ -25,11 +25,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineLog
-import com.checkit.domain.calculateRoutineStreak
-import com.checkit.domain.routineIntensityByDate
-import com.checkit.domain.routineStreakDates
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineLog
+import com.checkit.domain.routine.calculateRoutineStreak
+import com.checkit.domain.routine.routineIntensityByDate
+import com.checkit.domain.routine.routineStreakDates
 import com.checkit.ui.localizedMonthTitle
 import com.checkit.ui.theme.toColor
 import com.checkit.ui.today

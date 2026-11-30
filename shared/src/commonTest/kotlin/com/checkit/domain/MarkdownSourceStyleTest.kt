@@ -1,5 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.markdown.MarkdownSourceStyleKind
+import com.checkit.domain.markdown.MarkdownSourceStyleSpan
+import com.checkit.domain.markdown.parseMarkdownSourceStyles
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

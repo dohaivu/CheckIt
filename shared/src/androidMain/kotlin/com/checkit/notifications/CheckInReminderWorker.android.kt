@@ -3,11 +3,11 @@ package com.checkit.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.checkit.domain.CheckInDecision
-import com.checkit.domain.CheckInReminderPolicy
-import com.checkit.domain.NotificationMessage
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.notification.CheckInDecision
+import com.checkit.domain.notification.CheckInReminderPolicy
+import com.checkit.domain.notification.NotificationMessage
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDate

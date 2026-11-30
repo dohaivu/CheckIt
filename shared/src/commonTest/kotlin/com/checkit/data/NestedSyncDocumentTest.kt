@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.GuideDot
+import com.checkit.domain.nested.GuideDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

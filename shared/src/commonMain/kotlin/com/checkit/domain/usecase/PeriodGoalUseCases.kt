@@ -2,8 +2,8 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
-import com.checkit.domain.FocusPeriod
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.reflect.PeriodGoal
 
 import kotlin.time.Clock
 

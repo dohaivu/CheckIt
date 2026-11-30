@@ -1,5 +1,10 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.buildNestedTree
+import com.checkit.domain.nested.flattenFocusRows
+import com.checkit.domain.nested.focusSubtrees
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

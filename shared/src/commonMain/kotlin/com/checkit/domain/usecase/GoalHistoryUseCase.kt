@@ -4,8 +4,8 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import kotlinx.coroutines.flow.Flow
 
 /**

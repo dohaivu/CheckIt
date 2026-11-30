@@ -2,7 +2,7 @@ package com.checkit.ui.sprint
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 

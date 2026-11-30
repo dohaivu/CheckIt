@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -1,32 +1,32 @@
 package com.checkit.ui.nested
 
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedGuideStyle
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSortOrder
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.FocusRow
-import com.checkit.domain.NestedDatePreset
-import com.checkit.domain.NestedDateWindow
-import com.checkit.domain.NestedRollingPreset
-import com.checkit.domain.flattenFocusRows
-import com.checkit.domain.focusSubtrees
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedOutlineProjection
-import com.checkit.domain.NestedTextStyle
-import com.checkit.domain.computeNestedInsertPosition
-import com.checkit.domain.filterNestedTreeWithContext
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.FocusRow
+import com.checkit.domain.nested.NestedDatePreset
+import com.checkit.domain.nested.NestedDateWindow
+import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.nested.flattenFocusRows
+import com.checkit.domain.nested.focusSubtrees
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.computeNestedInsertPosition
+import com.checkit.domain.nested.filterNestedTreeWithContext
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.ui.isValidForSave
@@ -62,7 +62,7 @@ import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.usecase.UpdateNestedItemLabelUseCase
 import com.checkit.domain.usecase.UpdateNestedItemMetricSettingsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNoteUseCase
@@ -622,7 +622,7 @@ class NestedAppleHelper(
         }
     }
 
-    private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.NestedItemMove>) {
+    private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val items = latestTrees[documentId]?.flatItems ?: return
         val moves = planner(items)
         if (moves.isEmpty()) return

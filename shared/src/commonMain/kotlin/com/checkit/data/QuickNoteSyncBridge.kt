@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.QuickNote
+import com.checkit.domain.quicknote.QuickNote
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

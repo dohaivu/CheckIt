@@ -1,8 +1,8 @@
 package com.checkit.ui.components
 
-import com.checkit.domain.MarkdownBlock
-import com.checkit.domain.MarkdownTableAlignment
-import com.checkit.domain.parseMarkdownBlocks
+import com.checkit.domain.markdown.MarkdownBlock
+import com.checkit.domain.markdown.MarkdownTableAlignment
+import com.checkit.domain.markdown.parseMarkdownBlocks
 
 /**
  * Flat, Swift-friendly projection of [parseMarkdownBlocks].

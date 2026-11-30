@@ -1,6 +1,6 @@
 package com.checkit.notifications
 
-import com.checkit.domain.CountdownState
+import com.checkit.domain.timer.CountdownState
 
 interface CountdownScheduler {
     fun startPersistentNotification(running: CountdownState.Running)

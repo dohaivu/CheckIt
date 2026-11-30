@@ -1,5 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.markdown.MarkdownBlock
+import com.checkit.domain.markdown.MarkdownTableAlignment
+import com.checkit.domain.markdown.parseMarkdownBlocks
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -10,10 +10,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.checkit.ui.MinutesPerDay
-import com.checkit.domain.CheckInReminderPolicy
-import com.checkit.domain.RoutineTodayState
-import com.checkit.domain.decodeRoutineChecks
-import com.checkit.domain.encodeRoutineChecks
+import com.checkit.domain.notification.CheckInReminderPolicy
+import com.checkit.domain.routine.RoutineTodayState
+import com.checkit.domain.routine.decodeRoutineChecks
+import com.checkit.domain.routine.encodeRoutineChecks
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map

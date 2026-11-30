@@ -1,6 +1,6 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,18 +65,18 @@ import androidx.compose.ui.window.DialogProperties
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.cancel
 import checkit.shared.generated.resources.nested_edit_note
-import com.checkit.domain.GuideDot
+import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedSortOrder
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.CompactFlatTextField

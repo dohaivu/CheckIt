@@ -1,5 +1,10 @@
 package com.checkit.domain
 
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteRules
+import com.checkit.domain.quicknote.QuickNoteStatus
+import com.checkit.domain.quicknote.QuickNoteType
+import com.checkit.domain.timer.DurationRules
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

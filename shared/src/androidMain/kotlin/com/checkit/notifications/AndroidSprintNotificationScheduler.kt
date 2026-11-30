@@ -5,7 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintState
 import com.checkit.platform.Platform
 import com.checkit.shared.R
 import org.jetbrains.compose.resources.getString

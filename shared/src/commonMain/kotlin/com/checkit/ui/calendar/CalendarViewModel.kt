@@ -3,10 +3,10 @@ package com.checkit.ui.calendar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.checkit.domain.DailyPlan
-import com.checkit.domain.DailyReflectStat
+import com.checkit.domain.reflect.DailyReflectStat
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.NoteItem
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase

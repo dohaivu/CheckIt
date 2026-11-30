@@ -3,7 +3,7 @@ package com.checkit.domain.usecase
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintState
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone

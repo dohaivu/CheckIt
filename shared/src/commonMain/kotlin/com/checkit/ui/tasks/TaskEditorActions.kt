@@ -3,7 +3,7 @@ package com.checkit.ui.tasks
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.MetricItem
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
 

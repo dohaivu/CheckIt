@@ -76,7 +76,7 @@ import checkit.shared.generated.resources.sprint_finish_title
 import checkit.shared.generated.resources.sprint_pomodoro_finish_subtitle
 import checkit.shared.generated.resources.sprint_pomodoro_finish_title
 import checkit.shared.generated.resources.sprint_start
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintState
 import com.checkit.domain.TaskItem
 import com.checkit.domain.TagItem
 import com.checkit.ui.components.AppEditorBottomSheet

@@ -1,6 +1,6 @@
 package com.checkit.notifications
 
-import com.checkit.domain.ActionReminderQuotes
+import com.checkit.domain.notification.ActionReminderQuotes
 
 internal object NotificationText {
     fun withActionQuote(body: String): String =

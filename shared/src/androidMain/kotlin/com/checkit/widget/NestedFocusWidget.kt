@@ -45,10 +45,10 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.checkit.MainActivity
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.flattenFocusRows
-import com.checkit.domain.focusSubtrees
-import com.checkit.domain.parseRichText
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.flattenFocusRows
+import com.checkit.domain.nested.focusSubtrees
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
 import com.checkit.shared.R
 import kotlinx.coroutines.flow.first

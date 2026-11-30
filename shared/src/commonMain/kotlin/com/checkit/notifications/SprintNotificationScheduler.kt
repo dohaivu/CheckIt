@@ -1,6 +1,6 @@
 package com.checkit.notifications
 
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintState
 
 interface SprintNotificationScheduler {
     fun startPersistentNotification(running: SprintState.Running)

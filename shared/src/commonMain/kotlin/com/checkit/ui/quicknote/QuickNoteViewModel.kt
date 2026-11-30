@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.checkit.data.QuickNoteSyncManager
 import com.checkit.data.QuickNoteSyncState
-import com.checkit.domain.CountdownManager
-import com.checkit.domain.CountdownState
-import com.checkit.domain.DurationRules
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteType
+import com.checkit.domain.timer.CountdownManager
+import com.checkit.domain.timer.CountdownState
+import com.checkit.domain.timer.DurationRules
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteType
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.CreateQuickNoteUseCase
 import com.checkit.domain.usecase.DeleteQuickNotePermanentlyUseCase

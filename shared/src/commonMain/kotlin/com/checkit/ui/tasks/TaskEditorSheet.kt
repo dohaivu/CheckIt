@@ -49,8 +49,8 @@ import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.ListItem
 import com.checkit.domain.MetricItem
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.label
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.task.label
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus

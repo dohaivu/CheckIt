@@ -1,17 +1,17 @@
 package com.checkit.ui.reflect
 
 import androidx.paging.PagingSource
-import com.checkit.domain.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.reflect.Period
 
 import com.checkit.domain.TagItem
-import com.checkit.domain.endExclusive
+import com.checkit.domain.reflect.endExclusive
 import com.checkit.domain.usecase.ObserveGoalHistoryUseCase
 import com.checkit.domain.usecase.ObservePeriodGoalsUseCase
 import com.checkit.domain.usecase.ObserveRoutineLogsUseCase

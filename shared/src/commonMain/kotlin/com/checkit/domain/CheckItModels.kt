@@ -1,5 +1,6 @@
 package com.checkit.domain
 
+import com.checkit.domain.task.RepeatRule
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 

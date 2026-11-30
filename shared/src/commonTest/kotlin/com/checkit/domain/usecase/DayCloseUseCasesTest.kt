@@ -1,17 +1,17 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.CarryOverTimePolicy
+import com.checkit.domain.dailyplan.CarryOverTimePolicy
 import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DayCloseConfirmInput
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.dailyplan.DayCloseConfirmInput
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.TagItem
-import com.checkit.domain.defaultLeftoverAction
-import com.checkit.domain.defaultReviewAction
+import com.checkit.domain.dailyplan.defaultLeftoverAction
+import com.checkit.domain.dailyplan.defaultReviewAction
 import com.checkit.ui.tasks.FakeCheckItRepository
 import com.checkit.ui.tasks.FakeSettingsRepository
 import kotlinx.coroutines.Dispatchers

@@ -23,7 +23,7 @@ data class QuickNoteSyncState(
  *
  * All QuickNote mutations commit to Room first; implementations upload
  * pending state asynchronously and merge remote changes back into Room
- * with last-write-wins on [com.checkit.domain.QuickNote.updatedAt].
+ * with last-write-wins on [com.checkit.domain.quicknote.QuickNote.updatedAt].
  * iOS uses the [NoOpQuickNoteSyncManager]; Android syncs via Firestore.
  *
  * Sync is incremental, never periodic: only rows marked dirty are pushed,

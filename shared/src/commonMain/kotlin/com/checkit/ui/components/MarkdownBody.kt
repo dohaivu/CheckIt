@@ -20,9 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.MarkdownBlock
-import com.checkit.domain.MarkdownTableAlignment
-import com.checkit.domain.parseMarkdownBlocks
+import com.checkit.domain.markdown.MarkdownBlock
+import com.checkit.domain.markdown.MarkdownTableAlignment
+import com.checkit.domain.markdown.parseMarkdownBlocks
 
 /** Cells wrap by default but are capped so one long cell cannot grow a table forever. */
 internal const val DefaultTableCellMaxLines = 6

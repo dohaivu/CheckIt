@@ -3,9 +3,9 @@ package com.checkit.domain.usecase
 import co.touchlab.kermit.Logger
 import com.checkit.data.QuickNoteRepository
 import com.checkit.data.QuickNoteSyncManager
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteRules
-import com.checkit.domain.QuickNoteType
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteRules
+import com.checkit.domain.quicknote.QuickNoteType
 import com.checkit.domain.TaskPriority
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

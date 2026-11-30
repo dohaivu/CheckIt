@@ -20,10 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.AllWeekdays
-import com.checkit.domain.WeekdayPresetWeekdays
-import com.checkit.domain.WeekdayPresetWeekends
-import com.checkit.domain.shortLabel
+import com.checkit.domain.task.AllWeekdays
+import com.checkit.domain.task.WeekdayPresetWeekdays
+import com.checkit.domain.task.WeekdayPresetWeekends
+import com.checkit.domain.task.shortLabel
 import kotlinx.datetime.DayOfWeek
 
 /**
@@ -31,7 +31,7 @@ import kotlinx.datetime.DayOfWeek
  * Shared by the task repeat picker and the routine editor.
  *
  * An empty selection means "off": for tasks it maps to
- * [RepeatRule.None][com.checkit.domain.RepeatRule.None] and for routines to a
+ * [RepeatRule.None][com.checkit.domain.task.RepeatRule.None] and for routines to a
  * paused routine, so the save button stays enabled either way.
  */
 @Composable

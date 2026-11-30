@@ -1,9 +1,9 @@
 package com.checkit.ui.myday
 
-import com.checkit.domain.DayCloseConfirmInput
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.Period
-import com.checkit.domain.defaultReviewAction
+import com.checkit.domain.dailyplan.DayCloseConfirmInput
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.dailyplan.defaultReviewAction
 import com.checkit.ui.UiEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay

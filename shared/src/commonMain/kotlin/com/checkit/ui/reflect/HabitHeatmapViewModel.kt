@@ -2,7 +2,7 @@ package com.checkit.ui.reflect
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.usecase.ObserveHabitDailyRollupsForHabitUseCase
 import com.checkit.ui.today
 import kotlinx.coroutines.ExperimentalCoroutinesApi

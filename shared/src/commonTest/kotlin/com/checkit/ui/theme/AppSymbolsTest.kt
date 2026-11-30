@@ -1,7 +1,7 @@
 package com.checkit.ui.theme
 
-import com.checkit.domain.GuideDot
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.sanitizeGuideDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

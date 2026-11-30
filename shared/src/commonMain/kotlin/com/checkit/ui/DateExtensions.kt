@@ -52,7 +52,7 @@ internal fun LocalDate.shortMonthName(): String =
  * wording ("Wed") is reserved for a single day, where it is unambiguous.
  *
  * Whether the range should be highlighted is a separate decision: a red label
- * means a missed deadline, see [com.checkit.domain.hasMissedDeadline].
+ * means a missed deadline, see [com.checkit.domain.nested.hasMissedDeadline].
  */
 internal fun nestedDateRangeLabel(
     startDate: LocalDate?,

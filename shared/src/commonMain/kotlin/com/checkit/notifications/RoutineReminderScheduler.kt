@@ -1,6 +1,6 @@
 package com.checkit.notifications
 
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 
 data class ScheduledRoutineReminder(
     val routineId: String,

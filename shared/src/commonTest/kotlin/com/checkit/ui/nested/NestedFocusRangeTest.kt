@@ -1,10 +1,10 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.buildNestedTree
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.buildNestedTree
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

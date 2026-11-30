@@ -7,24 +7,24 @@ import com.checkit.data.NestedSyncState
 import com.checkit.auth.GoogleAccountManager
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedGuideStyle
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSortOrder
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.computeNestedInsertPosition
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.computeNestedInsertPosition
 
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
@@ -58,7 +58,7 @@ import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.usecase.UpdateNestedItemLabelUseCase
 import com.checkit.domain.usecase.UpdateNestedItemMetricSettingsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNoteUseCase
@@ -81,11 +81,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
-import com.checkit.domain.FocusPeriod
-import com.checkit.domain.NestedDateFilter
-import com.checkit.domain.NestedDatePreset
-import com.checkit.domain.NestedRollingPreset
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.nested.NestedDateFilter
+import com.checkit.domain.nested.NestedDatePreset
+import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.reflect.Period
 import com.checkit.ui.today
 
 // --- State Hierarchy ---
@@ -1023,7 +1023,7 @@ class NestedListsViewModel(
     fun moveItemTo(itemId: String, targetParentId: String?, targetIndex: Int) =
         applyMove { items -> moveItemsUseCase.moveToPosition(items, itemId, targetParentId, targetIndex) }
 
-    private fun applyMove(planner: (List<NestedListItem>) -> List<com.checkit.domain.NestedItemMove>) {
+    private fun applyMove(planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val active = getActiveEditor() ?: return
         val moves = planner(active.tree.flatItems)
         if (moves.isEmpty()) return

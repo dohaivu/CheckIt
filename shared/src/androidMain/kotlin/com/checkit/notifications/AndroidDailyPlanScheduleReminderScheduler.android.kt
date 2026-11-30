@@ -6,7 +6,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import co.touchlab.kermit.Logger
-import com.checkit.domain.DailyPlanScheduleReminderPolicy
+import com.checkit.domain.notification.DailyPlanScheduleReminderPolicy
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime

@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
 import kotlin.math.min
 import kotlin.math.roundToInt
 

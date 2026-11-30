@@ -2,15 +2,15 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TaskPriority
-import com.checkit.domain.normalizedIcon
-import com.checkit.domain.normalizedTitle
+import com.checkit.domain.nested.normalizedIcon
+import com.checkit.domain.nested.normalizedTitle
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable

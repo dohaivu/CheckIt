@@ -1,8 +1,8 @@
 package com.checkit.ui.myday
 
-import com.checkit.domain.RoutineDefaultColorHex
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.routine.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineStepTemplate
+import com.checkit.domain.task.RepeatRule
 import com.checkit.ui.UiEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.catch
