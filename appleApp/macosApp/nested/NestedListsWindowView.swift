@@ -1363,8 +1363,16 @@ struct NestedListsWindowView: View {
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
                 self.handleOutlineArrowKey(press)
             }
-            .onKeyPress(keys: [.delete, .deleteForward]) { _ in
-                guard state.editingId == nil, state.selectedId != nil else { return .ignored }
+            // AppKit delivers the Delete (backspace) key as a delete command
+            // and as U+007F, while `KeyEquivalent.delete` is U+0008, so
+            // `onKeyPress(.delete)` alone never matches. Handle the command
+            // for backspace and match the raw character/forward-delete too.
+            .onDeleteCommand {
+                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return }
+                state.showDeleteConfirm = true
+            }
+            .onKeyPress(keys: [KeyEquivalent("\u{7F}"), .delete, .deleteForward]) { _ in
+                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.showDeleteConfirm = true
                 return .handled
             }
