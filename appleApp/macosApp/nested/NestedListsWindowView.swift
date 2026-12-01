@@ -6,9 +6,9 @@
 //  Return-in-edit commits, Shift+Return commits and adds a sibling below,
 //  Return-in-draft commits and opens the next sibling draft, Tab/Shift+Tab
 //  indent/outdent, Cmd+Up/Down move, Cmd+Left/Right outdent/indent,
-//  Cmd+Return adds a child, Shift+Return adds a sibling, Delete confirms
-//  deletion, Esc cancels. Editor actions also live in the native window
-//  toolbar.
+//  Cmd+Return adds a child, Shift+Return adds a sibling, Cmd+C/Cmd+V
+//  copy/paste the selected subtree, Delete confirms deletion, Esc cancels.
+//  Editor actions also live in the native window toolbar.
 //
 
 import SwiftUI
@@ -837,7 +837,7 @@ struct NestedListsWindowView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("Copy, paste, and duplicate")
-                .help("Copy as Markdown (⌘C), copy and paste subtrees, or duplicate")
+                .help("Copy and paste subtrees (⌘C / ⌘V), copy as Markdown, or duplicate")
                 Menu {
                     Button {
                         state.moveSelectedToTop()
@@ -1369,12 +1369,25 @@ struct NestedListsWindowView: View {
                 return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("c"), KeyEquivalent("C")]) { press in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+                guard !searchFocused,
+                      state.editingId == nil, state.draft == nil,
+                      let id = state.selectedId else { return .ignored }
                 if press.modifiers.contains(.command) {
-                    state.copySelectedAsMarkdown()
+                    // The outline is not a text field: ⌘C copies the structural
+                    // subtree (ids, styles, dates, tags). Markdown copy stays in
+                    // the editor-bar menu.
+                    state.copySubtree(id: id)
                     return .handled
                 }
                 return .ignored
+            }
+            .onKeyPress(keys: [KeyEquivalent("v"), KeyEquivalent("V")]) { press in
+                guard press.modifiers.contains(.command),
+                      !searchFocused,
+                      state.editingId == nil, state.draft == nil,
+                      state.hasSubtreeClipboard else { return .ignored }
+                state.pasteSubtree(under: state.selectedId)
+                return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("n"), KeyEquivalent("N")]) { press in
                 guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
@@ -1563,7 +1576,7 @@ struct NestedListsWindowView: View {
                         (["⌘⌥I"], "Toggle inspector"),
                         (["⌘⌃S"], "Toggle sidebar"),
                         (["⌘=", "⌘-"], "Zoom in / out"),
-                        (["⌘C"], "Copy as Markdown"),
+                        (["⌘C", "⌘V"], "Copy / paste subtree"),
                         (["?"], "This cheat sheet"),
                     ])
                 }
