@@ -1558,6 +1558,29 @@ final class NestedEditorState: ObservableObject {
         }
     }
 
+    // MARK: - Paste lines as children
+
+    /// Creates one child of `parentId` per non-blank line on the system
+    /// pasteboard, trimming each line and stripping list markers. Parsing and
+    /// insertion live in the shared helper so both platforms agree and Room
+    /// assigns consecutive positions (pasted lines keep their order). A
+    /// collapsed target is expanded by the helper.
+    func pasteLinesAsChildren(under parentId: String) {
+        guard !selectedDocId.isEmpty else { return }
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        // Commit an open inline edit first so it is not lost when the tree
+        // reloads with the new rows.
+        commitEditing()
+        helper.addChildItems(documentId: selectedDocId, parentId: parentId, text: text) { [weak self] count in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let added = Int(truncating: count)
+                guard added > 0 else { return }
+                self.showToast(added == 1 ? "Added 1 child" : "Added \(added) children")
+            }
+        }
+    }
+
     // MARK: - Duplicate
 
     /// Duplicates [id] as its next sibling. Descendants are not copied and

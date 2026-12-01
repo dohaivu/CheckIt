@@ -801,6 +801,12 @@ struct NestedListsWindowView: View {
                         Label("Paste Subtree +1 Week", systemImage: "calendar.badge.plus")
                     }
                     .disabled(!state.hasSubtreeClipboard)
+                    Button {
+                        if let id = sel { state.pasteLinesAsChildren(under: id) }
+                    } label: {
+                        Label("Paste Lines as Children", systemImage: "text.alignleft")
+                    }
+                    .disabled(sel == nil)
                     Divider()
                     Button {
                         if let id = sel { state.duplicateItem(id: id) }
@@ -1232,6 +1238,11 @@ struct NestedListsWindowView: View {
                                 Label("Paste Subtree", systemImage: "doc.on.clipboard")
                             }
                             .disabled(!state.hasSubtreeClipboard)
+                            Button {
+                                state.pasteLinesAsChildren(under: row.id)
+                            } label: {
+                                Label("Paste Lines as Children", systemImage: "text.alignleft")
+                            }
                             Divider()
                             Button {
                                 state.selectedId = row.id

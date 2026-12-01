@@ -22,6 +22,7 @@ import com.checkit.domain.nested.NestedRollingPreset
 import com.checkit.domain.nested.flattenFocusRows
 import com.checkit.domain.nested.focusSubtrees
 import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.nestedItemTextsFromPastedLines
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
 import com.checkit.domain.nested.NestedTextStyle
@@ -237,6 +238,40 @@ class NestedAppleHelper(
             val (resolvedParent, position) = computeNestedInsertPosition(items, anchor, parent)
             val id = runCatching { addItem(documentId, resolvedParent, trimmed, position) }.getOrNull() ?: ""
             onDone(id)
+        }
+    }
+
+    /**
+     * Creates one item per trimmed, non-blank line of [text] (list markers
+     * stripped) as the last child of [parentId], or at the document root when
+     * [parentId] is blank. Sequential adds let Room assign consecutive
+     * positions, so pasted lines keep their order. Expands a collapsed target
+     * so the new rows are visible. [onDone] receives the inserted row count.
+     */
+    fun addChildItems(
+        documentId: String,
+        parentId: String,
+        text: String,
+        onDone: (Int) -> Unit,
+    ) {
+        val lines = nestedItemTextsFromPastedLines(text)
+        val parent: String? = parentId.takeIf { it.isNotEmpty() }
+        if (lines.isEmpty()) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            var added = 0
+            for (line in lines) {
+                runCatching { addItem(documentId, parent, line, null) }
+                    .onSuccess { added++ }
+            }
+            if (added > 0 && parent != null &&
+                latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
+            ) {
+                runCatching { toggleCollapsedUseCase(parent) }
+            }
+            onDone(added)
         }
     }
 
