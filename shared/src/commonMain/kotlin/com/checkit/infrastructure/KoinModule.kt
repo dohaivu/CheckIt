@@ -26,6 +26,7 @@ import com.checkit.domain.usecase.AddListUseCase
 import com.checkit.domain.usecase.AddSectionUseCase
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
 import com.checkit.domain.usecase.AddNoteUseCase
 import com.checkit.domain.usecase.AddSuggestedTaskToMyDayUseCase
 import com.checkit.domain.usecase.AddTagUseCase
@@ -40,6 +41,7 @@ import com.checkit.domain.usecase.CompleteDayCloseUseCase
 import com.checkit.domain.usecase.CompleteNoteUseCase
 import com.checkit.domain.usecase.CompleteTaskUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CopyNestedItemStyleUseCase
 import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteDailyPlanItemUseCase
@@ -66,6 +68,7 @@ import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.IsTagNameTakenUseCase
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
+import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
 import com.checkit.domain.usecase.ObserveHabitDailyRollupsForHabitUseCase
 import com.checkit.domain.usecase.ObserveJournalEntriesUseCase
@@ -310,6 +313,9 @@ val provideInteractorModule = module {
     single { MoveNestedItemsUseCase(get()) }
     single { DeleteNestedItemsUseCase(get()) }
     single { NestedSubtreeClipboard() }
+    single { NestedStyleClipboard() }
+    single { CopyNestedItemStyleUseCase(get()) }
+    single { ApplyNestedItemStyleUseCase(get()) }
     single { CopyNestedSubtreeUseCase(get()) }
     single { CutNestedSubtreeUseCase(get(), get()) }
     single { PasteNestedSubtreeUseCase(get(), get()) }
@@ -358,6 +364,9 @@ val provideInteractorModule = module {
             pasteSubtreeUseCase = get(),
             duplicateItemUseCase = get(),
             subtreeClipboard = get(),
+            styleClipboard = get(),
+            copyStyle = get(),
+            applyStyle = get(),
             exportDocumentJsonUseCase = get(),
             importDocumentJsonUseCase = get()
         )

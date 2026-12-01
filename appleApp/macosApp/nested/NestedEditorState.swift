@@ -292,6 +292,8 @@ final class NestedEditorState: ObservableObject {
     @Published var toastMessage: String? = nil
     /// True while the shared in-memory subtree clipboard has content.
     @Published var hasSubtreeClipboard = false
+    /// True while the shared in-memory style clipboard has content.
+    @Published var hasStyleClipboard = false
 
     private let helper: NestedAppleHelper
     private var docsSub: NestedAppleSubscription?
@@ -309,6 +311,7 @@ final class NestedEditorState: ObservableObject {
         NestedAppleBridge.shared.ensureKoin()
         helper = NestedAppleBridge.shared.helper()
         hasSubtreeClipboard = helper.canPasteSubtree()
+        hasStyleClipboard = helper.canPasteStyle()
         if UserDefaults.standard.string(forKey: "nested.displayType") == "working" {
             displayType = .working
         }
@@ -1579,6 +1582,30 @@ final class NestedEditorState: ObservableObject {
                 self.showToast(added == 1 ? "Added 1 item" : "Added \(added) items")
             }
         }
+    }
+
+    // MARK: - Style clipboard
+
+    /// Snapshots the selected row's visual formatting (text style/colors,
+    /// border, callout, guide settings) into the shared style clipboard.
+    /// Content, dates, tags and numbering are not copied.
+    func copyStyle(id: String) {
+        guard helper.captureItemStyle(itemId: id) else { return }
+        hasStyleClipboard = true
+        showToast("Copied style")
+    }
+
+    /// Overwrites the target row's visual formatting with the copied style.
+    func pasteStyle(to id: String) {
+        guard hasStyleClipboard else { return }
+        helper.pasteItemStyle(itemId: id)
+        showToast("Pasted style")
+    }
+
+    /// Clears every visual override on the target row.
+    func removeStyle(from id: String) {
+        helper.removeItemStyle(itemId: id)
+        showToast("Removed style")
     }
 
     // MARK: - Duplicate

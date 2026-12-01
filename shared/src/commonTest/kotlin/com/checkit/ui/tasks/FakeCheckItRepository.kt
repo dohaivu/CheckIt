@@ -27,6 +27,7 @@ import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
 
 import com.checkit.domain.nested.NestedTextStyle
@@ -1021,6 +1022,10 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     val resetCalloutItemIds = mutableListOf<String>()
     override suspend fun resetNestedItemCalloutToDefaults(itemId: String) {
         resetCalloutItemIds += itemId
+    }
+    val appliedNestedStyles = mutableMapOf<String, NestedItemStyle>()
+    override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        appliedNestedStyles[itemId] = style
     }
     override suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?) {}
     override suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {}

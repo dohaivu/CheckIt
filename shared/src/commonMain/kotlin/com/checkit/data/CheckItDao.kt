@@ -1291,6 +1291,51 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
+    /**
+     * Overwrites every visual style column in one statement. Used by
+     * copy/paste/remove style so applying a style emits a single tree update
+     * instead of one per field. [calloutLayout] is expected to be pre-cleared
+     * when [callout] is "None".
+     */
+    @Query("""
+        UPDATE nested_list_items
+        SET textStyle = :textStyle,
+            textColor = :textColor,
+            backgroundColor = :backgroundColor,
+            borderShape = :borderShape,
+            borderStyle = :borderStyle,
+            borderColor = :borderColor,
+            borderWidth = :borderWidth,
+            callout = :callout,
+            calloutTitle = :calloutTitle,
+            calloutIcon = :calloutIcon,
+            calloutLayout = :calloutLayout,
+            guideDot = :guideDot,
+            guideDotColor = :guideDotColor,
+            guideStyle = :guideStyle,
+            updatedAtMillis = :updatedAtMillis,
+            dirty = 1
+        WHERE id = :itemId
+    """)
+    suspend fun applyNestedItemStyle(
+        itemId: String,
+        textStyle: String,
+        textColor: String,
+        backgroundColor: String,
+        borderShape: String,
+        borderStyle: String,
+        borderColor: String,
+        borderWidth: String?,
+        callout: String,
+        calloutTitle: String?,
+        calloutIcon: String?,
+        calloutLayout: String?,
+        guideDot: String?,
+        guideDotColor: String?,
+        guideStyle: String,
+        updatedAtMillis: Long
+    )
+
     @Query("UPDATE nested_list_items SET priority = :priority, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemPriority(
         itemId: String,

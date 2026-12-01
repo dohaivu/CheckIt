@@ -31,6 +31,7 @@ import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.normalizedIcon
 import com.checkit.domain.nested.normalizedTitle
 import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
@@ -203,6 +204,11 @@ interface CheckItRepository {
     suspend fun updateNestedItemCallout(itemId: String, callout: NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?)
     suspend fun updateNestedItemCalloutLayout(itemId: String, layout: NestedCalloutLayout?)
     suspend fun resetNestedItemCalloutToDefaults(itemId: String)
+    /**
+     * Overwrites all visual style fields in one write (copy/paste/remove
+     * style). [NestedItemStyle.Default] clears every visual override.
+     */
+    suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle)
     suspend fun updateNestedItemPriority(itemId: String, priority: TaskPriority)
     suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?)
     suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?)
@@ -1655,6 +1661,27 @@ class RoomCheckItRepository(
             borderStyle = NestedCalloutDefaults.borderStyle.name,
             borderColor = NestedCalloutDefaults.borderColor.name,
             borderWidth = NestedCalloutDefaults.borderWidth?.name,
+            updatedAtMillis = Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
+    override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        dao.applyNestedItemStyle(
+            itemId = itemId,
+            textStyle = style.textStyle.name,
+            textColor = style.textColor.name,
+            backgroundColor = style.backgroundColor.name,
+            borderShape = style.borderShape.name,
+            borderStyle = style.borderStyle.name,
+            borderColor = style.borderColor.name,
+            borderWidth = style.borderWidth?.name,
+            callout = style.callout.name,
+            calloutTitle = style.callout.normalizedTitle(style.calloutTitle),
+            calloutIcon = style.callout.normalizedIcon(style.calloutIcon),
+            calloutLayout = style.calloutLayout?.takeIf { style.callout != NestedCalloutStyle.None }?.name,
+            guideDot = sanitizeGuideDot(style.guideDot),
+            guideDotColor = style.guideDotColor?.name,
+            guideStyle = style.guideStyle.name,
             updatedAtMillis = Clock.System.now().toEpochMilliseconds()
         )
     }

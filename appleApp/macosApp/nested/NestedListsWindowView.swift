@@ -809,6 +809,25 @@ struct NestedListsWindowView: View {
                     .disabled(sel == nil)
                     Divider()
                     Button {
+                        if let id = sel { state.copyStyle(id: id) }
+                    } label: {
+                        Label("Copy Style", systemImage: "paintbrush")
+                    }
+                    .disabled(sel == nil)
+                    Button {
+                        if let id = sel { state.pasteStyle(to: id) }
+                    } label: {
+                        Label("Paste Style", systemImage: "paintbrush.fill")
+                    }
+                    .disabled(!state.hasStyleClipboard)
+                    Button {
+                        if let id = sel { state.removeStyle(from: id) }
+                    } label: {
+                        Label("Remove Style", systemImage: "eraser")
+                    }
+                    .disabled(sel == nil)
+                    Divider()
+                    Button {
                         if let id = sel { state.duplicateItem(id: id) }
                     } label: {
                         Label("Duplicate", systemImage: "plus.square.on.square")
@@ -836,8 +855,8 @@ struct NestedListsWindowView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel("Copy, paste, and duplicate")
-                .help("Copy and paste subtrees (⌘C / ⌘V), copy as Markdown, or duplicate")
+                .accessibilityLabel("Copy, paste, style, and duplicate")
+                .help("Copy/paste subtrees (⌘C / ⌘V), copy/paste/remove style, copy as Markdown, or duplicate")
                 Menu {
                     Button {
                         state.moveSelectedToTop()
@@ -1242,6 +1261,23 @@ struct NestedListsWindowView: View {
                                 state.pasteLinesAsChildren(under: row.id)
                             } label: {
                                 Label("Paste Lines as Children", systemImage: "text.alignleft")
+                            }
+                            Divider()
+                            Button {
+                                state.copyStyle(id: row.id)
+                            } label: {
+                                Label("Copy Style", systemImage: "paintbrush")
+                            }
+                            Button {
+                                state.pasteStyle(to: row.id)
+                            } label: {
+                                Label("Paste Style", systemImage: "paintbrush.fill")
+                            }
+                            .disabled(!state.hasStyleClipboard)
+                            Button {
+                                state.removeStyle(from: row.id)
+                            } label: {
+                                Label("Remove Style", systemImage: "eraser")
                             }
                             Divider()
                             Button {

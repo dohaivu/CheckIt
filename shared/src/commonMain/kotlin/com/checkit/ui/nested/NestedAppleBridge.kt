@@ -12,6 +12,7 @@ import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.nested.MoveDestinations
@@ -34,6 +35,8 @@ import com.checkit.ui.isValidForSave
 import com.checkit.ui.tasks.PredefinedLabels
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
+import com.checkit.domain.usecase.CopyNestedItemStyleUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
 import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
@@ -42,6 +45,7 @@ import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.InsertNestedOutlineUseCase
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
+import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
 import com.checkit.domain.usecase.ObserveNestedDocumentsUseCase
 import com.checkit.domain.usecase.ObserveNestedTagsUseCase
@@ -158,6 +162,9 @@ class NestedAppleHelper(
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
+    private val styleClipboard: NestedStyleClipboard,
+    private val copyStyle: CopyNestedItemStyleUseCase,
+    private val applyStyle: ApplyNestedItemStyleUseCase,
     private val exportDocumentJsonUseCase: ExportNestedDocumentJsonUseCase,
     private val importDocumentJsonUseCase: ImportNestedDocumentJsonUseCase,
 ) {
@@ -662,6 +669,37 @@ class NestedAppleHelper(
             }
             onDone(count)
         }
+    }
+
+    // --- Style clipboard (copy/paste/remove visual formatting) ---
+
+    /** True when the shared in-memory clipboard holds a copied style. */
+    fun canPasteStyle(): Boolean = styleClipboard.style.value != null
+
+    /**
+     * Snapshots [itemId]'s visual style (text style/colors, border, callout,
+     * guide dot/color/style) into the shared clipboard. Content and numbering
+     * are not included, matching [NestedItemStyle]. Returns false when the
+     * item is unknown.
+     */
+    fun captureItemStyle(itemId: String): Boolean {
+        val item = latestTrees.values.asSequence()
+            .mapNotNull { it.itemById[itemId] }
+            .firstOrNull()
+            ?: return false
+        copyStyle(item)
+        return true
+    }
+
+    /** Overwrites [itemId]'s visual style with the clipboard's style. */
+    fun pasteItemStyle(itemId: String) {
+        val style = styleClipboard.style.value ?: return
+        scope.launch { runCatching { applyStyle(itemId, style) } }
+    }
+
+    /** Clears every visual override on [itemId]. */
+    fun removeItemStyle(itemId: String) {
+        scope.launch { runCatching { applyStyle(itemId, NestedItemStyle.Default) } }
     }
 
     private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {

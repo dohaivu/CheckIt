@@ -6,6 +6,7 @@ import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedNumberingStyle
@@ -25,6 +26,7 @@ import com.checkit.domain.nested.captureNestedSubtree
 import com.checkit.domain.nested.planNestedItemDuplicate
 import com.checkit.domain.nested.planNestedPastedItems
 import com.checkit.domain.nested.planNestedSubtreePaste
+import com.checkit.domain.nested.toNestedItemStyle
 
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
@@ -215,6 +217,44 @@ class InsertNestedOutlineUseCase(
         repository.addNestedSubtree(documentId, items)
         return items.size
     }
+}
+
+/**
+ * Process-wide, in-memory clipboard for one row's visual style. Kept separate
+ * from [NestedSubtreeClipboard] (structure/content) and the Markdown commands
+ * (plain text), so copying a style never disturbs a pending subtree paste.
+ * The clip is lost when the process exits.
+ */
+class NestedStyleClipboard {
+    private val _style = MutableStateFlow<NestedItemStyle?>(null)
+    val style: StateFlow<NestedItemStyle?> = _style.asStateFlow()
+
+    fun copy(style: NestedItemStyle) {
+        _style.value = style
+    }
+
+    fun clear() {
+        _style.value = null
+    }
+}
+
+/** Snapshots [item]'s visual style into the shared clipboard. */
+class CopyNestedItemStyleUseCase(
+    private val clipboard: NestedStyleClipboard
+) {
+    operator fun invoke(item: NestedListItem): NestedItemStyle =
+        item.toNestedItemStyle().also(clipboard::copy)
+}
+
+/**
+ * Overwrites [itemId]'s visual style in one statement. Passing
+ * [NestedItemStyle.Default] removes every visual override.
+ */
+class ApplyNestedItemStyleUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, style: NestedItemStyle) =
+        repository.applyNestedItemStyle(itemId, style)
 }
 
 /**
