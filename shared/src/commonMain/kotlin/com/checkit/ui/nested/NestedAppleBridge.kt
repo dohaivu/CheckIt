@@ -22,7 +22,7 @@ import com.checkit.domain.nested.NestedRollingPreset
 import com.checkit.domain.nested.flattenFocusRows
 import com.checkit.domain.nested.focusSubtrees
 import com.checkit.domain.nested.moveDestinations
-import com.checkit.domain.nested.nestedItemTextsFromPastedLines
+import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
 import com.checkit.domain.nested.NestedTextStyle
@@ -39,6 +39,7 @@ import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
+import com.checkit.domain.usecase.InsertNestedOutlineUseCase
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
@@ -126,6 +127,7 @@ class NestedAppleHelper(
     private val deleteDocument: DeleteNestedDocumentUseCase,
     private val reorderDocumentsUseCase: ReorderNestedDocumentsUseCase,
     private val addItem: AddNestedItemUseCase,
+    private val insertOutline: InsertNestedOutlineUseCase,
     private val updateItemText: UpdateNestedItemTextUseCase,
     private val updateItemNote: UpdateNestedItemNoteUseCase,
     private val updateItemLabel: UpdateNestedItemLabelUseCase,
@@ -242,11 +244,13 @@ class NestedAppleHelper(
     }
 
     /**
-     * Creates one item per trimmed, non-blank line of [text] (list markers
-     * stripped) as the last child of [parentId], or at the document root when
-     * [parentId] is blank. Sequential adds let Room assign consecutive
-     * positions, so pasted lines keep their order. Expands a collapsed target
-     * so the new rows are visible. [onDone] receives the inserted row count.
+     * Creates one item per parsed pasted outline row (see
+     * [parseNestedPastedOutline]) as the last child of [parentId], or at the
+     * document root when [parentId] is blank. Bullet indentation becomes real
+     * nesting, `[ ]`/`[x]` become checkboxes, and the rows are written in one
+     * transaction so a multi-level paste arrives as a subtree. Expands a
+     * collapsed target so the new rows are visible. [onDone] receives the
+     * inserted row count.
      */
     fun addChildItems(
         documentId: String,
@@ -254,24 +258,27 @@ class NestedAppleHelper(
         text: String,
         onDone: (Int) -> Unit,
     ) {
-        val lines = nestedItemTextsFromPastedLines(text)
+        val rows = parseNestedPastedOutline(text)
         val parent: String? = parentId.takeIf { it.isNotEmpty() }
-        if (lines.isEmpty()) {
+        if (rows.isEmpty()) {
             onDone(0)
             return
         }
         scope.launch {
-            var added = 0
-            for (line in lines) {
-                runCatching { addItem(documentId, parent, line, null) }
-                    .onSuccess { added++ }
-            }
-            if (added > 0 && parent != null &&
+            val count = runCatching {
+                insertOutline(
+                    documentId = documentId,
+                    parentId = parent,
+                    rows = rows,
+                    currentItems = latestTrees[documentId]?.flatItems.orEmpty()
+                )
+            }.getOrDefault(0)
+            if (count > 0 && parent != null &&
                 latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
             ) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
-            onDone(added)
+            onDone(count)
         }
     }
 

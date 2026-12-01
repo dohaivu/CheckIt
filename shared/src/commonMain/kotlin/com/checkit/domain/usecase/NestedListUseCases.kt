@@ -9,6 +9,7 @@ import com.checkit.domain.nested.NestedItemMove
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedPastedItem
 import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.TagItem
@@ -22,6 +23,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.captureNestedSubtree
 import com.checkit.domain.nested.planNestedItemDuplicate
+import com.checkit.domain.nested.planNestedPastedItems
 import com.checkit.domain.nested.planNestedSubtreePaste
 
 import com.checkit.domain.TaskPriority
@@ -171,6 +173,43 @@ class PasteNestedSubtreeUseCase(
             nowMillis = Clock.System.now().toEpochMilliseconds(),
             newId = { Uuid.random().toString() },
             dateOffsetDays = dateOffsetDays
+        )
+        if (items.isEmpty()) return 0
+        repository.addNestedSubtree(documentId, items)
+        return items.size
+    }
+}
+
+/**
+ * Inserts parsed pasted outline rows (see
+ * [com.checkit.domain.nested.parseNestedPastedOutline]) as the last children of
+ * [parentId], or at the document root when [parentId] is null. Rows are written
+ * in one repository transaction, so a pasted multi-level list arrives as a
+ * subtree instead of triggering one tree rebuild per row. Returns the number of
+ * inserted rows (0 when [rows] is empty).
+ */
+class InsertNestedOutlineUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(
+        documentId: String,
+        parentId: String?,
+        rows: List<NestedPastedItem>,
+        currentItems: List<NestedListItem>
+    ): Int {
+        if (rows.isEmpty()) return 0
+        val startPosition = currentItems
+            .filter { it.parentId == parentId }
+            .maxOfOrNull { it.position }
+            ?.plus(1)
+            ?: 0
+        val items = planNestedPastedItems(
+            documentId = documentId,
+            parentId = parentId,
+            rows = rows,
+            startPosition = startPosition,
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+            newId = { Uuid.random().toString() }
         )
         if (items.isEmpty()) return 0
         repository.addNestedSubtree(documentId, items)
