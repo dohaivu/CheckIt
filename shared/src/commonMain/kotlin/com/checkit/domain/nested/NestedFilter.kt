@@ -43,7 +43,8 @@ fun filterNestedTree(
     selectedTagIds: Set<String> = emptySet(),
     workingOnly: Boolean = false,
     overdueBefore: LocalDate? = null,
-    today: LocalDate? = null
+    today: LocalDate? = null,
+    forceIncludeIds: Set<String> = emptySet()
 ): List<NestedItemNode> =
     filterNestedTreeWithContext(
         roots = roots,
@@ -54,7 +55,8 @@ fun filterNestedTree(
         selectedTagIds = selectedTagIds,
         workingOnly = workingOnly,
         overdueBefore = overdueBefore,
-        today = today
+        today = today,
+        forceIncludeIds = forceIncludeIds
     ).roots
 
 /**
@@ -83,7 +85,8 @@ fun filterNestedTreeWithContext(
     workingOnly: Boolean = false,
     includeNotesInQuery: Boolean = false,
     overdueBefore: LocalDate? = null,
-    today: LocalDate? = null
+    today: LocalDate? = null,
+    forceIncludeIds: Set<String> = emptySet()
 ): NestedOutlineProjection {
     val hasPositiveCriteria = (start != null && end != null) ||
         query.isNotBlank() ||
@@ -98,7 +101,8 @@ fun filterNestedTreeWithContext(
                 selectedTagIds = emptySet(), workingOnly = true,
                 includeNotesInQuery = includeNotesInQuery,
                 overdueBefore = null,
-                today = today
+                today = today,
+                forceIncludeIds = forceIncludeIds
             )
         // Nothing narrows the tree: preserve identity so an idle filter bar
         // doesn't deep-copy the outline or invalidate the caller's cache.
@@ -122,7 +126,8 @@ fun filterNestedTreeWithContext(
                     workingOnly = true,
                     includeNotesInQuery = includeNotesInQuery,
                     overdueBefore = null,
-                    today = today
+                    today = today,
+                    forceIncludeIds = forceIncludeIds
                 )
             } else {
                 firstPass
@@ -182,7 +187,9 @@ private class FilterFrame(
     val node: NestedItemNode,
     val forceKeep: Boolean,
     val matchesSelf: Boolean,
-    val shouldForceKeepDescendants: Boolean
+    val shouldForceKeepDescendants: Boolean,
+    /** Inside a force-included (Today Focus) subtree. */
+    val inFocusSubtree: Boolean = false
 ) {
     var expanded = false
 }
@@ -190,6 +197,10 @@ private class FilterFrame(
 /**
  * One filter pass over [roots]. Keeps matches, everything below a match, and
  * the ancestors needed to reach them; returns the kept roots in sibling order.
+ *
+ * [forceIncludeIds] are Today Focus roots: they match even when the Working
+ * criteria don't, their whole subtree is kept (including checked rows), and
+ * the checked-ancestor prune is bypassed along the path to them.
  */
 private fun filterNestedTreePass(
     roots: List<NestedItemNode>,
@@ -201,16 +212,22 @@ private fun filterNestedTreePass(
     workingOnly: Boolean,
     includeNotesInQuery: Boolean,
     overdueBefore: LocalDate?,
-    today: LocalDate?
+    today: LocalDate?,
+    forceIncludeIds: Set<String> = emptySet()
 ): List<FilteredNestedNode> {
     if (roots.isEmpty()) return emptyList()
     val results = HashMap<String, FilteredNestedNode>(roots.size * 2)
     val stack = ArrayDeque<FilterFrame>()
+    val focusPathIds = focusAncestorIdsOf(roots, forceIncludeIds)
 
-    fun push(node: NestedItemNode, forceKeep: Boolean) {
-        // Hide Checked prunes the item and its whole subtree.
-        if (hideChecked && node.item.checked) return
-        val matchesSelf = matchesNestedFilter(
+    fun push(node: NestedItemNode, forceKeep: Boolean, inFocusSubtree: Boolean) {
+        val isFocusRoot = node.item.id in forceIncludeIds
+        val focusBranch = inFocusSubtree || isFocusRoot
+        val keepChecked = focusBranch || node.item.id in focusPathIds
+        // Hide Checked prunes the item and its whole subtree, except on the
+        // Today Focus path/subtree, which is explicitly kept.
+        if (hideChecked && node.item.checked && !keepChecked) return
+        val matchesSelf = isFocusRoot || matchesNestedFilter(
             node.item, start, end, query, selectedTagIds, workingOnly, includeNotesInQuery,
             overdueBefore, today
         )
@@ -219,18 +236,19 @@ private fun filterNestedTreePass(
                 node = node,
                 forceKeep = forceKeep,
                 matchesSelf = matchesSelf,
-                shouldForceKeepDescendants = forceKeep || matchesSelf
+                shouldForceKeepDescendants = forceKeep || matchesSelf,
+                inFocusSubtree = focusBranch
             )
         )
     }
 
-    roots.asReversed().forEach { push(it, forceKeep = false) }
+    roots.asReversed().forEach { push(it, forceKeep = false, inFocusSubtree = false) }
     while (stack.isNotEmpty()) {
         val frame = stack.last()
         if (!frame.expanded) {
             frame.expanded = true
             frame.node.children.asReversed().forEach { child ->
-                push(child, frame.shouldForceKeepDescendants)
+                push(child, frame.shouldForceKeepDescendants, frame.inFocusSubtree)
             }
             continue
         }
@@ -247,6 +265,32 @@ private fun filterNestedTreePass(
         )
     }
     return roots.mapNotNull { results[it.item.id] }
+}
+
+/** Ancestors of [focusIds] within [roots], used to bypass Hide Checked. */
+private fun focusAncestorIdsOf(
+    roots: List<NestedItemNode>,
+    focusIds: Set<String>
+): Set<String> {
+    if (focusIds.isEmpty()) return emptySet()
+    val parentById = HashMap<String, String?>(roots.size)
+    val stack = ArrayDeque<NestedItemNode>()
+    roots.forEach(stack::addLast)
+    while (stack.isNotEmpty()) {
+        val node = stack.removeLast()
+        parentById[node.item.id] = node.item.parentId
+        node.children.forEach(stack::addLast)
+    }
+    val ancestors = HashSet<String>()
+    for (id in focusIds) {
+        var cursor = parentById[id]
+        while (true) {
+            val parent = cursor?.takeIf { it.isNotEmpty() } ?: break
+            if (!ancestors.add(parent)) break
+            cursor = parentById[parent]
+        }
+    }
+    return ancestors
 }
 
 /** True when [item] satisfies every active positive criterion. */

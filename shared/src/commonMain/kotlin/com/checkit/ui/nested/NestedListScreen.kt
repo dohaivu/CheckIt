@@ -85,7 +85,7 @@ internal fun NestedListScreen(
     val todayDate = today()
     val dateWindow = effectiveFilters.dateFilter?.window(todayDate)
     val overdueBefore = effectiveFilters.dateFilter?.overdueBefore(todayDate)
-    val outlineProjection = remember(unfilteredRoots, effectiveFilters, dateWindow, overdueBefore, todayDate) {
+    val outlineProjection = remember(unfilteredRoots, effectiveFilters, dateWindow, overdueBefore, todayDate, state.todayFocusIds) {
         if (effectiveFilters.isVisible || effectiveFilters.displayType != NestedDisplayType.All) {
             filterNestedTreeWithContext(
                 roots = unfilteredRoots,
@@ -96,7 +96,8 @@ internal fun NestedListScreen(
                 selectedTagIds = effectiveFilters.selectedTagIds,
                 workingOnly = effectiveFilters.displayType == NestedDisplayType.Working,
                 overdueBefore = overdueBefore,
-                today = todayDate
+                today = todayDate,
+                forceIncludeIds = state.todayFocusIds
             )
         } else {
             null
@@ -182,6 +183,9 @@ internal fun NestedListScreen(
                     onMoveTo = { showMoveDialog = true },
                     focusSelectionEnabled = state.focusSelectionEnabled,
                     onToggleFocusSelection = viewModel::toggleFocusSelection,
+                    onToggleTodayFocus = viewModel::toggleTodayFocus,
+                    onClearTodayFocus = viewModel::clearTodayFocus,
+                    onJumpToTodayFocus = viewModel::jumpToTodayFocusItem,
                     onAddToDailyPlan = {
                         state.selectedItemId?.let { id ->
                             state.tree.nodeById[id]?.item?.let { item ->
@@ -284,7 +288,8 @@ internal fun NestedListScreen(
                     )
                 }
             }
-            val focusActive = state.focusSelectionEnabled && !state.selection.isActive
+            val selectionFocusActive = state.focusSelectionEnabled && !state.selection.isActive
+            val todayFocusActive = state.todayFocusIds.isNotEmpty() && !state.selection.isActive
             val selectionBranch = remember(
                 state.tree,
                 state.selectedItemId,
@@ -297,12 +302,34 @@ internal fun NestedListScreen(
                     selectionBranchOf(effectiveVisibleRows, state.tree, state.selectedItemId)
                 }
             }
-            val focusRange = if (focusActive) selectionBranch?.range else null
-            val focusAncestors = remember(state.tree, selectionBranch, focusActive) {
-                if (focusActive) {
-                    focusAncestorIdsOf(state.tree, selectionBranch?.rootId)
-                } else {
-                    emptySet()
+            val focusRanges = remember(
+                effectiveVisibleRows,
+                selectionBranch,
+                state.todayFocusIds,
+                selectionFocusActive,
+                todayFocusActive
+            ) {
+                buildList {
+                    if (selectionFocusActive) selectionBranch?.let { add(it.range) }
+                    if (todayFocusActive) {
+                        addAll(focusRangesOf(effectiveVisibleRows, state.todayFocusIds))
+                    }
+                }
+            }
+            val focusAncestors = remember(
+                state.tree,
+                selectionBranch,
+                state.todayFocusIds,
+                selectionFocusActive,
+                todayFocusActive
+            ) {
+                buildSet {
+                    if (selectionFocusActive) {
+                        addAll(focusAncestorIdsOf(state.tree, selectionBranch?.rootId))
+                    }
+                    if (todayFocusActive) {
+                        addAll(focusAncestorIdsOf(state.tree, state.todayFocusIds))
+                    }
                 }
             }
 
@@ -464,7 +491,7 @@ internal fun NestedListScreen(
                                         focusTier = focusTier(
                                             index = index,
                                             itemId = row.node.item.id,
-                                            range = focusRange,
+                                            ranges = focusRanges,
                                             ancestorIds = focusAncestors
                                         ),
                                         notePreviewLines = state.notePreviewLines,

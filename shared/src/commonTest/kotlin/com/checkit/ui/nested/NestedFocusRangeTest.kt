@@ -229,6 +229,41 @@ class NestedFocusRangeTest {
     }
 
     @Test
+    fun multipleTodayFocusRootsProduceMultipleRanges() {
+        val rows = listOf(row("a", 0), row("b", 1), row("c", 2), row("d", 0))
+
+        assertEquals(listOf(1..2, 3..3), focusRangesOf(rows, setOf("b", "d")))
+        assertTrue(focusRangesOf(rows, emptySet()).isEmpty())
+        assertTrue(focusRangesOf(rows, setOf("hidden")).isEmpty())
+    }
+
+    @Test
+    fun multipleRangesClassifyEachFocusedSubtree() {
+        val ranges = listOf(1..2, 3..3)
+        val ancestors = setOf("a")
+
+        assertEquals(NestedFocusTier.Focused, focusTier(1, "b", ranges, ancestors))
+        assertEquals(NestedFocusTier.Focused, focusTier(3, "d", ranges, ancestors))
+        assertEquals(NestedFocusTier.Path, focusTier(0, "a", ranges, ancestors))
+        assertEquals(NestedFocusTier.Outside, focusTier(4, "other", ranges, ancestors))
+        assertEquals(NestedFocusTier.None, focusTier(2, "c", emptyList(), emptySet()))
+    }
+
+    @Test
+    fun ancestorPathsUnionAcrossTodayFocusRoots() {
+        val tree = treeOf(
+            listOf(
+                item("root"),
+                item("a", parentId = "root"),
+                item("b", parentId = "a"),
+                item("c", parentId = "root"),
+            )
+        )
+
+        assertEquals(setOf("root", "a"), focusAncestorIdsOf(tree, setOf("b", "c")))
+    }
+
+    @Test
     fun deepChainRangeDoesNotRecurse() {
         val depth = 10_000
         val rows = (0 until depth).map { index -> row("n$index", index) }

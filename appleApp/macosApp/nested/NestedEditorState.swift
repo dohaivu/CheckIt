@@ -69,8 +69,9 @@ enum NestedDateFilterKind: Equatable {
 /// One visible outline row: node + indent depth.
 struct NestedRow: Identifiable, Equatable {
     let id: String
-    /// Position in `visibleRows`; focus selection uses the contiguous
-    /// pre-order range of the selection branch.
+    /// Position in `visibleRows`; Focus Selection uses the contiguous
+    /// pre-order range of the selection branch, Today Focus uses the marked
+    /// subtree ranges.
     let index: Int
     let depth: Int
     /// Palette overrides owned by ancestor spines, indexed by their depth.
@@ -117,8 +118,8 @@ enum NestedFocusTier: Equatable {
     case outside
 }
 
-/// Snapshot of the selection branch's pre-order range plus its ancestor path.
-/// Computed once per selection/filter change; rows only do an O(1) check.
+/// Snapshot of the Focus Selection branch's pre-order range plus its ancestor
+/// path. Computed once per selection/filter change; rows only do an O(1) check.
 struct NestedFocusSnapshot: Equatable {
     var range: ClosedRange<Int>? = nil
     var ancestorIds: Set<String> = []
@@ -189,19 +190,25 @@ final class NestedEditorState: ObservableObject {
     @Published var focusSelectionEnabled: Bool = false {
         didSet { recomputeFocusSnapshot() }
     }
+    /// Today Focus: item ids shared by all documents, persisted per day.
+    /// Non-empty = wash the marked subtrees; the set also force-includes
+    /// those subtrees in Working mode.
+    @Published var todayFocusIds: Set<String> = [] {
+        didSet {
+            guard !isLoadingTodayFocus else { return }
+            persistTodayFocus()
+            recomputeVisibleRows()
+        }
+    }
+    /// True while `loadTodayFocus()` is restoring stored ids in init.
+    private var isLoadingTodayFocus = false
     /// Effective selection branch: selected node, or its visible parent for a
     /// leaf. Drives both focus scope and the selection spine.
     @Published private(set) var selectionBranch: NestedSelectionBranch? = nil
-    /// Root of the pinned "active focus" subtree. In-memory only: never
-    /// persisted or synced, so it resets with the editor like
-    /// `focusSelectionEnabled`. Kept separately from the resolved branch so a
-    /// collapse/filter that hides the root can restore the wash when it
-    /// becomes visible again.
-    @Published private(set) var activeFocusRootId: String? = nil
-    /// Rows of the active-focus subtree, resolved against `visibleRows` so the
-    /// wash follows collapse, zoom, and filters instead of going stale.
-    @Published private(set) var activeFocusBranch: NestedSelectionBranch? = nil
-    /// Derived pre-order range + ancestor path for focus selection.
+    /// Pre-order ranges of the Today Focus subtrees, resolved against
+    /// `visibleRows` so the wash follows collapse, zoom, and filters.
+    @Published private(set) var todayFocusRanges: [ClosedRange<Int>] = []
+    /// Derived pre-order range + ancestor path for Focus Selection.
     @Published private(set) var focusSnapshot: NestedFocusSnapshot = .inactive
     @Published var displayType: NestedDisplayFilter = .all {
         didSet {
@@ -336,6 +343,7 @@ final class NestedEditorState: ObservableObject {
            let tab = NestedInspectorTab(rawValue: raw) {
             inspectorTab = tab
         }
+        loadTodayFocus()
     }
 
     func start() {
@@ -366,6 +374,7 @@ final class NestedEditorState: ObservableObject {
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.resetTodayFocusIfNeeded()
                     self?.recomputeVisibleRows()
                 }
             }
@@ -630,7 +639,8 @@ final class NestedEditorState: ObservableObject {
                 windowStartEpochDays: dateWindow?.startEpochDays ?? noDate,
                 windowEndEpochDays: dateWindow?.endEpochDays ?? noDate,
                 overdueBeforeEpochDays: overdueBeforeEpochDays,
-                todayEpochDays: todayEpochDays
+                todayEpochDays: todayEpochDays,
+                forceIncludeIds: Array(todayFocusIds)
             )
             : nil
         let contextIds = Set(projection?.contextIds ?? [])
@@ -671,12 +681,12 @@ final class NestedEditorState: ObservableObject {
         recomputeSelectionFocus()
     }
 
-    /// Keep the selection branch and focus snapshot in sync. The branch also
+    /// Keep the selection branch and focus snapshots in sync. The branch also
     /// drives the spine, so it updates even when focus mode is off.
     private func recomputeSelectionFocus() {
         recomputeSelectionBranch()
         recomputeFocusSnapshot()
-        recomputeActiveFocusBranch()
+        recomputeTodayFocusRanges()
     }
 
     /// A selected parent is its own branch root; a leaf promotes to its
@@ -718,66 +728,10 @@ final class NestedEditorState: ObservableObject {
         }
     }
 
-    /// Punch the active-focus wash in or out of the selected branch. Pressing
-    /// again on the same subtree turns it off; selecting another row and
-    /// pressing moves the wash to that subtree, keeping a single active focus.
-    /// The effective selection root is reused, so selecting a leaf highlights
-    /// its visible parent branch just like Focus Selection and the spine do.
-    func toggleActiveFocus() {
-        guard let branch = selectionBranch else { return }
-        if activeFocusRootId == branch.rootId {
-            clearActiveFocus()
-        } else {
-            activeFocusRootId = branch.rootId
-            recomputeActiveFocusBranch()
-        }
-    }
-
-    /// Turn the wash off but keep selection untouched.
-    func clearActiveFocus() {
-        if activeFocusRootId != nil { activeFocusRootId = nil }
-        setActiveFocusBranch(nil)
-    }
-
-    private func setActiveFocusBranch(_ branch: NestedSelectionBranch?) {
-        if activeFocusBranch != branch {
-            activeFocusBranch = branch
-        }
-    }
-
-    /// Resolve the pinned root's current pre-order range. A root hidden by the
-    /// projection (filtered out, collapsed under an ancestor, outside the zoom
-    /// root) yields no branch, so the wash simply suspends until it returns.
-    private func recomputeActiveFocusBranch() {
-        guard let rootId = activeFocusRootId else {
-            setActiveFocusBranch(nil)
-            return
-        }
-        // A deleted root releases the pin so the button does not stay lit with
-        // no subtree behind it. A merely hidden root keeps the pin and resumes
-        // when the projection shows it again.
-        guard nodeIndex[rootId] != nil else {
-            clearActiveFocus()
-            return
-        }
-        guard let start = visibleRows.firstIndex(where: { $0.id == rootId }) else {
-            setActiveFocusBranch(nil)
-            return
-        }
-        let depth = visibleRows[start].depth
-        var end = start
-        while end + 1 < visibleRows.count, visibleRows[end + 1].depth > depth {
-            end += 1
-        }
-        setActiveFocusBranch(
-            NestedSelectionBranch(rootId: rootId, range: start...end, depth: depth)
-        )
-    }
-
-    /// Focus selection is a render-time overlay on `visibleRows`: filters,
-    /// Working Mode, zoom, and collapse have already shaped the list. A
-    /// branch hidden by the projection is nil, so focus suspends until it is
-    /// visible again; no filter state is touched.
+    /// Focus Selection is a render-time overlay on `visibleRows`: filters,
+    /// Working Mode, zoom, and collapse have already shaped the list. A branch
+    /// hidden by the projection is nil, so focus suspends until it is visible
+    /// again; no filter state is touched.
     private func recomputeFocusSnapshot() {
         guard focusSelectionEnabled, let branch = selectionBranch else {
             if focusSnapshot != .inactive {
@@ -794,6 +748,101 @@ final class NestedEditorState: ObservableObject {
         if focusSnapshot != snapshot {
             focusSnapshot = snapshot
         }
+    }
+
+    /// Resolve Today Focus roots against the current projection for the wash
+    /// band. Hidden roots drop out; the marks themselves stay persisted.
+    private func recomputeTodayFocusRanges() {
+        let ids = todayFocusIds.filter { nodeIndex[$0] != nil }
+        guard !ids.isEmpty else {
+            if !todayFocusRanges.isEmpty {
+                todayFocusRanges = []
+            }
+            return
+        }
+        var ranges: [ClosedRange<Int>] = []
+        for id in ids {
+            guard let start = visibleRows.firstIndex(where: { $0.id == id }) else { continue }
+            let depth = visibleRows[start].depth
+            var end = start
+            while end + 1 < visibleRows.count, visibleRows[end + 1].depth > depth {
+                end += 1
+            }
+            ranges.append(start...end)
+        }
+        if todayFocusRanges != ranges {
+            todayFocusRanges = ranges
+        }
+    }
+
+    // MARK: - Today Focus
+
+    private enum TodayFocusKeys {
+        static let ids = "nested.todayFocusIds"
+        static let epochDay = "nested.todayFocusDay"
+    }
+
+    func isTodayFocused(id: String) -> Bool {
+        todayFocusIds.contains(id)
+    }
+
+    /// Adds/removes one row. Persisted and re-rendered by `todayFocusIds.didSet`.
+    func toggleTodayFocus(id: String) {
+        if todayFocusIds.contains(id) {
+            todayFocusIds.remove(id)
+        } else {
+            todayFocusIds.insert(id)
+        }
+    }
+
+    /// Clears every mark, which also turns the dimming and Working inclusion off.
+    func clearTodayFocus() {
+        guard !todayFocusIds.isEmpty else { return }
+        todayFocusIds.removeAll()
+    }
+
+    /// Today Focus items present in the current document, in outline order.
+    var todayFocusItems: [NestedListItem] {
+        guard let tree, !todayFocusIds.isEmpty else { return [] }
+        return tree.flatItems.filter { todayFocusIds.contains($0.id) }
+    }
+
+    /// Clears marks when the calendar day rolls over while the app is open.
+    func resetTodayFocusIfNeeded() {
+        guard !todayFocusIds.isEmpty else { return }
+        let storedDay = (UserDefaults.standard.object(forKey: TodayFocusKeys.epochDay) as? NSNumber)?.intValue
+        if storedDay != Int(todayFocusEpochDay()) {
+            todayFocusIds.removeAll()
+        }
+    }
+
+    private func todayFocusEpochDay() -> Int64 {
+        nestedEpochDays(from: Date())
+    }
+
+    /// Restores the stored set only when it was saved for the current day.
+    private func loadTodayFocus() {
+        let defaults = UserDefaults.standard
+        let ids = defaults.stringArray(forKey: TodayFocusKeys.ids) ?? []
+        let storedDay = (defaults.object(forKey: TodayFocusKeys.epochDay) as? NSNumber)?.intValue
+        let isToday = storedDay == Int(todayFocusEpochDay())
+        isLoadingTodayFocus = true
+        todayFocusIds = isToday ? Set(ids) : []
+        isLoadingTodayFocus = false
+        if !isToday {
+            // Stamp today's empty set so a later launch cannot resurrect it.
+            persistTodayFocus()
+        }
+    }
+
+    private func persistTodayFocus() {
+        let defaults = UserDefaults.standard
+        if todayFocusIds.isEmpty {
+            defaults.removeObject(forKey: TodayFocusKeys.ids)
+        } else {
+            defaults.set(todayFocusIds.sorted(), forKey: TodayFocusKeys.ids)
+        }
+        defaults.set(Int(todayFocusEpochDay()), forKey: TodayFocusKeys.epochDay)
     }
 
     var indexById: [String: NestedItemNode] {
@@ -814,9 +863,9 @@ final class NestedEditorState: ObservableObject {
     }
 
     private func clearTree() {
-        // Focus mode is per open document; switching or closing clears it.
+        // Focus Selection is per open document; switching or closing clears
+        // it. Today Focus is shared across documents and survives switching.
         focusSelectionEnabled = false
-        clearActiveFocus()
         nodeIndex = [:]
         hasCollapsibleItems = false
         tree = nil
@@ -834,6 +883,14 @@ final class NestedEditorState: ObservableObject {
         if draft != nil { draft = nil }
         selectedId = (selectedId == id) ? nil : id
         editingId = nil
+    }
+
+    /// Selects a Today Focus row without toggling an existing selection; used
+    /// by the Today Focus menu to jump to a marked row.
+    func selectTodayFocusRow(id: String) {
+        draft = nil
+        editingId = nil
+        selectedId = id
     }
 
     func startEdit(id: String, text: String? = nil) {

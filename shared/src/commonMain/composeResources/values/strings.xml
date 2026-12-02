@@ -197,6 +197,11 @@
     <string name="nested_zoom_in">Zoom in</string>
     <string name="nested_zoom_out">Zoom out</string>
     <string name="nested_focus_selection">Focus selection</string>
+    <string name="nested_today_focus">Today focus</string>
+    <string name="nested_add_to_today_focus">Add to today focus</string>
+    <string name="nested_remove_from_today_focus">Remove from today focus</string>
+    <string name="nested_clear_today_focus">Clear today focus</string>
+    <string name="nested_untitled_item">Untitled item</string>
     <string name="nested_expand_all">Expand all</string>
     <string name="nested_collapse_all">Collapse all</string>
     <string name="nested_edit_note">Note</string>

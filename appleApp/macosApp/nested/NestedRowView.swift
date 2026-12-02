@@ -273,8 +273,8 @@ struct NestedRowView: View, Equatable {
     let noteLineLimit: Int
     let focusTier: NestedFocusTier
     let selectionBranch: NestedSelectionBranch?
-    /// Pinned working subtree; its rows carry one continuous background wash.
-    let activeFocusBranch: NestedSelectionBranch?
+    /// Today Focus subtree ranges; their rows carry one continuous wash.
+    let todayFocusRanges: [ClosedRange<Int>]
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
@@ -511,11 +511,11 @@ struct NestedRowView: View, Equatable {
             }
         }
         .background {
-            // Active-focus wash sits on the canvas, behind the guides and the
-            // row card, so the subtree reads as one tinted block.
+            // Today Focus wash sits on the canvas, behind the guides and the
+            // row card, so each marked subtree reads as one tinted block.
             ZStack(alignment: .topLeading) {
                 nestedCanvasColor
-                activeFocusBand
+                todayFocusBand
             }
         }
         .background(
@@ -746,23 +746,22 @@ struct NestedRowView: View, Equatable {
         return branch.depth
     }
 
-    // MARK: - Active focus wash
+    // MARK: - Today Focus wash
 
-    private var isInActiveFocus: Bool {
-        guard let branch = activeFocusBranch else { return false }
-        return branch.range.contains(row.index)
+    private var isInTodayFocus: Bool {
+        todayFocusRanges.contains { $0.contains(row.index) }
     }
 
-    /// One slice of the active-focus block. Rows are contiguous in a
-    /// zero-spacing LazyVStack, so identical slices tile into a single band;
-    /// only the first and last rows round their outer corners, which makes the
-    /// subtree read as one shape without measuring row frames.
+    /// One slice of a Today Focus block. Rows are contiguous in a zero-spacing
+    /// LazyVStack, so identical slices tile into a single band; only the first
+    /// and last rows round their outer corners, which makes the subtree read
+    /// as one shape without measuring row frames.
     @ViewBuilder
-    private var activeFocusBand: some View {
-        if isInActiveFocus, let branch = activeFocusBranch {
+    private var todayFocusBand: some View {
+        if isInTodayFocus {
             let radius: CGFloat = 6
-            let isFirst = row.index == branch.range.lowerBound
-            let isLast = row.index == branch.range.upperBound
+            let isFirst = todayFocusRanges.contains { $0.lowerBound == row.index }
+            let isLast = todayFocusRanges.contains { $0.upperBound == row.index }
             UnevenRoundedRectangle(
                 topLeadingRadius: isFirst ? radius : 0,
                 bottomLeadingRadius: isLast ? radius : 0,
@@ -1050,7 +1049,7 @@ struct NestedRowView: View, Equatable {
             && lhs.noteLineLimit == rhs.noteLineLimit
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
-            && lhs.activeFocusBranch == rhs.activeFocusBranch
+            && lhs.todayFocusRanges == rhs.todayFocusRanges
     }
 }
 

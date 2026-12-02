@@ -111,6 +111,11 @@ import checkit.shared.generated.resources.nested_collapse_all
 import checkit.shared.generated.resources.nested_duplicate
 import checkit.shared.generated.resources.nested_expand_all
 import checkit.shared.generated.resources.nested_focus_selection
+import checkit.shared.generated.resources.nested_today_focus
+import checkit.shared.generated.resources.nested_add_to_today_focus
+import checkit.shared.generated.resources.nested_remove_from_today_focus
+import checkit.shared.generated.resources.nested_clear_today_focus
+import checkit.shared.generated.resources.nested_untitled_item
 import checkit.shared.generated.resources.nested_indent
 import checkit.shared.generated.resources.nested_move_down
 import checkit.shared.generated.resources.nested_move_up
@@ -1083,7 +1088,10 @@ internal fun EditorToolbar(
     onSortChildren: () -> Unit,
     onMoveTo: () -> Unit,
     focusSelectionEnabled: Boolean,
-    onToggleFocusSelection: () -> Unit
+    onToggleFocusSelection: () -> Unit,
+    onToggleTodayFocus: () -> Unit,
+    onClearTodayFocus: () -> Unit,
+    onJumpToTodayFocus: (String) -> Unit
 ) {
     val hasSelection = state.selectedItemId != null
     val selectedNode = state.selectedItemId?.let { id -> state.tree.nodeById[id] }
@@ -1096,6 +1104,12 @@ internal fun EditorToolbar(
     val canAddSibling = hasSelection && (selectedNode?.item?.parentId != null)
     val hasCollapsible = state.tree.nodeById.values.any { it.hasChildren }
     var showMore by remember { mutableStateOf(false) }
+    var showTodayFocus by remember { mutableStateOf(false) }
+    val todayFocusIds = state.todayFocusIds
+    val selectedInTodayFocus = state.selectedItemId?.let { it in todayFocusIds } == true
+    val todayFocusItems = remember(todayFocusIds, state.tree) {
+        state.tree.flatItems.filter { it.id in todayFocusIds }
+    }
 
     Column {
         Row(
@@ -1117,6 +1131,54 @@ internal fun EditorToolbar(
                 enabled = hasSelection || focusSelectionEnabled,
                 onCheckedChange = { onToggleFocusSelection() }
             )
+            Box {
+                ToolbarToggleButton(
+                    icon = Icons.Default.Today,
+                    label = stringResource(Res.string.nested_today_focus),
+                    checked = todayFocusIds.isNotEmpty(),
+                    enabled = true,
+                    onCheckedChange = { showTodayFocus = true }
+                )
+                DropdownMenu(
+                    expanded = showTodayFocus,
+                    onDismissRequest = { showTodayFocus = false }
+                ) {
+                    NestedMenuItem(
+                        label = stringResource(
+                            if (selectedInTodayFocus) Res.string.nested_remove_from_today_focus
+                            else Res.string.nested_add_to_today_focus
+                        ),
+                        icon = if (selectedInTodayFocus) Icons.Default.Delete else Icons.Default.Add,
+                        enabled = hasSelection
+                    ) {
+                        showTodayFocus = false
+                        onToggleTodayFocus()
+                    }
+                    if (todayFocusItems.isNotEmpty()) {
+                        HorizontalDivider()
+                        todayFocusItems.forEach { item ->
+                            NestedMenuItem(
+                                label = item.text.ifBlank {
+                                    stringResource(Res.string.nested_untitled_item)
+                                },
+                                icon = Icons.Default.CenterFocusStrong
+                            ) {
+                                showTodayFocus = false
+                                onJumpToTodayFocus(item.id)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    NestedMenuItem(
+                        label = stringResource(Res.string.nested_clear_today_focus),
+                        icon = Icons.Default.Delete,
+                        enabled = todayFocusIds.isNotEmpty()
+                    ) {
+                        showTodayFocus = false
+                        onClearTodayFocus()
+                    }
+                }
+            }
             ToolbarButton(Icons.Default.UnfoldMore, stringResource(Res.string.nested_expand_all), hasCollapsible, onExpandAll)
             ToolbarButton(Icons.Default.UnfoldLess, stringResource(Res.string.nested_collapse_all), hasCollapsible, onCollapseAll)
 

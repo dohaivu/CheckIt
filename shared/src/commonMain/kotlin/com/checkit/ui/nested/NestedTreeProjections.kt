@@ -39,6 +39,28 @@ internal fun focusTier(
     else -> NestedFocusTier.Outside
 }
 
+/** Multi-root Today Focus variant: any focused range keeps the row bright. */
+internal fun focusTier(
+    index: Int,
+    itemId: String,
+    ranges: List<IntRange>,
+    ancestorIds: Set<String>
+): NestedFocusTier = when {
+    ranges.isEmpty() -> NestedFocusTier.None
+    ranges.any { index in it } -> NestedFocusTier.Focused
+    itemId in ancestorIds -> NestedFocusTier.Path
+    else -> NestedFocusTier.Outside
+}
+
+/** Pre-order ranges of the given Today Focus roots, visible ones only. */
+internal fun focusRangesOf(
+    rows: List<VisibleNestedRow>,
+    rootIds: Set<String>
+): List<IntRange> {
+    if (rootIds.isEmpty()) return emptyList()
+    return rootIds.mapNotNull { focusRowRange(rows, it) }.sortedBy { it.first }
+}
+
 /**
  * Effective branch root for a selection. A selected parent is its own root;
  * a leaf promotes to its visible parent so focus and the selection spine keep
@@ -110,6 +132,14 @@ internal fun focusAncestorIdsOf(tree: NestedDocumentTree, rootId: String?): Set<
         if (!ancestors.add(id)) break
         cursor = tree.itemById[id]?.parentId
     }
+    return ancestors
+}
+
+/** Union of the ancestor paths of every Today Focus root. */
+internal fun focusAncestorIdsOf(tree: NestedDocumentTree, rootIds: Set<String>): Set<String> {
+    if (rootIds.isEmpty()) return emptySet()
+    val ancestors = LinkedHashSet<String>()
+    rootIds.forEach { ancestors.addAll(focusAncestorIdsOf(tree, it)) }
     return ancestors
 }
 

@@ -32,6 +32,11 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
                 taskListDisplayTypeCode = prefs[KEY_TASK_LIST_DISPLAY_TYPE] ?: UserSettings().taskListDisplayTypeCode,
                 nestedDisplayTypeCode = prefs[KEY_NESTED_DISPLAY_TYPE] ?: UserSettings().nestedDisplayTypeCode,
                 nestedNotePreviewLines = prefs[KEY_NESTED_NOTE_PREVIEW_LINES] ?: UserSettings().nestedNotePreviewLines,
+                nestedTodayFocusIds = prefs[KEY_NESTED_TODAY_FOCUS_IDS]
+                    ?.split(",")
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList(),
+                nestedTodayFocusEpochDay = prefs[KEY_NESTED_TODAY_FOCUS_EPOCH_DAY],
                 taskShowCompleted = prefs[KEY_TASK_SHOW_COMPLETED] ?: UserSettings().taskShowCompleted,
                 taskSortOptionCode = prefs[KEY_TASK_SORT_OPTION] ?: UserSettings().taskSortOptionCode,
                 planReminderEnabled = prefs[KEY_PLAN_REMINDER_ENABLED] ?: UserSettings().planReminderEnabled,
@@ -82,6 +87,21 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setNestedNotePreviewLines(lines: Int) {
         dataStore.edit { it[KEY_NESTED_NOTE_PREVIEW_LINES] = lines.coerceIn(-1, 50) }
+    }
+
+    suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
+        dataStore.edit {
+            if (ids.isEmpty()) {
+                it.remove(KEY_NESTED_TODAY_FOCUS_IDS)
+            } else {
+                it[KEY_NESTED_TODAY_FOCUS_IDS] = ids.joinToString(",")
+            }
+            if (epochDay == null) {
+                it.remove(KEY_NESTED_TODAY_FOCUS_EPOCH_DAY)
+            } else {
+                it[KEY_NESTED_TODAY_FOCUS_EPOCH_DAY] = epochDay
+            }
+        }
     }
 
     suspend fun setTaskShowCompleted(showCompleted: Boolean) {
@@ -233,6 +253,8 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
         val KEY_TASK_LIST_DISPLAY_TYPE = stringPreferencesKey("task_list_display_type")
         val KEY_NESTED_DISPLAY_TYPE = stringPreferencesKey("nested_display_type")
         val KEY_NESTED_NOTE_PREVIEW_LINES = intPreferencesKey("nested_note_preview_lines")
+        val KEY_NESTED_TODAY_FOCUS_IDS = stringPreferencesKey("nested_today_focus_ids")
+        val KEY_NESTED_TODAY_FOCUS_EPOCH_DAY = intPreferencesKey("nested_today_focus_epoch_day")
         val KEY_TASK_SHOW_COMPLETED = booleanPreferencesKey("task_show_completed")
         val KEY_TASK_SORT_OPTION = stringPreferencesKey("task_sort_option")
         val KEY_PLAN_REMINDER_ENABLED = booleanPreferencesKey("plan_reminder_enabled")

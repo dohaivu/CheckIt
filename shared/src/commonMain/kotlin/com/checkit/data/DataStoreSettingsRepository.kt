@@ -36,6 +36,10 @@ class DataStoreSettingsRepository(
         dataStore.setNestedNotePreviewLines(lines)
     }
 
+    override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
+        dataStore.setNestedTodayFocus(ids, epochDay)
+    }
+
     override suspend fun setTaskShowCompleted(showCompleted: Boolean) {
         dataStore.setTaskShowCompleted(showCompleted)
     }

@@ -68,6 +68,7 @@ import com.checkit.domain.usecase.UpdateNestedItemTagsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemTextUseCase
 import com.checkit.ui.UiEvent
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -81,6 +82,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import com.checkit.domain.reflect.FocusPeriod
 import com.checkit.domain.nested.NestedDateFilter
 import com.checkit.domain.nested.NestedDatePreset
@@ -171,6 +180,11 @@ sealed interface NestedEditorState {
          * Reset per document; never persisted or written to data.
          */
         val focusSelectionEnabled: Boolean = false,
+        /**
+         * Today Focus item ids, shared by all documents. Empty = inactive.
+         * Persisted with the day they were set for and cleared on a new day.
+         */
+        val todayFocusIds: Set<String> = emptySet(),
         /** True while the shared subtree clipboard holds a clip. */
         val canPasteSubtree: Boolean = false
     ) : NestedEditorState {
@@ -249,6 +263,7 @@ class NestedListsViewModel(
     private var latestTags: List<TagItem> = emptyList()
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
     private var latestNotePreviewLines: Int = NestedNotePreviewDefault
+    private var latestTodayFocusIds: Set<String> = emptySet()
 
     init {
         collectDocuments()
@@ -280,12 +295,27 @@ class NestedListsViewModel(
                 latestNestedDisplayType = displayType
                 val noteLines = settings.nestedNotePreviewLines.coerceIn(-1, 50)
                 latestNotePreviewLines = noteLines
+                val todayEpochDay = today().toEpochDays().toInt()
+                val focusIds = if (settings.nestedTodayFocusEpochDay == todayEpochDay) {
+                    settings.nestedTodayFocusIds.toSet()
+                } else {
+                    emptySet()
+                }
+                latestTodayFocusIds = focusIds
                 updateActiveEditor { active ->
                     val withDisplay = if (active.filters.displayType == displayType) active
                     else active.copy(filters = active.filters.copy(displayType = displayType))
-                    if (withDisplay.notePreviewLines == noteLines) withDisplay
+                    val withNoteLines = if (withDisplay.notePreviewLines == noteLines) withDisplay
                     else withDisplay.copy(notePreviewLines = noteLines)
+                    if (withNoteLines.todayFocusIds == focusIds) withNoteLines
+                    else withNoteLines.copy(todayFocusIds = focusIds)
                 }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(millisUntilNextLocalMidnight())
+                if (latestTodayFocusIds.isNotEmpty()) clearTodayFocus()
             }
         }
         viewModelScope.launch {
@@ -334,6 +364,7 @@ class NestedListsViewModel(
                             availableTags = latestTags,
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
                             notePreviewLines = latestNotePreviewLines,
+                            todayFocusIds = latestTodayFocusIds,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
                         current.copy(editor = active.copy(tree = tree))
@@ -742,6 +773,75 @@ class NestedListsViewModel(
     /** Toggles the transient "dim outside the selection branch" view mode. */
     fun toggleFocusSelection() {
         updateActiveEditor { it.copy(focusSelectionEnabled = !it.focusSelectionEnabled) }
+    }
+
+    /** Adds/removes the selected row from Today Focus. */
+    fun toggleTodayFocus() {
+        val active = _uiState.value.editor as? NestedEditorState.Active ?: return
+        val id = active.selectedItemId ?: return
+        val next = if (id in active.todayFocusIds) {
+            active.todayFocusIds - id
+        } else {
+            active.todayFocusIds + id
+        }
+        applyTodayFocus(next)
+    }
+
+    /** Clears every Today Focus mark. */
+    fun clearTodayFocus() {
+        if (latestTodayFocusIds.isEmpty() &&
+            (_uiState.value.editor as? NestedEditorState.Active)?.todayFocusIds.isNullOrEmpty()
+        ) return
+        applyTodayFocus(emptySet())
+    }
+
+    /**
+     * Selects a Today Focus row, expanding collapsed ancestors so it is
+     * reachable, and leaves multi-select mode.
+     */
+    fun jumpToTodayFocusItem(itemId: String) {
+        val active = _uiState.value.editor as? NestedEditorState.Active ?: return
+        val tree = active.tree
+        val ancestors = generateSequence(tree.itemById[itemId]?.parentId) { parentId ->
+            tree.itemById[parentId]?.parentId
+        }.toList()
+        viewModelScope.launch {
+            // Outermost first so each toggle reveals the next level.
+            ancestors.asReversed().forEach { ancestorId ->
+                if (tree.nodeById[ancestorId]?.item?.collapsed == true) {
+                    runCatching { toggleCollapsedUseCase(ancestorId) }
+                }
+            }
+        }
+        _uiState.update { current ->
+            val editor = current.editor as? NestedEditorState.Active ?: return@update current
+            current.copy(
+                editor = editor.copy(
+                    selectedItemId = itemId,
+                    selection = SelectionState(),
+                    editingTextItemId = null
+                )
+            )
+        }
+    }
+
+    private fun applyTodayFocus(ids: Set<String>) {
+        latestTodayFocusIds = ids
+        updateActiveEditor { it.copy(todayFocusIds = ids) }
+        viewModelScope.launch {
+            settingsRepository.setNestedTodayFocus(ids.sorted(), today().toEpochDays().toInt())
+        }
+    }
+
+    private fun millisUntilNextLocalMidnight(): Long {
+        val zone = TimeZone.currentSystemDefault()
+        val now = Clock.System.now()
+        val local = now.toLocalDateTime(zone)
+        val nextMidnight = LocalDateTime(
+            local.date.plus(1, DateTimeUnit.DAY),
+            LocalTime(0, 0)
+        ).toInstant(zone)
+        return (nextMidnight - now).inWholeMilliseconds.coerceAtLeast(1_000)
     }
 
     fun stopEditText() {

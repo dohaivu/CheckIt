@@ -719,16 +719,44 @@ struct NestedListsWindowView: View {
                 }
                 .disabled(sel == nil && !state.focusSelectionEnabled)
                 .accessibilityValue(state.focusSelectionEnabled ? "On" : "Off")
-                editorBtn(
-                    "Active Focus",
-                    system: "highlighter",
-                    help: "Highlight the selected branch as the active working tree",
-                    active: state.activeFocusRootId != nil
-                ) {
-                    state.toggleActiveFocus()
+                Menu {
+                    Button {
+                        if let id = sel { state.toggleTodayFocus(id: id) }
+                    } label: {
+                        let focused = state.todayFocusIds.contains(sel ?? "")
+                        Label(
+                            focused ? "Remove from Today Focus" : "Add to Today Focus",
+                            systemImage: focused ? "minus.circle" : "plus.circle"
+                        )
+                    }
+                    .disabled(sel == nil)
+                    if !state.todayFocusItems.isEmpty {
+                        Divider()
+                        ForEach(state.todayFocusItems, id: \.id) { item in
+                            Button {
+                                state.selectTodayFocusRow(id: item.id)
+                                focusedRow = item.id
+                            } label: {
+                                Label(
+                                    item.text.isEmpty ? "Untitled item" : item.text,
+                                    systemImage: "checkmark.circle.fill"
+                                )
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Clear Today Focus", role: .destructive) {
+                        state.clearTodayFocus()
+                    }
+                    .disabled(state.todayFocusIds.isEmpty)
+                } label: {
+                    EditorBarButtonLabel(system: "highlighter", shortcut: nil, active: !state.todayFocusIds.isEmpty)
                 }
-                .disabled(sel == nil && state.activeFocusRootId == nil)
-                .accessibilityValue(state.activeFocusRootId != nil ? "On" : "Off")
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Today Focus")
+                .accessibilityValue(state.todayFocusIds.isEmpty ? "Off" : "On")
+                .help("Today Focus: wash the marked subtrees and keep them in Working mode")
                 editorBtn("Expand All", system: "chevron.down.2", help: "Expand all (ShiftCtrl→)") {
                     state.expandAll()
                 }
@@ -1134,7 +1162,7 @@ struct NestedListsWindowView: View {
                                 noteLineLimit: state.noteLineLimit,
                                 focusTier: state.focusSnapshot.tier(for: row),
                                 selectionBranch: state.selectionBranch,
-                                activeFocusBranch: state.activeFocusBranch
+                                todayFocusRanges: state.todayFocusRanges
                             )
                             .equatable()
                             // Outside the row so dimming the dragged source
@@ -1173,6 +1201,16 @@ struct NestedListsWindowView: View {
                                 state.startEdit(id: row.id)
                             } label: {
                                 Label("Edit", systemImage: "pencil")
+                            }
+                            Button {
+                                state.toggleTodayFocus(id: row.id)
+                            } label: {
+                                Label(
+                                    state.todayFocusIds.contains(row.id)
+                                        ? "Remove from Today Focus"
+                                        : "Add to Today Focus",
+                                    systemImage: "scope"
+                                )
                             }
                             Button {
                                 state.startAddChild(of: row.id)
