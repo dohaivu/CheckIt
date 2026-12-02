@@ -120,9 +120,20 @@ data class NestedFilterState(
     val query: String = "",
     val hideChecked: Boolean = false,
     val selectedTagIds: Set<String> = emptySet(),
-    val displayType: NestedDisplayType = NestedDisplayType.All
+    val displayType: NestedDisplayType = NestedDisplayType.All,
+    /** Restrict the outline to Today Focus subtrees (plus ancestor context). */
+    val todayFocusOnly: Boolean = false,
+    /** Inclusive priority floor; null = any priority. */
+    val minPriority: TaskPriority? = null
 ) {
-    val isActive: Boolean get() = dateFilter != null || query.isNotBlank() || hideChecked || selectedTagIds.isNotEmpty() || displayType != NestedDisplayType.All
+    val isActive: Boolean
+        get() = dateFilter != null ||
+            query.isNotBlank() ||
+            hideChecked ||
+            selectedTagIds.isNotEmpty() ||
+            displayType != NestedDisplayType.All ||
+            todayFocusOnly ||
+            minPriority != null
 
     /** Navigable focus for the period header; null for rolling windows. */
     val calendarFocus: FocusPeriod? get() = dateFilter?.calendarFocus
@@ -583,6 +594,18 @@ class NestedListsViewModel(
         updateActiveEditor { it.copy(filters = it.filters.copy(hideChecked = !it.filters.hideChecked)) }
     }
 
+    /** Restricts the outline to Today Focus subtrees. */
+    fun toggleTodayFocusFilter() {
+        updateActiveEditor {
+            it.copy(filters = it.filters.copy(todayFocusOnly = !it.filters.todayFocusOnly))
+        }
+    }
+
+    /** Sets the inclusive priority floor; null clears it. */
+    fun updateMinPriority(priority: TaskPriority?) {
+        updateActiveEditor { it.copy(filters = it.filters.copy(minPriority = priority)) }
+    }
+
     fun updateFilterTags(tagId: String) {
         updateActiveEditor { current ->
             val selected = current.filters.selectedTagIds
@@ -592,7 +615,19 @@ class NestedListsViewModel(
     }
 
     fun resetFilters() {
-        updateActiveEditor { it.copy(filters = it.filters.copy(dateFilter = null, query = "", hideChecked = false, selectedTagIds = emptySet(), displayType = NestedDisplayType.All)) }
+        updateActiveEditor {
+            it.copy(
+                filters = it.filters.copy(
+                    dateFilter = null,
+                    query = "",
+                    hideChecked = false,
+                    selectedTagIds = emptySet(),
+                    displayType = NestedDisplayType.All,
+                    todayFocusOnly = false,
+                    minPriority = null
+                )
+            )
+        }
     }
 
     fun updateDisplayType(displayType: NestedDisplayType) {

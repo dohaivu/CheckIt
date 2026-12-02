@@ -818,7 +818,9 @@ object NestedAppleBridge {
         windowEndEpochDays: Int = Int.MIN_VALUE,
         overdueBeforeEpochDays: Int = Int.MIN_VALUE,
         todayEpochDays: Int = Int.MIN_VALUE,
-        forceIncludeIds: List<String> = emptyList()
+        forceIncludeIds: List<String> = emptyList(),
+        minPriorityName: String? = null,
+        focusOnly: Boolean = false
     ): NestedOutlineProjection {
         val hasWindow =
             windowStartEpochDays != Int.MIN_VALUE && windowEndEpochDays != Int.MIN_VALUE
@@ -834,7 +836,10 @@ object NestedAppleBridge {
             today = todayEpochDays
                 .takeIf { it != Int.MIN_VALUE }
                 ?.let(LocalDate::fromEpochDays),
-            forceIncludeIds = forceIncludeIds.toSet()
+            minPriority = minPriorityName
+                ?.let { runCatching { TaskPriority.valueOf(it) }.getOrNull() },
+            forceIncludeIds = forceIncludeIds.toSet(),
+            focusOnly = focusOnly
         )
     }
 

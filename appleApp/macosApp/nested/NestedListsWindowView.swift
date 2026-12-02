@@ -964,6 +964,22 @@ struct NestedListsWindowView: View {
                         Label("Working", systemImage: "briefcase")
                     }
                     Divider()
+                    Toggle(
+                        "Today Focus",
+                        isOn: Binding(
+                            get: { state.todayFocusOnly },
+                            set: { state.todayFocusOnly = $0 }
+                        )
+                    )
+                    .disabled(state.todayFocusIds.isEmpty && !state.todayFocusOnly)
+                    Menu(priorityFilterMenuTitle) {
+                        priorityFilterToggle(nil, label: "Any priority")
+                        Divider()
+                        priorityFilterToggle(.high, label: "High")
+                        priorityFilterToggle(.medium, label: "Medium+")
+                        priorityFilterToggle(.low, label: "Low+")
+                    }
+                    Divider()
                     Picker("Root Numbering", selection: Binding(
                         get: { state.tree?.document.numberingStyle ?? NestedNumberingStyle.none },
                         set: { state.setDocumentNumberingStyle($0.key) }
@@ -975,13 +991,13 @@ struct NestedListsWindowView: View {
                 } label: {
                     Image(systemName: state.displayType == .all ? "list.bullet" : "briefcase")
                         .imageScale(.medium)
-                        .tint(state.displayType == .working ? Color.accentColor : Color.secondary)
+                        .tint(displayFilterActive ? Color.accentColor : Color.secondary)
                         .frame(width: 28, height: 28)
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
-                .help(state.displayType == .all ? "Show all items" : "Show working items (priority, due date, open tasks, progress)")
-                
+                .help("Show all/working items, Today Focus, or a priority")
+                barSeparator
                 Menu {
                     Toggle(isOn: Binding(
                         get: { state.dateFilter == nil },
@@ -1054,6 +1070,42 @@ struct NestedListsWindowView: View {
         Divider().frame(height: 18)
     }
 
+    // MARK: - Display filters
+
+    /// The Display icon tints when any display scope/quick filter is active.
+    private var displayFilterActive: Bool {
+        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil
+    }
+
+    private var priorityFilterMenuTitle: String {
+        "Priority: \(priorityFilterLabel)"
+    }
+
+    private func priorityFilterToggle(_ priority: TaskPriority?, label: String) -> some View {
+        Toggle(
+            label,
+            isOn: Binding(
+                get: {
+                    if let current = state.priorityFilter, let candidate = priority {
+                        return current == candidate
+                    }
+                    return state.priorityFilter == nil && priority == nil
+                },
+                set: { isOn in
+                    if isOn { state.priorityFilter = priority }
+                }
+            )
+        )
+    }
+
+    private var priorityFilterLabel: String {
+        guard let priority = state.priorityFilter else { return "Any" }
+        if priority == TaskPriority.high { return "High" }
+        if priority == TaskPriority.medium { return "Medium+" }
+        if priority == TaskPriority.low { return "Low+" }
+        return "Any"
+    }
+
     /// Row note-preview line counts offered in the editor bar. 0 shows the note
     /// icon only, -1 is unlimited, positive values cap the preview.
     private let noteLineOptions = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, -1]
@@ -1120,12 +1172,16 @@ struct NestedListsWindowView: View {
 
     private var emptyTitle: String {
         if hasSearchText { return "No matches" }
+        if state.todayFocusOnly { return "No today focus items" }
+        if state.priorityFilter != nil { return "No matching priority" }
         if activeDatePresetLabel != nil { return "No items in this period" }
         return state.displayType == .working ? "No working items" : "Nothing here yet"
     }
 
     private var emptySubtitle: String {
         if hasSearchText { return "No items match the current search." }
+        if state.todayFocusOnly { return "Mark items with Today Focus to see them here." }
+        if state.priorityFilter != nil { return "Lower or clear the priority filter." }
         if let label = activeDatePresetLabel {
             return "No dated items live in \(label). Undated items stay visible under a matching parent."
         }

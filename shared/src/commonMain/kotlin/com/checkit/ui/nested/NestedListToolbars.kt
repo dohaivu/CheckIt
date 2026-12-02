@@ -629,6 +629,10 @@ internal fun NestedListFilterBar(
     onQueryChange: (String) -> Unit,
     onHideCheckedChange: (Boolean) -> Unit,
     onTagToggle: (String) -> Unit,
+    todayFocusOnly: Boolean,
+    minPriority: TaskPriority?,
+    onToggleTodayFocus: () -> Unit,
+    onSelectMinPriority: (TaskPriority?) -> Unit,
     onReset: () -> Unit
 ) {
     Column(
@@ -736,6 +740,46 @@ internal fun NestedListFilterBar(
                 )
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NestedFilterChip(
+                label = "Today focus",
+                selected = todayFocusOnly,
+                onClick = onToggleTodayFocus
+            )
+            Box(
+                modifier = Modifier
+                    .height(18.dp)
+                    .width(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            )
+            NestedFilterChip(
+                label = "Any priority",
+                selected = minPriority == null,
+                onClick = { onSelectMinPriority(null) }
+            )
+            NestedFilterChip(
+                label = "High",
+                selected = minPriority == TaskPriority.High,
+                onClick = { onSelectMinPriority(TaskPriority.High) }
+            )
+            NestedFilterChip(
+                label = "Medium+",
+                selected = minPriority == TaskPriority.Medium,
+                onClick = { onSelectMinPriority(TaskPriority.Medium) }
+            )
+            NestedFilterChip(
+                label = "Low+",
+                selected = minPriority == TaskPriority.Low,
+                onClick = { onSelectMinPriority(TaskPriority.Low) }
+            )
+        }
         HorizontalDivider(
             modifier = Modifier.padding(top = 2.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
@@ -767,7 +811,7 @@ private fun NestedDatePresetRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         NestedDatePreset.entries.forEach { preset ->
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = preset.displayLabel(),
                 selected = preset.matchesFocus(calendarFocus, todayDate),
                 onClick = { onPresetSelected(preset) }
@@ -780,7 +824,7 @@ private fun NestedDatePresetRow(
                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         )
         NestedRollingPreset.entries.forEach { preset ->
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = preset.label,
                 selected = dateFilter is NestedDateFilter.Rolling &&
                     dateFilter.preset == preset,
@@ -788,7 +832,7 @@ private fun NestedDatePresetRow(
             )
         }
         if (dateFilter != null) {
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = "Any date",
                 selected = false,
                 onClick = onClearDate
@@ -859,7 +903,7 @@ private fun NestedDateFilterHeader(
 }
 
 @Composable
-private fun NestedDatePresetChip(
+private fun NestedFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -1352,7 +1396,11 @@ internal fun SelectionToolbar(
 }
 
 @Composable
-internal fun EmptyNestedList(onAddItem: () -> Unit) {
+internal fun EmptyNestedList(
+    onAddItem: () -> Unit,
+    title: String = "Nothing here yet",
+    subtitle: String = "Start with a root item, then indent items to build your outline."
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1361,12 +1409,12 @@ internal fun EmptyNestedList(onAddItem: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "Nothing here yet",
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Start with a root item, then indent items to build your outline.",
+            text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

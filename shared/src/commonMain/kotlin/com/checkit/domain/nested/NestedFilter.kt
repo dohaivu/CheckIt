@@ -44,7 +44,9 @@ fun filterNestedTree(
     workingOnly: Boolean = false,
     overdueBefore: LocalDate? = null,
     today: LocalDate? = null,
-    forceIncludeIds: Set<String> = emptySet()
+    minPriority: TaskPriority? = null,
+    forceIncludeIds: Set<String> = emptySet(),
+    focusOnly: Boolean = false
 ): List<NestedItemNode> =
     filterNestedTreeWithContext(
         roots = roots,
@@ -56,7 +58,9 @@ fun filterNestedTree(
         workingOnly = workingOnly,
         overdueBefore = overdueBefore,
         today = today,
-        forceIncludeIds = forceIncludeIds
+        minPriority = minPriority,
+        forceIncludeIds = forceIncludeIds,
+        focusOnly = focusOnly
     ).roots
 
 /**
@@ -86,12 +90,16 @@ fun filterNestedTreeWithContext(
     includeNotesInQuery: Boolean = false,
     overdueBefore: LocalDate? = null,
     today: LocalDate? = null,
-    forceIncludeIds: Set<String> = emptySet()
+    minPriority: TaskPriority? = null,
+    forceIncludeIds: Set<String> = emptySet(),
+    focusOnly: Boolean = false
 ): NestedOutlineProjection {
     val hasPositiveCriteria = (start != null && end != null) ||
         query.isNotBlank() ||
         selectedTagIds.isNotEmpty() ||
-        overdueBefore != null
+        overdueBefore != null ||
+        minPriority != null ||
+        focusOnly
     val filtered: List<FilteredNestedNode> = when {
         // Working alone: the first pass would copy the whole tree unchanged,
         // and Working already implies hide-checked.
@@ -102,7 +110,9 @@ fun filterNestedTreeWithContext(
                 includeNotesInQuery = includeNotesInQuery,
                 overdueBefore = null,
                 today = today,
-                forceIncludeIds = forceIncludeIds
+                minPriority = minPriority,
+                forceIncludeIds = forceIncludeIds,
+                focusOnly = focusOnly
             )
         // Nothing narrows the tree: preserve identity so an idle filter bar
         // doesn't deep-copy the outline or invalidate the caller's cache.
@@ -113,7 +123,10 @@ fun filterNestedTreeWithContext(
                 roots, start, end, query, hideChecked, selectedTagIds, workingOnly = false,
                 includeNotesInQuery = includeNotesInQuery,
                 overdueBefore = overdueBefore,
-                today = null
+                today = null,
+                minPriority = minPriority,
+                forceIncludeIds = forceIncludeIds,
+                focusOnly = focusOnly
             )
             if (workingOnly) {
                 filterNestedTreePass(
@@ -127,7 +140,9 @@ fun filterNestedTreeWithContext(
                     includeNotesInQuery = includeNotesInQuery,
                     overdueBefore = null,
                     today = today,
-                    forceIncludeIds = forceIncludeIds
+                    minPriority = minPriority,
+                    forceIncludeIds = forceIncludeIds,
+                    focusOnly = focusOnly
                 )
             } else {
                 firstPass
@@ -198,9 +213,12 @@ private class FilterFrame(
  * One filter pass over [roots]. Keeps matches, everything below a match, and
  * the ancestors needed to reach them; returns the kept roots in sibling order.
  *
- * [forceIncludeIds] are Today Focus roots: they match even when the Working
- * criteria don't, their whole subtree is kept (including checked rows), and
- * the checked-ancestor prune is bypassed along the path to them.
+ * [forceIncludeIds] are Today Focus roots. Normally they match even when the
+ * other criteria don't, their whole subtree is kept (including checked rows),
+ * and the checked-ancestor prune is bypassed along the path to them. With
+ * [focusOnly], the outline is restricted to those roots: only a marked root
+ * that also satisfies the other criteria matches, and checked pruning applies
+ * normally.
  */
 private fun filterNestedTreePass(
     roots: List<NestedItemNode>,
@@ -213,24 +231,37 @@ private fun filterNestedTreePass(
     includeNotesInQuery: Boolean,
     overdueBefore: LocalDate?,
     today: LocalDate?,
-    forceIncludeIds: Set<String> = emptySet()
+    minPriority: TaskPriority? = null,
+    forceIncludeIds: Set<String> = emptySet(),
+    focusOnly: Boolean = false
 ): List<FilteredNestedNode> {
     if (roots.isEmpty()) return emptyList()
     val results = HashMap<String, FilteredNestedNode>(roots.size * 2)
     val stack = ArrayDeque<FilterFrame>()
-    val focusPathIds = focusAncestorIdsOf(roots, forceIncludeIds)
+    val focusPathIds = if (focusOnly) emptySet() else focusAncestorIdsOf(roots, forceIncludeIds)
 
     fun push(node: NestedItemNode, forceKeep: Boolean, inFocusSubtree: Boolean) {
         val isFocusRoot = node.item.id in forceIncludeIds
         val focusBranch = inFocusSubtree || isFocusRoot
-        val keepChecked = focusBranch || node.item.id in focusPathIds
+        val keepChecked = !focusOnly && (focusBranch || node.item.id in focusPathIds)
         // Hide Checked prunes the item and its whole subtree, except on the
-        // Today Focus path/subtree, which is explicitly kept.
+        // Today Focus path/subtree when Working force-includes focus rows.
         if (hideChecked && node.item.checked && !keepChecked) return
-        val matchesSelf = isFocusRoot || matchesNestedFilter(
-            node.item, start, end, query, selectedTagIds, workingOnly, includeNotesInQuery,
-            overdueBefore, today
+        val criteriaMatch = matchesNestedFilter(
+            node.item, start, end, query, selectedTagIds, includeNotesInQuery,
+            overdueBefore, minPriority
         )
+        val workingMatch = !workingOnly || isWorkingItem(node.item, today)
+        // Today Focus force-inclusion only bypasses the Working criterion:
+        // explicit quick filters (priority, search, date, tags) still apply to
+        // the marked roots. The same holds when Today Focus is the filter
+        // itself, so focus item stay visible in Working mode even when they
+        // carry no working criteria.
+        val matchesSelf = when {
+            focusOnly -> isFocusRoot && criteriaMatch
+            isFocusRoot -> criteriaMatch
+            else -> criteriaMatch && workingMatch
+        }
         stack.addLast(
             FilterFrame(
                 node = node,
@@ -300,10 +331,9 @@ private fun matchesNestedFilter(
     end: LocalDate?,
     query: String,
     selectedTagIds: Set<String>,
-    workingOnly: Boolean,
     includeNotesInQuery: Boolean,
     overdueBefore: LocalDate?,
-    today: LocalDate?
+    minPriority: TaskPriority?
 ): Boolean {
     if (start != null && end != null) {
         if (!matchesNestedDateWindow(item.startDate, item.endDate, start, end)) return false
@@ -321,7 +351,9 @@ private fun matchesNestedFilter(
         if (!titleMatches && !noteMatches) return false
     }
     if (selectedTagIds.isNotEmpty() && item.tags.none { it.id in selectedTagIds }) return false
-    if (workingOnly && !isWorkingItem(item, today)) return false
+    // Threshold is inclusive: High keeps only High, Medium+ keeps Medium and
+    // High, Low+ keeps Low and above. None (ordinal 0) is below every filter.
+    if (minPriority != null && item.priority.ordinal < minPriority.ordinal) return false
     return true
 }
 

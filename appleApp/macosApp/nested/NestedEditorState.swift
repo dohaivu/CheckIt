@@ -236,9 +236,9 @@ final class NestedEditorState: ObservableObject {
         didSet {
             guard !isLoadingTodayFocus else { return }
             persistTodayFocus()
-            // Working Mode's projection depends on the marks; All mode only
-            // changes the wash, so skip rebuilding the rows there.
-            if displayType == .working {
+            // Working Mode's projection depends on the marks; so does the
+            // Today Focus filter. All mode otherwise only changes the wash.
+            if displayType == .working || todayFocusOnly {
                 recomputeVisibleRows()
             } else {
                 recomputeTodayFocusRanges()
@@ -260,6 +260,14 @@ final class NestedEditorState: ObservableObject {
             UserDefaults.standard.set(displayType == .working ? "working" : "all", forKey: "nested.displayType")
             recomputeVisibleRows()
         }
+    }
+    /// Restricts the outline to Today Focus subtrees (plus ancestor context).
+    @Published var todayFocusOnly: Bool = false {
+        didSet { recomputeVisibleRows() }
+    }
+    /// Inclusive priority floor stacked on top of the display scope; nil = any.
+    @Published var priorityFilter: TaskPriority? = nil {
+        didSet { recomputeVisibleRows() }
     }
     /// Active calendar focus or rolling window; nil = any date. Transient
     /// view state, same lifetime as the search query; never persisted.
@@ -676,8 +684,9 @@ final class NestedEditorState: ObservableObject {
             return todayEpochDays
         }()
         let hasDateFilter = dateFilter != nil
+        let hasQuickFilter = todayFocusOnly || priorityFilter != nil
         let projection: NestedOutlineProjection? =
-            (displayType == .working || !query.isEmpty || hasDateFilter)
+            (displayType == .working || !query.isEmpty || hasDateFilter || hasQuickFilter)
             ? NestedAppleBridge.shared.filterOutlineProjection(
                 roots: zoomRoots,
                 query: query,
@@ -686,7 +695,9 @@ final class NestedEditorState: ObservableObject {
                 windowEndEpochDays: dateWindow?.endEpochDays ?? noDate,
                 overdueBeforeEpochDays: overdueBeforeEpochDays,
                 todayEpochDays: todayEpochDays,
-                forceIncludeIds: Array(todayFocusIds)
+                forceIncludeIds: Array(todayFocusIds),
+                minPriorityName: priorityFilter?.name,
+                focusOnly: todayFocusOnly
             )
             : nil
         let contextIds = Set(projection?.contextIds ?? [])
