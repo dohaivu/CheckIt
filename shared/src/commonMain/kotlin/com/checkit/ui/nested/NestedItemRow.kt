@@ -57,7 +57,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -346,6 +348,11 @@ internal fun NestedItemRow(
     spineLevel: Int?,
     isSpineRoot: Boolean,
     focusTier: NestedFocusTier = NestedFocusTier.None,
+    /** Today Focus wash: row belongs to a marked subtree. */
+    isInTodayFocus: Boolean = false,
+    /** First/last row of a marked subtree, so the band's outer corners round. */
+    isFirstTodayFocus: Boolean = false,
+    isLastTodayFocus: Boolean = false,
     /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
     notePreviewLines: Int = NestedNotePreviewDefault,
     isDragActive: Boolean = false,
@@ -374,6 +381,8 @@ internal fun NestedItemRow(
         animationSpec = tween(durationMillis = 140),
         label = "nestedFocusAlpha"
     )
+    val todayFocusWashColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    val todayFocusPath = remember { Path() }
     val baseTextColor = when {
         snapshot.isContext && !isEmphasized -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         snapshot.isInCheckedBranch -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
@@ -467,6 +476,33 @@ internal fun NestedItemRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
+                    if (isInTodayFocus) {
+                        // Continuous wash band behind the guides and row card,
+                        // matching the macOS Today Focus wash.
+                        val radius = 6.dp.toPx()
+                        val inset = 3.dp.toPx()
+                        val topRadius = if (isFirstTodayFocus) radius else 0f
+                        val bottomRadius = if (isLastTodayFocus) radius else 0f
+                        todayFocusPath.reset()
+                        todayFocusPath.addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = 0f,
+                                right = size.width - inset,
+                                bottom = size.height,
+                                topLeftCornerRadius = CornerRadius(topRadius),
+                                topRightCornerRadius = CornerRadius(topRadius),
+                                bottomLeftCornerRadius = CornerRadius(bottomRadius),
+                                bottomRightCornerRadius = CornerRadius(bottomRadius)
+                            )
+                        )
+                        drawPath(
+                            path = todayFocusPath,
+                            color = todayFocusWashColor.copy(
+                                alpha = todayFocusWashColor.alpha * focusAlpha
+                            )
+                        )
+                    }
                     if (!isDragged) {
                         val dotSizePx = dotSize.toPx()
                         val dotCenterY = dotTop.toPx() + dotSizePx / 2

@@ -251,20 +251,6 @@ class NestedFocusRangeTest {
     }
 
     @Test
-    fun ancestorPathsUnionAcrossTodayFocusRoots() {
-        val tree = treeOf(
-            listOf(
-                item("root"),
-                item("a", parentId = "root"),
-                item("b", parentId = "a"),
-                item("c", parentId = "root"),
-            )
-        )
-
-        assertEquals(setOf("root", "a"), focusAncestorIdsOf(tree, setOf("b", "c")))
-    }
-
-    @Test
     fun deepChainRangeDoesNotRecurse() {
         val depth = 10_000
         val rows = (0 until depth).map { index -> row("n$index", index) }

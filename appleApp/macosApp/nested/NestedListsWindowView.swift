@@ -749,8 +749,11 @@ struct NestedListsWindowView: View {
                         state.clearTodayFocus()
                     }
                     .disabled(state.todayFocusIds.isEmpty)
-                } label: {
-                    EditorBarButtonLabel(system: "highlighter", shortcut: nil, active: !state.todayFocusIds.isEmpty)
+                } label: {                    
+                    Image(systemName: "sun.max")
+                        .imageScale(.medium)
+                        .tint(state.todayFocusIds.isEmpty ? Color.secondary : Color.accentColor)
+                        .frame(width: 28, height: 28)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

@@ -123,14 +123,6 @@ internal fun focusAncestorIdsOf(tree: NestedDocumentTree, rootId: String?): Set<
     return ancestors
 }
 
-/** Union of the ancestor paths of every Today Focus root. */
-internal fun focusAncestorIdsOf(tree: NestedDocumentTree, rootIds: Set<String>): Set<String> {
-    if (rootIds.isEmpty()) return emptySet()
-    val ancestors = LinkedHashSet<String>()
-    rootIds.forEach { ancestors.addAll(focusAncestorIdsOf(tree, it)) }
-    return ancestors
-}
-
 private data class NestedTraversalEntry(
     val node: NestedItemNode,
     val depth: Int,

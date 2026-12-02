@@ -1308,16 +1308,7 @@ internal fun ToolbarToggleButton(
         checked = checked,
         onCheckedChange = onCheckedChange,
         enabled = enabled,
-        modifier = Modifier
-            .size(30.dp)
-            .background(
-                if (checked) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
-                } else {
-                    Color.Transparent
-                },
-                CircleShape
-            )
+        modifier = Modifier.size(30.dp)
     ) {
         Icon(
             imageVector = icon,

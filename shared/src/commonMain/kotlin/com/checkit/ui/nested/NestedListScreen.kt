@@ -289,7 +289,6 @@ internal fun NestedListScreen(
                 }
             }
             val selectionFocusActive = state.focusSelectionEnabled && !state.selection.isActive
-            val todayFocusActive = state.todayFocusIds.isNotEmpty() && !state.selection.isActive
             val selectionBranch = remember(
                 state.tree,
                 state.selectedItemId,
@@ -302,34 +301,23 @@ internal fun NestedListScreen(
                     selectionBranchOf(effectiveVisibleRows, state.tree, state.selectedItemId)
                 }
             }
-            val focusRanges = remember(
-                effectiveVisibleRows,
-                selectionBranch,
-                state.todayFocusIds,
-                selectionFocusActive,
-                todayFocusActive
-            ) {
-                buildList {
-                    if (selectionFocusActive) selectionBranch?.let { add(it.range) }
-                    if (todayFocusActive) {
-                        addAll(focusRangesOf(effectiveVisibleRows, state.todayFocusIds))
-                    }
-                }.distinct()
+            // Focus Selection still dims outside its branch; Today Focus is a
+            // wash, so it contributes ranges to the rows instead of a tier.
+            val focusRanges = remember(effectiveVisibleRows, selectionBranch, selectionFocusActive) {
+                if (selectionFocusActive) listOfNotNull(selectionBranch?.range) else emptyList()
             }
-            val focusAncestors = remember(
-                state.tree,
-                selectionBranch,
-                state.todayFocusIds,
-                selectionFocusActive,
-                todayFocusActive
-            ) {
-                buildSet {
-                    if (selectionFocusActive) {
-                        addAll(focusAncestorIdsOf(state.tree, selectionBranch?.rootId))
-                    }
-                    if (todayFocusActive) {
-                        addAll(focusAncestorIdsOf(state.tree, state.todayFocusIds))
-                    }
+            val focusAncestors = remember(state.tree, selectionBranch, selectionFocusActive) {
+                if (selectionFocusActive) {
+                    focusAncestorIdsOf(state.tree, selectionBranch?.rootId)
+                } else {
+                    emptySet()
+                }
+            }
+            val todayFocusWashRanges = remember(effectiveVisibleRows, state.todayFocusIds) {
+                if (state.todayFocusIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    focusRangesOf(effectiveVisibleRows, state.todayFocusIds)
                 }
             }
 
@@ -494,6 +482,9 @@ internal fun NestedListScreen(
                                             ranges = focusRanges,
                                             ancestorIds = focusAncestors
                                         ),
+                                        isInTodayFocus = todayFocusWashRanges.any { index in it },
+                                        isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
+                                        isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
                                         notePreviewLines = state.notePreviewLines,
                                         isDragActive = drag != null,
                                         isDragged = isDragged
