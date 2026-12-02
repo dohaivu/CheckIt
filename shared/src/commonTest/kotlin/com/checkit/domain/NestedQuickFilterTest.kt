@@ -54,8 +54,8 @@ class NestedQuickFilterTest {
 
         val projection = filterNestedTreeWithContext(
             roots = roots,
-            forceIncludeIds = setOf("focus"),
-            focusOnly = true
+            todayFocusIds = setOf("focus"),
+            todayFocusOnly = true
         )
 
         assertEquals(listOf("root", "focus", "focusChild"), ids(projection.roots))
@@ -67,7 +67,7 @@ class NestedQuickFilterTest {
         val roots = buildNestedTree(listOf(item("root"), item("other", position = 1)))
 
         assertTrue(
-            filterNestedTreeWithContext(roots = roots, focusOnly = true).roots.isEmpty()
+            filterNestedTreeWithContext(roots = roots, todayFocusOnly = true).roots.isEmpty()
         )
     }
 
@@ -83,8 +83,8 @@ class NestedQuickFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = roots,
             hideChecked = true,
-            forceIncludeIds = setOf("focus"),
-            focusOnly = true
+            todayFocusIds = setOf("focus"),
+            todayFocusOnly = true
         )
 
         assertTrue(projection.roots.isEmpty())
@@ -127,8 +127,8 @@ class NestedQuickFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = roots,
             minPriority = TaskPriority.High,
-            forceIncludeIds = setOf("focusHigh", "focusLow"),
-            focusOnly = true
+            todayFocusIds = setOf("focusHigh", "focusLow"),
+            todayFocusOnly = true
         )
 
         // Only the high-priority mark survives; its descendants stay as
@@ -150,7 +150,7 @@ class NestedQuickFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = roots,
             minPriority = TaskPriority.High,
-            forceIncludeIds = setOf("focusLow")
+            todayFocusIds = setOf("focusLow")
         )
 
         // Force-inclusion only bypasses the Working criterion, not an explicit
@@ -170,7 +170,7 @@ class NestedQuickFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = roots,
             minPriority = TaskPriority.High,
-            forceIncludeIds = setOf("focusHigh")
+            todayFocusIds = setOf("focusHigh")
         )
 
         assertEquals(listOf("focusHigh", "lowChild"), ids(projection.roots))
@@ -190,8 +190,8 @@ class NestedQuickFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = roots,
             workingOnly = true,
-            forceIncludeIds = setOf("focus"),
-            focusOnly = true
+            todayFocusIds = setOf("focus"),
+            todayFocusOnly = true
         )
 
         // Focus acts as a scope: marked items stay visible in Working mode
@@ -213,8 +213,8 @@ class NestedQuickFilterTest {
             roots = roots,
             workingOnly = true,
             minPriority = TaskPriority.High,
-            forceIncludeIds = setOf("focusLow", "focusHigh"),
-            focusOnly = true
+            todayFocusIds = setOf("focusLow", "focusHigh"),
+            todayFocusOnly = true
         )
 
         assertEquals(listOf("focusHigh"), ids(projection.roots))
@@ -233,7 +233,7 @@ class NestedQuickFilterTest {
             roots = roots,
             workingOnly = true,
             minPriority = TaskPriority.High,
-            forceIncludeIds = setOf("focusLow")
+            todayFocusIds = setOf("focusLow")
         )
 
         assertEquals(listOf("high"), ids(projection.roots))

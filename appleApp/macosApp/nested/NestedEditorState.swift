@@ -695,9 +695,9 @@ final class NestedEditorState: ObservableObject {
                 windowEndEpochDays: dateWindow?.endEpochDays ?? noDate,
                 overdueBeforeEpochDays: overdueBeforeEpochDays,
                 todayEpochDays: todayEpochDays,
-                forceIncludeIds: Array(todayFocusIds),
+                todayFocusIds: Array(todayFocusIds),
                 minPriorityName: priorityFilter?.name,
-                focusOnly: todayFocusOnly
+                todayFocusOnly: todayFocusOnly
             )
             : nil
         let contextIds = Set(projection?.contextIds ?? [])

@@ -105,8 +105,8 @@ internal fun NestedListScreen(
                 overdueBefore = overdueBefore,
                 today = todayDate,
                 minPriority = effectiveFilters.minPriority,
-                forceIncludeIds = state.todayFocusIds,
-                focusOnly = effectiveFilters.todayFocusOnly
+                todayFocusIds = state.todayFocusIds,
+                todayFocusOnly = effectiveFilters.todayFocusOnly
             )
         } else {
             null

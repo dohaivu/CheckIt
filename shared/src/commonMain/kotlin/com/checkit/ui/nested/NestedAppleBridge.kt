@@ -808,7 +808,9 @@ object NestedAppleBridge {
      * [overdueBeforeEpochDays] carries the [NestedRollingPreset.Overdue]
      * predicate, which has no closed window of its own. [todayEpochDays] lets
      * the Working filter drop overdue items; pass [Int.MIN_VALUE] to skip that
-     * check.
+     * check. [todayFocusIds] keep marked subtrees visible in Working mode,
+     * [minPriorityName] applies an inclusive priority floor, and
+     * [todayFocusOnly] restricts the outline to the marked focus subtrees.
      */
     fun filterOutlineProjection(
         roots: List<NestedItemNode>,
@@ -818,9 +820,9 @@ object NestedAppleBridge {
         windowEndEpochDays: Int = Int.MIN_VALUE,
         overdueBeforeEpochDays: Int = Int.MIN_VALUE,
         todayEpochDays: Int = Int.MIN_VALUE,
-        forceIncludeIds: List<String> = emptyList(),
+        todayFocusIds: List<String> = emptyList(),
         minPriorityName: String? = null,
-        focusOnly: Boolean = false
+        todayFocusOnly: Boolean = false
     ): NestedOutlineProjection {
         val hasWindow =
             windowStartEpochDays != Int.MIN_VALUE && windowEndEpochDays != Int.MIN_VALUE
@@ -838,8 +840,8 @@ object NestedAppleBridge {
                 ?.let(LocalDate::fromEpochDays),
             minPriority = minPriorityName
                 ?.let { runCatching { TaskPriority.valueOf(it) }.getOrNull() },
-            forceIncludeIds = forceIncludeIds.toSet(),
-            focusOnly = focusOnly
+            todayFocusIds = todayFocusIds.toSet(),
+            todayFocusOnly = todayFocusOnly
         )
     }
 
