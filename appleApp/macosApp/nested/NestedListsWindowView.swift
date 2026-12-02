@@ -1483,8 +1483,13 @@ struct NestedListsWindowView: View {
                 state.showNoteSheet = true
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { press in
+                guard state.editingId == nil, state.draft == nil,
+                      let id = state.selectedId else { return .ignored }
+                if press.modifiers.contains(.command) {
+                    state.duplicateItem(id: id)
+                    return .handled
+                }
                 state.showDetailsSheet = true
                 return .handled
             }
@@ -1644,6 +1649,7 @@ struct NestedListsWindowView: View {
                     cheatSection("Structure", rows: [
                         (["⌘↵"], "Add child"),
                         (["⇧↵"], "Add sibling below"),
+                        (["⌘D"], "Duplicate"),
                         (["⌘↑", "⌘↓"], "Move item up / down"),
                         (["⌘←", "⌘→"], "Outdent / indent"),
                         (["⌘⌥←", "⌘⌥→"], "Collapse all / expand all"),
