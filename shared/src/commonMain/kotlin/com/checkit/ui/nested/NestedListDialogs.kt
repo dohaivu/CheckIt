@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -908,13 +909,15 @@ internal fun NestedItemDetailsDialog(
                                 }
                         )
                         if (showing) {
+                            val currentProgress = (progress ?: 0).toFloat()
+                            val sliderState = remember(currentProgress) {
+                                SliderState(currentProgress, 99, 0f..100f)
+                            }
                             Slider(
-                                value = (progress ?: 0).toFloat(),
+                                state = sliderState,
                                 onValueChange = { value ->
                                     progress = value.roundToInt().coerceIn(0, 100)
                                 },
-                                valueRange = 0f..100f,
-                                steps = 99,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
