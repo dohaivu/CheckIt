@@ -33,6 +33,101 @@ data class FocusRow(
     val hasChildren: Boolean
 )
 
+/** Which rows a Nested Lists focus widget/menu shows. */
+enum class NestedFocusSource(val key: String, val label: String) {
+    HighPriority("high_priority", "High priority"),
+    TodayFocus("today_focus", "Today focus");
+
+    companion object {
+        /** Existing widgets default to high priority when nothing is stored. */
+        val Default: Set<NestedFocusSource> = setOf(HighPriority)
+
+        fun fromKey(key: String?): NestedFocusSource? =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
+
+        fun setFromKeys(keys: Iterable<String>?): Set<NestedFocusSource> =
+            keys?.mapNotNull(::fromKey)?.toSet() ?: Default
+    }
+}
+
+/**
+ * Rows for the focus widget/menu. [sources] selects the independent sections:
+ * high-priority subtrees and Today Focus subtrees, both capped at [maxDepth].
+ * When both are on, high-priority rows come first and overlapping rows are
+ * listed once. Checked rows stay hidden in every mode.
+ */
+fun buildNestedFocusRows(
+    roots: List<NestedItemNode>,
+    maxDepth: Int,
+    sources: Set<NestedFocusSource>,
+    todayFocusIds: Set<String>
+): List<FocusRow> {
+    if (sources.isEmpty()) return emptyList()
+    val priorityRows = if (NestedFocusSource.HighPriority in sources) {
+        flattenFocusRows(focusSubtrees(roots, maxDepth))
+    } else {
+        emptyList()
+    }
+    val todayRows = if (NestedFocusSource.TodayFocus in sources) {
+        flattenFocusRows(todayFocusSubtrees(roots, todayFocusIds, maxDepth))
+    } else {
+        emptyList()
+    }
+    if (todayRows.isEmpty()) return priorityRows
+    if (priorityRows.isEmpty()) return todayRows
+    val seen = HashSet<String>(priorityRows.size + todayRows.size)
+    return (priorityRows + todayRows).filter { seen.add(it.item.id) }
+}
+
+/**
+ * Promotes Today Focus marks to roots, keeping descendants down to [maxDepth]
+ * levels below each root and pruning checked subtrees (otherwise identical to
+ * [focusSubtrees]). A mark already shown inside an accepted root's depth
+ * window is not duplicated; a mark below that window is promoted on its own so
+ * deep marks cannot get lost.
+ */
+fun todayFocusSubtrees(
+    roots: List<NestedItemNode>,
+    itemIds: Set<String>,
+    maxDepth: Int = 2
+): List<NestedItemNode> {
+    if (itemIds.isEmpty()) return emptyList()
+    val out = mutableListOf<NestedItemNode>()
+
+    fun keep(node: NestedItemNode, levelsLeft: Int): NestedItemNode? {
+        if (node.item.checked) return null
+        val children = if (levelsLeft > 0) {
+            node.children.mapNotNull { keep(it, levelsLeft - 1) }
+        } else {
+            emptyList()
+        }
+        return node.copy(children = children)
+    }
+
+    fun visit(node: NestedItemNode, acceptedDepth: Int?) {
+        if (node.item.checked) return
+        if (acceptedDepth != null) {
+            if (acceptedDepth < maxDepth) {
+                // Inside a retained window; a nested mark is already shown.
+                node.children.forEach { visit(it, acceptedDepth + 1) }
+            } else {
+                // Below the retained window: look for marks that can promote.
+                node.children.forEach { visit(it, null) }
+            }
+            return
+        }
+        if (node.item.id in itemIds) {
+            keep(node, maxDepth)?.let(out::add)
+            node.children.forEach { visit(it, 1) }
+        } else {
+            node.children.forEach { visit(it, null) }
+        }
+    }
+
+    roots.forEach { visit(it, null) }
+    return out
+}
+
 /** Flattens kept subtrees to rows with depth relative to each root. */
 fun flattenFocusRows(roots: List<NestedItemNode>): List<FocusRow> =
     buildList {

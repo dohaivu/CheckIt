@@ -311,7 +311,12 @@ class NestedAppleBridgeProjectionTest {
             )
         )
 
-        val rows = NestedAppleBridge.nestedFocusRows(roots = roots, maxDepth = 1)
+        val rows = NestedAppleBridge.nestedFocusRows(
+            roots = roots,
+            maxDepth = 1,
+            todayFocusIds = emptyList(),
+            sourceKeys = listOf("high_priority")
+        )
 
         // Only promoted branches are kept; a plain root's high-priority child
         // is promoted on its own, and checked rows are dropped.

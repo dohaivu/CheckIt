@@ -1,10 +1,11 @@
 //
 //  NestedFocusMenuView.swift
-//  macosApp — high-priority subtree list for the menu-bar popover.
+//  macosApp — focus list for the menu-bar popover.
 //
 //  Same recipe as the Android `NestedFocusWidget`: the selected document's
-//  high-priority subtrees, limited to a few descendant levels, with checked
-//  rows hidden. Tapping a row opens the Nested Lists window at that document.
+//  high-priority subtrees, Today Focus marks, or both, limited to a few
+//  descendant levels, with checked rows hidden. Tapping a row opens the
+//  Nested Lists window at that document.
 //
 
 import SwiftUI
@@ -18,8 +19,7 @@ struct NestedFocusMenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text("High priority")
-                    .font(.subheadline.weight(.semibold))
+                sourceMenu
                 Spacer(minLength: 4)
                 Button(action: onOpenEditor) {
                     Image(systemName: "arrow.up.forward.app")
@@ -45,7 +45,9 @@ struct NestedFocusMenuView: View {
                 HStack(spacing: 6) {
                     documentMenu
                     Spacer(minLength: 4)
-                    depthMenu
+                    if !state.sources.isEmpty {
+                        depthMenu
+                    }
                 }
             }
 
@@ -68,7 +70,7 @@ struct NestedFocusMenuView: View {
         } else if !state.hasDocuments {
             emptyText("No nested documents")
         } else if state.rows.isEmpty {
-            emptyText("No high-priority items")
+            emptyText(emptyMessage)
         } else {
             let documentId = state.selectedDocumentId
             ScrollView {
@@ -88,12 +90,49 @@ struct NestedFocusMenuView: View {
         }
     }
 
+    private var emptyMessage: String {
+        if state.sources.isEmpty { return "Choose a source" }
+        let high = state.sources.contains(.highPriority)
+        let today = state.sources.contains(.todayFocus)
+        if high && today { return "Nothing to focus" }
+        if today { return "No today focus items" }
+        return "No high-priority items"
+    }
+
     private func emptyText(_ text: String) -> some View {
         Text(text)
             .font(.callout)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            ForEach(NestedFocusSourceOption.allCases) { option in
+                Button {
+                    state.toggleSource(option)
+                } label: {
+                    if state.sources.contains(option) {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(state.sourcesLabel)
+                    .font(.subheadline.weight(.semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .foregroundStyle(.primary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel("Focus source")
+        .help("Show high-priority items, Today Focus, or both")
     }
 
     private var documentMenu: some View {

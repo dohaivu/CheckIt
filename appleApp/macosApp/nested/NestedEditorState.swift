@@ -173,6 +173,45 @@ func nestedEpochDays(from date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 / 86400.0).rounded(.down))
 }
 
+/// UserDefaults-backed Today Focus marks, scoped to one local day. Shared by
+/// the editor and the menu-bar focus panel so both read the same set.
+enum NestedTodayFocusStore {
+    private static let idsKey = "nested.todayFocusIds"
+    private static let epochDayKey = "nested.todayFocusDay"
+
+    private static var todayEpochDay: Int {
+        Int(nestedEpochDays(from: Date()))
+    }
+
+    /// Marks stored for today. A stale day clears the ids and re-stamps the
+    /// store, so a later launch cannot resurrect yesterday's marks.
+    static func loadToday() -> Set<String> {
+        let defaults = UserDefaults.standard
+        let storedDay = (defaults.object(forKey: epochDayKey) as? NSNumber)?.intValue
+        guard storedDay == todayEpochDay else {
+            defaults.removeObject(forKey: idsKey)
+            defaults.set(todayEpochDay, forKey: epochDayKey)
+            return []
+        }
+        return Set(defaults.stringArray(forKey: idsKey) ?? [])
+    }
+
+    static func save(_ ids: Set<String>) {
+        let defaults = UserDefaults.standard
+        if ids.isEmpty {
+            defaults.removeObject(forKey: idsKey)
+        } else {
+            defaults.set(ids.sorted(), forKey: idsKey)
+        }
+        defaults.set(todayEpochDay, forKey: epochDayKey)
+    }
+
+    /// True when the stored day matches today; no writes.
+    static var isStoredForToday: Bool {
+        (UserDefaults.standard.object(forKey: epochDayKey) as? NSNumber)?.intValue == todayEpochDay
+    }
+}
+
 @MainActor
 final class NestedEditorState: ObservableObject {
     @Published var documents: [NestedDocument] = []
@@ -784,11 +823,6 @@ final class NestedEditorState: ObservableObject {
 
     // MARK: - Today Focus
 
-    private enum TodayFocusKeys {
-        static let ids = "nested.todayFocusIds"
-        static let epochDay = "nested.todayFocusDay"
-    }
-
     func isTodayFocused(id: String) -> Bool {
         todayFocusIds.contains(id)
     }
@@ -816,40 +850,19 @@ final class NestedEditorState: ObservableObject {
 
     /// Clears marks when the calendar day rolls over while the app is open.
     func resetTodayFocusIfNeeded() {
-        guard !todayFocusIds.isEmpty else { return }
-        let storedDay = (UserDefaults.standard.object(forKey: TodayFocusKeys.epochDay) as? NSNumber)?.intValue
-        if storedDay != Int(todayFocusEpochDay()) {
-            todayFocusIds.removeAll()
-        }
+        guard !todayFocusIds.isEmpty, !NestedTodayFocusStore.isStoredForToday else { return }
+        todayFocusIds.removeAll()
     }
 
-    private func todayFocusEpochDay() -> Int64 {
-        nestedEpochDays(from: Date())
-    }
-
-    /// Restores the stored set only when it was saved for the current day.
     private func loadTodayFocus() {
-        let defaults = UserDefaults.standard
-        let ids = defaults.stringArray(forKey: TodayFocusKeys.ids) ?? []
-        let storedDay = (defaults.object(forKey: TodayFocusKeys.epochDay) as? NSNumber)?.intValue
-        let isToday = storedDay == Int(todayFocusEpochDay())
+        let ids = NestedTodayFocusStore.loadToday()
         isLoadingTodayFocus = true
-        todayFocusIds = isToday ? Set(ids) : []
+        todayFocusIds = ids
         isLoadingTodayFocus = false
-        if !isToday {
-            // Stamp today's empty set so a later launch cannot resurrect it.
-            persistTodayFocus()
-        }
     }
 
     private func persistTodayFocus() {
-        let defaults = UserDefaults.standard
-        if todayFocusIds.isEmpty {
-            defaults.removeObject(forKey: TodayFocusKeys.ids)
-        } else {
-            defaults.set(todayFocusIds.sorted(), forKey: TodayFocusKeys.ids)
-        }
-        defaults.set(Int(todayFocusEpochDay()), forKey: TodayFocusKeys.epochDay)
+        NestedTodayFocusStore.save(todayFocusIds)
     }
 
     var indexById: [String: NestedItemNode] {

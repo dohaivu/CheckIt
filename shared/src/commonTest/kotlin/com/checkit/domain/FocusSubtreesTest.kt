@@ -3,8 +3,10 @@ package com.checkit.domain
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.buildNestedTree
+import com.checkit.domain.nested.buildNestedFocusRows
 import com.checkit.domain.nested.flattenFocusRows
 import com.checkit.domain.nested.focusSubtrees
+import com.checkit.domain.nested.NestedFocusSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -120,5 +122,134 @@ class FocusSubtreesTest {
         val rows = flattenFocusRows(focusSubtrees(roots))
         assertEquals(listOf("hot" to 0, "kid" to 1), rows.map { it.item.id to it.depth })
         assertEquals(listOf(true, false), rows.map { it.hasChildren })
+    }
+
+    @Test
+    fun todayFocusSourceShowsSubtreesWithDepth() {
+        val roots = buildNestedTree(
+            listOf(
+                item("plain", null, 0),
+                item("marked", "plain", 0),
+                item("markedKid", "marked", 0),
+                item("markedGrandkid", "markedKid", 0),
+                item("done", null, 1, checked = true),
+                item("hot", null, 2, priority = TaskPriority.High),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 1,
+            sources = setOf(NestedFocusSource.TodayFocus),
+            todayFocusIds = setOf("marked", "done")
+        )
+
+        // The mark is promoted to depth 0 and keeps one descendant level; the
+        // checked mark and the high-priority row stay out of a Today focus run.
+        assertEquals(listOf("marked" to 0, "markedKid" to 1), rows.map { it.item.id to it.depth })
+        assertEquals(listOf(true, false), rows.map { it.hasChildren })
+    }
+
+    @Test
+    fun todayFocusNestedMarkWithinDepthIsNotDuplicated() {
+        val roots = buildNestedTree(
+            listOf(
+                item("marked", null, 0),
+                item("markedKid", "marked", 0),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 2,
+            sources = setOf(NestedFocusSource.TodayFocus),
+            todayFocusIds = setOf("marked", "markedKid")
+        )
+
+        assertEquals(listOf("marked" to 0, "markedKid" to 1), rows.map { it.item.id to it.depth })
+    }
+
+    @Test
+    fun todayFocusMarkBelowDepthPromotesItself() {
+        val roots = buildNestedTree(
+            listOf(
+                item("marked", null, 0),
+                item("kid", "marked", 0),
+                item("deepMark", "kid", 0),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 1,
+            sources = setOf(NestedFocusSource.TodayFocus),
+            todayFocusIds = setOf("marked", "deepMark")
+        )
+
+        // The deep mark is outside the kept window, so it becomes its own root
+        // instead of disappearing.
+        assertEquals(
+            listOf("marked" to 0, "kid" to 1, "deepMark" to 0),
+            rows.map { it.item.id to it.depth }
+        )
+    }
+
+    @Test
+    fun bothMergesHighPriorityAndTodayFocusWithoutDuplicates() {
+        val roots = buildNestedTree(
+            listOf(
+                item("hot", null, 0, priority = TaskPriority.High),
+                item("hotKid", "hot", 0),
+                item("markedOnly", null, 1),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 0,
+            sources = setOf(NestedFocusSource.HighPriority, NestedFocusSource.TodayFocus),
+            todayFocusIds = setOf("hot", "markedOnly")
+        )
+
+        // High priority first, then the mark that isn't already listed.
+        assertEquals(listOf("hot", "markedOnly"), rows.map { it.item.id })
+    }
+
+    @Test
+    fun noSourcesYieldNothing() {
+        val roots = buildNestedTree(
+            listOf(
+                item("hot", null, 0, priority = TaskPriority.High),
+                item("marked", null, 1),
+            )
+        )
+
+        assertTrue(
+            buildNestedFocusRows(
+                roots = roots,
+                maxDepth = 2,
+                sources = emptySet(),
+                todayFocusIds = setOf("marked")
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun highPrioritySourceIgnoresTodayFocusMarks() {
+        val roots = buildNestedTree(
+            listOf(
+                item("hot", null, 0, priority = TaskPriority.High),
+                item("marked", null, 1),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 1,
+            sources = setOf(NestedFocusSource.HighPriority),
+            todayFocusIds = setOf("marked")
+        )
+
+        assertEquals(listOf("hot"), rows.map { it.item.id })
     }
 }

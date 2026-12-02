@@ -20,8 +20,8 @@ import com.checkit.domain.nested.FocusRow
 import com.checkit.domain.nested.NestedDatePreset
 import com.checkit.domain.nested.NestedDateWindow
 import com.checkit.domain.nested.NestedRollingPreset
-import com.checkit.domain.nested.flattenFocusRows
-import com.checkit.domain.nested.focusSubtrees
+import com.checkit.domain.nested.buildNestedFocusRows
+import com.checkit.domain.nested.NestedFocusSource
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
@@ -839,13 +839,21 @@ object NestedAppleBridge {
     }
 
     /**
-     * macOS menu-bar focus projection: promotes high-priority subtrees to
-     * [maxDepth] levels, flattens them, and drops checked rows — the same
-     * recipe as `NestedFocusWidget` on Android. Keeping it here means Swift
-     * never reimplements the promotion/limit rules.
+     * macOS menu-bar focus projection: high-priority subtrees, Today Focus
+     * marks, or both, flattened for the popover. Keeping it here means Swift
+     * never reimplements the promotion/limit/dedupe rules.
      */
-    fun nestedFocusRows(roots: List<NestedItemNode>, maxDepth: Int): List<FocusRow> =
-        flattenFocusRows(focusSubtrees(roots, maxDepth)).filterNot { it.item.checked }
+    fun nestedFocusRows(
+        roots: List<NestedItemNode>,
+        maxDepth: Int,
+        todayFocusIds: List<String>,
+        sourceKeys: List<String>
+    ): List<FocusRow> = buildNestedFocusRows(
+        roots = roots,
+        maxDepth = maxDepth,
+        sources = NestedFocusSource.setFromKeys(sourceKeys),
+        todayFocusIds = todayFocusIds.toSet()
+    )
 
     /**
      * Resolves a [NestedDatePreset] name for Swift using the device-local

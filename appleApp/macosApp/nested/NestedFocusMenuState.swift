@@ -1,17 +1,34 @@
 //
 //  NestedFocusMenuState.swift
-//  macosApp — high-priority focus rows shown below the Quick Note menu.
+//  macosApp — focus rows shown below the Quick Note menu.
 //
-//  Mirrors the Android `NestedFocusWidget`: one selected document, promoted
-//  high-priority subtrees limited to a configurable depth, checked rows
-//  hidden. The shared bridge does the promotion/flattening so both platforms
-//  keep identical semantics; Swift owns selection, presentation context
-//  (guide inheritance/numbering) and persistence.
+//  Mirrors the Android `NestedFocusWidget`: one selected document, showing
+//  high-priority subtrees, Today Focus marks, or both, limited to a
+//  configurable depth, with checked rows hidden. The shared bridge does the
+//  promotion/flattening/dedupe so both platforms keep identical semantics;
+//  Swift owns selection, presentation context (guide inheritance/numbering)
+//  and persistence.
 //
 
 import Foundation
 import Combine
 import Shared
+
+/// Which rows the focus panel shows. Mirrors the shared `NestedFocusSource`
+/// keys without exposing Kotlin enum names to SwiftUI.
+enum NestedFocusSourceOption: String, CaseIterable, Identifiable {
+    case highPriority = "high_priority"
+    case todayFocus = "today_focus"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .highPriority: return "High priority"
+        case .todayFocus: return "Today focus"
+        }
+    }
+}
 
 /// One focus row plus the presentation context the tree contributes:
 /// ancestor guide colors/styles and the guide-slot number.
@@ -31,6 +48,7 @@ final class NestedFocusMenuState: ObservableObject {
     private enum Keys {
         static let documentId = "nestedFocusDocumentId"
         static let maxDepth = "nestedFocusMaxDepth"
+        static let sources = "nestedFocusSources"
     }
 
     /// Depth range offered by the menu. Kept in sync with the Android widget's
@@ -51,6 +69,36 @@ final class NestedFocusMenuState: ObservableObject {
             recomputeRows()
         }
     }
+    /// Independent sources: high priority and Today Focus, both or neither.
+    @Published var sources: Set<NestedFocusSourceOption> {
+        didSet {
+            guard oldValue != sources else { return }
+            UserDefaults.standard.set(
+                NestedFocusSourceOption.allCases
+                    .filter(sources.contains)
+                    .map(\.rawValue),
+                forKey: Keys.sources
+            )
+            recomputeRows()
+        }
+    }
+
+    /// Compact label for the source menu. Generic so adding a third source
+    /// later does not require special-casing "Both".
+    var sourcesLabel: String {
+        if sources.isEmpty { return "None" }
+        if sources.count == 1 { return sources.first?.label ?? "Sources" }
+        if sources.count == NestedFocusSourceOption.allCases.count { return "All" }
+        return "\(sources.count) sources"
+    }
+
+    func toggleSource(_ option: NestedFocusSourceOption) {
+        if sources.contains(option) {
+            sources.remove(option)
+        } else {
+            sources.insert(option)
+        }
+    }
 
     private let helper: NestedAppleHelper
     private var docsSub: NestedAppleSubscription?
@@ -69,6 +117,12 @@ final class NestedFocusMenuState: ObservableObject {
             Self.depthRange.upperBound
         )
         selectedDocumentId = UserDefaults.standard.string(forKey: Keys.documentId) ?? ""
+        if let stored = UserDefaults.standard.stringArray(forKey: Keys.sources) {
+            sources = Set(stored.compactMap(NestedFocusSourceOption.init(rawValue:)))
+        } else {
+            // Preserve the pre-picker behavior for existing users.
+            sources = [.highPriority]
+        }
     }
 
     var selectedDocument: NestedDocument? {
@@ -122,7 +176,6 @@ final class NestedFocusMenuState: ObservableObject {
         UserDefaults.standard.set(documentId, forKey: Keys.documentId)
         observeTree(documentId)
     }
-
     private func apply(documents: [NestedDocument]) {
         self.documents = documents
         guard !documents.isEmpty else {
@@ -184,7 +237,11 @@ final class NestedFocusMenuState: ObservableObject {
         }
         let focusRows = NestedAppleBridge.shared.nestedFocusRows(
             roots: tree.rootNodes,
-            maxDepth: Int32(maxDepth)
+            maxDepth: Int32(maxDepth),
+            todayFocusIds: Array(NestedTodayFocusStore.loadToday()),
+            sourceKeys: NestedFocusSourceOption.allCases
+                .filter(sources.contains)
+                .map(\.rawValue)
         )
         rows = focusRows.map { focusRow in
             let item = focusRow.item
