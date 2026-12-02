@@ -1113,8 +1113,7 @@ internal fun NestedDisplayTypeMenu(
                             ) {
                                 // 0 = icon only, -1 = unlimited, else a line cap.
                                 NestedNotePreviewOptions.forEach { lines ->
-                                    ViewOptionChip(
-                                        icon = Icons.Default.EditNote,
+                                    NestedFilterChip(
                                         label = nestedNotePreviewCompactLabel(lines),
                                         selected = notePreviewLines == lines,
                                         onClick = { onSelectNotePreviewLines(lines) }
