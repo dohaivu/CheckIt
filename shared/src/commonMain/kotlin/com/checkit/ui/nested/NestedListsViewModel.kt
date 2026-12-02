@@ -7,28 +7,30 @@ import com.checkit.data.NestedSyncState
 import com.checkit.auth.GoogleAccountManager
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSortOrder
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.computeNestedInsertPosition
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.computeNestedInsertPosition
 
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
@@ -53,9 +55,10 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.usecase.UpdateNestedItemLabelUseCase
 import com.checkit.domain.usecase.UpdateNestedItemMetricSettingsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNoteUseCase
@@ -65,6 +68,7 @@ import com.checkit.domain.usecase.UpdateNestedItemTagsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemTextUseCase
 import com.checkit.ui.UiEvent
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -78,11 +82,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
-import com.checkit.domain.FocusPeriod
-import com.checkit.domain.NestedDateFilter
-import com.checkit.domain.NestedDatePreset
-import com.checkit.domain.NestedRollingPreset
-import com.checkit.domain.Period
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.nested.NestedDateFilter
+import com.checkit.domain.nested.NestedDatePreset
+import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.reflect.Period
 import com.checkit.ui.today
 
 // --- State Hierarchy ---
@@ -159,10 +171,20 @@ sealed interface NestedEditorState {
         val availableTags: List<TagItem> = emptyList(),
         val filters: NestedFilterState = NestedFilterState(),
         /**
+         * Row note-preview lines: 0 shows the note icon only, -1 is unlimited,
+         * positive values cap the preview. Persisted like the display type.
+         */
+        val notePreviewLines: Int = NestedNotePreviewDefault,
+        /**
          * Transient view mode: dim everything outside the selection branch.
          * Reset per document; never persisted or written to data.
          */
         val focusSelectionEnabled: Boolean = false,
+        /**
+         * Today Focus item ids, shared by all documents. Empty = inactive.
+         * Persisted with the day they were set for and cleared on a new day.
+         */
+        val todayFocusIds: Set<String> = emptySet(),
         /** True while the shared subtree clipboard holds a clip. */
         val canPasteSubtree: Boolean = false
     ) : NestedEditorState {
@@ -207,6 +229,7 @@ class NestedListsViewModel(
     private val updateItemPriorityUseCase: UpdateNestedItemPriorityUseCase,
     private val updateItemGuideDotUseCase: UpdateNestedItemGuideDotUseCase,
     private val updateItemGuideDotColorUseCase: UpdateNestedItemGuideDotColorUseCase,
+    private val updateItemGuideStyleUseCase: UpdateNestedItemGuideStyleUseCase,
     private val updateItemNumberingStyleUseCase: UpdateNestedItemNumberingStyleUseCase,
     private val updateDocumentNumberingStyleUseCase: UpdateNestedDocumentNumberingStyleUseCase,
     private val updateItemTagsUseCase: UpdateNestedItemTagsUseCase,
@@ -220,6 +243,7 @@ class NestedListsViewModel(
     private val moveItemsUseCase: MoveNestedItemsUseCase,
     private val deleteItemsUseCase: DeleteNestedItemsUseCase,
     private val copySubtreeUseCase: CopyNestedSubtreeUseCase,
+    private val cutSubtreeUseCase: CutNestedSubtreeUseCase,
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
@@ -238,6 +262,8 @@ class NestedListsViewModel(
     private val moveMutex = Mutex()
     private var latestTags: List<TagItem> = emptyList()
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
+    private var latestNotePreviewLines: Int = NestedNotePreviewDefault
+    private var latestTodayFocusIds: Set<String> = emptySet()
 
     init {
         collectDocuments()
@@ -267,10 +293,29 @@ class NestedListsViewModel(
             settingsRepository.settings.collect { settings ->
                 val displayType = NestedDisplayType.fromCode(settings.nestedDisplayTypeCode)
                 latestNestedDisplayType = displayType
-                updateActiveEditor { active ->
-                    if (active.filters.displayType == displayType) active
-                    else active.copy(filters = active.filters.copy(displayType = displayType))
+                val noteLines = settings.nestedNotePreviewLines.coerceIn(-1, 50)
+                latestNotePreviewLines = noteLines
+                val todayEpochDay = today().toEpochDays().toInt()
+                val focusIds = if (settings.nestedTodayFocusEpochDay == todayEpochDay) {
+                    settings.nestedTodayFocusIds.toSet()
+                } else {
+                    emptySet()
                 }
+                latestTodayFocusIds = focusIds
+                updateActiveEditor { active ->
+                    val withDisplay = if (active.filters.displayType == displayType) active
+                    else active.copy(filters = active.filters.copy(displayType = displayType))
+                    val withNoteLines = if (withDisplay.notePreviewLines == noteLines) withDisplay
+                    else withDisplay.copy(notePreviewLines = noteLines)
+                    if (withNoteLines.todayFocusIds == focusIds) withNoteLines
+                    else withNoteLines.copy(todayFocusIds = focusIds)
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(millisUntilNextLocalMidnight())
+                if (latestTodayFocusIds.isNotEmpty()) clearTodayFocus()
             }
         }
         viewModelScope.launch {
@@ -318,6 +363,8 @@ class NestedListsViewModel(
                             tree = tree,
                             availableTags = latestTags,
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
+                            notePreviewLines = latestNotePreviewLines,
+                            todayFocusIds = latestTodayFocusIds,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
                         current.copy(editor = active.copy(tree = tree))
@@ -564,6 +611,23 @@ class NestedListsViewModel(
         }
     }
 
+    fun updateNotePreviewLines(lines: Int) {
+        val clamped = lines.coerceIn(-1, 50)
+        var shouldPersist = false
+        updateActiveEditor { active ->
+            if (active.notePreviewLines == clamped) active
+            else {
+                shouldPersist = true
+                active.copy(notePreviewLines = clamped)
+            }
+        }
+        if (shouldPersist) {
+            viewModelScope.launch {
+                settingsRepository.setNestedNotePreviewLines(clamped)
+            }
+        }
+    }
+
     fun nextFilterPeriod() {
         updateActiveEditor { current ->
             val focus = current.filters.calendarFocus ?: return@updateActiveEditor current
@@ -711,6 +775,73 @@ class NestedListsViewModel(
         updateActiveEditor { it.copy(focusSelectionEnabled = !it.focusSelectionEnabled) }
     }
 
+    /** Adds/removes the selected row from Today Focus. */
+    fun toggleTodayFocus() {
+        val active = _uiState.value.editor as? NestedEditorState.Active ?: return
+        val id = active.selectedItemId ?: return
+        val next = if (id in active.todayFocusIds) {
+            active.todayFocusIds - id
+        } else {
+            active.todayFocusIds + id
+        }
+        applyTodayFocus(next)
+    }
+
+    /** Clears every Today Focus mark. */
+    fun clearTodayFocus() {
+        if (latestTodayFocusIds.isEmpty()) return
+        applyTodayFocus(emptySet())
+    }
+
+    /**
+     * Selects a Today Focus row, expanding collapsed ancestors so it is
+     * reachable, and leaves multi-select mode.
+     */
+    fun jumpToTodayFocusItem(itemId: String) {
+        val active = _uiState.value.editor as? NestedEditorState.Active ?: return
+        val tree = active.tree
+        val ancestors = generateSequence(tree.itemById[itemId]?.parentId) { parentId ->
+            tree.itemById[parentId]?.parentId
+        }.toList()
+        viewModelScope.launch {
+            // Outermost first so each toggle reveals the next level.
+            ancestors.asReversed().forEach { ancestorId ->
+                if (tree.nodeById[ancestorId]?.item?.collapsed == true) {
+                    runCatching { toggleCollapsedUseCase(ancestorId) }
+                }
+            }
+        }
+        _uiState.update { current ->
+            val editor = current.editor as? NestedEditorState.Active ?: return@update current
+            current.copy(
+                editor = editor.copy(
+                    selectedItemId = itemId,
+                    selection = SelectionState(),
+                    editingTextItemId = null
+                )
+            )
+        }
+    }
+
+    private fun applyTodayFocus(ids: Set<String>) {
+        latestTodayFocusIds = ids
+        updateActiveEditor { it.copy(todayFocusIds = ids) }
+        viewModelScope.launch {
+            settingsRepository.setNestedTodayFocus(ids.sorted(), today().toEpochDays().toInt())
+        }
+    }
+
+    private fun millisUntilNextLocalMidnight(): Long {
+        val zone = TimeZone.currentSystemDefault()
+        val now = Clock.System.now()
+        val local = now.toLocalDateTime(zone)
+        val nextMidnight = LocalDateTime(
+            local.date.plus(1, DateTimeUnit.DAY),
+            LocalTime(0, 0)
+        ).toInstant(zone)
+        return (nextMidnight - now).inWholeMilliseconds.coerceAtLeast(1_000)
+    }
+
     fun stopEditText() {
         updateActiveEditor { it.copy(editingTextItemId = null) }
     }
@@ -751,6 +882,31 @@ class NestedListsViewModel(
                 if (clip.itemCount == 1) "Copied item" else "Copied ${clip.itemCount} items"
             )
         )
+    }
+
+    /**
+     * Moves the selected item and all of its descendants into the app
+     * clipboard: the source rows are deleted immediately, and a later paste in
+     * any document completes the move.
+     */
+    fun cutSelectedSubtree() {
+        val active = getActiveEditor() ?: return
+        val itemId = active.selectedItemId ?: return
+        viewModelScope.launch {
+            runCatching { cutSubtreeUseCase(active.tree, itemId) }
+                .onSuccess { clip ->
+                    if (clip == null) return@onSuccess
+                    clearStateInCutSubtree(active, itemId)
+                    _events.tryEmit(
+                        UiEvent.ShowSnackbar(
+                            if (clip.itemCount == 1) "Cut item" else "Cut ${clip.itemCount} items"
+                        )
+                    )
+                }
+                .onFailure { error ->
+                    _events.tryEmit(UiEvent.ShowSnackbar(error.message ?: "Unable to cut subtree"))
+                }
+        }
     }
 
     /** Pastes the clipboard under the selected item, or at the document root. */
@@ -850,6 +1006,10 @@ class NestedListsViewModel(
 
     fun updateItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {
         viewModelScope.launch { updateItemGuideDotColorUseCase(itemId, guideDotColor) }
+    }
+
+    fun updateItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle) {
+        viewModelScope.launch { updateItemGuideStyleUseCase(itemId, guideStyle) }
     }
 
     fun updateItemNumberingStyle(itemId: String, style: NestedNumberingStyle) {
@@ -961,7 +1121,7 @@ class NestedListsViewModel(
     fun moveItemTo(itemId: String, targetParentId: String?, targetIndex: Int) =
         applyMove { items -> moveItemsUseCase.moveToPosition(items, itemId, targetParentId, targetIndex) }
 
-    private fun applyMove(planner: (List<NestedListItem>) -> List<com.checkit.domain.NestedItemMove>) {
+    private fun applyMove(planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val active = getActiveEditor() ?: return
         val moves = planner(active.tree.flatItems)
         if (moves.isEmpty()) return
@@ -1031,6 +1191,41 @@ class NestedListsViewModel(
         _uiState.update { current ->
             val active = current.editor as? NestedEditorState.Active ?: return@update current
             current.copy(editor = action(active))
+        }
+    }
+
+    /**
+     * Drops selection, inline editing, drafts, note overlays and zoom state
+     * that pointed inside the subtree just cut. Zoom pops back to the cut
+     * root's parent. Skips the update if the user switched documents while the
+     * cut was running.
+     */
+    private fun clearStateInCutSubtree(source: NestedEditorState.Active, cutRootId: String) {
+        fun isCut(id: String): Boolean = cutRootId in ancestorChain(source.tree, id)
+        updateActiveEditor { current ->
+            if (current.documentId != source.documentId) return@updateActiveEditor current
+            current.copy(
+                selectedItemId = current.selectedItemId?.takeUnless(::isCut),
+                editingTextItemId = current.editingTextItemId?.takeUnless(::isCut),
+                zoomPath = if (current.zoomPath.any(::isCut)) {
+                    current.zoomPath.takeWhile { !isCut(it) }
+                } else current.zoomPath,
+                selection = if (current.selection.isActive) {
+                    current.selection.copy(
+                        selectedIds = current.selection.selectedIds.filterNot(::isCut).toSet()
+                    )
+                } else current.selection,
+                overlay = when (val overlay = current.overlay) {
+                    is NestedEditorOverlay.EditingNote ->
+                        if (isCut(overlay.itemId)) NestedEditorOverlay.None else overlay
+                    is NestedEditorOverlay.AddingItem -> {
+                        val draft = overlay.draft
+                        val anchoredInCut = listOfNotNull(draft.anchorId, draft.parentId).any(::isCut)
+                        if (anchoredInCut) NestedEditorOverlay.None else overlay
+                    }
+                    else -> overlay
+                }
+            )
         }
     }
 

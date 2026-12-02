@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.sanitizeGuideDot
 
 /**
  * Pure decision logic for the manual "force push" / "force pull" actions,
@@ -55,6 +55,7 @@ object NestedForceSync {
             calloutIcon = item.calloutIcon,
             calloutLayout = item.calloutLayout,
             guideDotColor = item.guideDotColor,
+            guideStyle = item.guideStyle,
             guideDot = item.guideDot,
             numberingStyle = item.numberingStyle,
             startDateEpochDays = item.startDateEpochDays,
@@ -146,6 +147,7 @@ object NestedForceSync {
                     calloutIcon = remote.calloutIcon,
                     calloutLayout = remote.calloutLayout,
                     guideDotColor = remote.guideDotColor,
+                    guideStyle = remote.guideStyle,
                     guideDot = sanitizeGuideDot(remote.guideDot),
                     numberingStyle = remote.numberingStyle,
                     startDateEpochDays = remote.startDateEpochDays,

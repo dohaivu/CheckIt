@@ -1,17 +1,17 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.CarryOverTimePolicy
+import com.checkit.domain.dailyplan.CarryOverTimePolicy
 import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DayCloseConfirmInput
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.dailyplan.DayCloseConfirmInput
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.TagItem
-import com.checkit.domain.defaultLeftoverAction
-import com.checkit.domain.defaultReviewAction
+import com.checkit.domain.dailyplan.defaultLeftoverAction
+import com.checkit.domain.dailyplan.defaultReviewAction
 import com.checkit.ui.tasks.FakeCheckItRepository
 import com.checkit.ui.tasks.FakeSettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +64,31 @@ class DayCloseUseCasesTest {
         assertEquals(listOf("Work"), summary.topTags.map { it.name })
         assertEquals(60, summary.topTags.single().totalMinutes)
         assertEquals(listOf("2"), summary.plannedItems.map { it.id })
+    }
+
+    @Test
+    fun summaryTreatsInProgressAsUnfinished() = runTest {
+        val plan = DailyPlan(
+            date = date,
+            items = listOf(
+                item(
+                    id = "1",
+                    title = "Started",
+                    status = DailyPlanItemStatus.InProgress,
+                    startTimeMinutes = 9 * 60
+                ),
+                item(
+                    id = "2",
+                    title = "Finished",
+                    status = DailyPlanItemStatus.Done
+                )
+            )
+        )
+
+        val summary = buildSummary(date, plan)
+        assertEquals(1, summary.plannedCount)
+        assertEquals(listOf("1"), summary.plannedItems.map { it.id })
+        assertEquals(listOf("2"), summary.doneItems.map { it.id })
     }
 
     @Test

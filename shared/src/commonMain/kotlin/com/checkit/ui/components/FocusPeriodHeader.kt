@@ -39,8 +39,8 @@ import checkit.shared.generated.resources.plan_period_quarter
 import checkit.shared.generated.resources.plan_period_week
 import checkit.shared.generated.resources.plan_period_year
 import checkit.shared.generated.resources.plan_previous_period
-import com.checkit.domain.FocusPeriod
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.reflect.Period
 import com.checkit.ui.localizedCompactDateWithDayName
 import com.checkit.ui.localizedName
 import com.checkit.ui.localizedMonthTitle

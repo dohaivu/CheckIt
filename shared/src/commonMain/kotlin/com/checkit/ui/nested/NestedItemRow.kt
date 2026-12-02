@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -56,10 +57,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -76,19 +80,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.checkit.domain.GuideDot
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.EffectiveRowVisuals
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
-import com.checkit.domain.hasMissedDeadline
-import com.checkit.ui.today
+import com.checkit.domain.nested.EffectiveRowVisuals
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.hasMissedDeadline
 import com.checkit.ui.components.DateRangePill
 import com.checkit.ui.components.MetricChip
 import com.checkit.ui.components.TagPill
@@ -97,6 +103,7 @@ import com.checkit.ui.isValidForSave
 import com.checkit.ui.noRippleClickable
 import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
+import com.checkit.ui.today
 
 // Palette shared with macOS NestedRowView (nestedDepthSolids).
 private val nestedDepthSolids: List<Color> = listOf(
@@ -135,6 +142,28 @@ internal fun nestedDotColor(
             else -> nestedDotSubtleAlpha
         } * focusAlpha
     )
+
+/**
+ * Dash metrics match [com.checkit.domain.nested.NestedBorderStyle] so Compose and
+ * SwiftUI draw the same guide pattern at any density.
+ */
+internal fun NestedGuideStyle.toPathEffect(density: Density): PathEffect? = when (this) {
+    NestedGuideStyle.Solid -> null
+    NestedGuideStyle.Dashed -> PathEffect.dashPathEffect(
+        floatArrayOf(
+            with(density) { 4.5.dp.toPx() },
+            with(density) { 3.dp.toPx() }
+        ),
+        0f
+    )
+    NestedGuideStyle.Dotted -> PathEffect.dashPathEffect(
+        floatArrayOf(
+            with(density) { 0.5.dp.toPx() },
+            with(density) { 2.8.dp.toPx() }
+        ),
+        0f
+    )
+}
 
 @Composable
 internal fun priorityColor(priority: TaskPriority): Color =
@@ -184,9 +213,12 @@ internal data class NestedRowSnapshot(
     val isAddingItem: Boolean,
     val summary: NestedMetricSummary,
     val guideBaseColor: Color,
+    val guideBaseStyle: NestedGuideStyle,
     val continuingLevels: Set<Int>,
     val branchBaseColor: Color,
+    val branchGuideStyle: NestedGuideStyle,
     val continuingGuideColors: Map<Int, Color>,
+    val continuingGuideStyles: Map<Int, NestedGuideStyle>,
     /**
      * Ordinal to draw in the guide slot, or null for a dot. Resolved here so
      * an explicit [NestedListItem.guideDot] emoji still wins.
@@ -232,6 +264,14 @@ internal fun nestedRowSnapshot(
         tree.itemById[ownerId]?.guideDotColor?.let(::nestedPaletteColor)
             ?: nestedDepthColor(level)
     }
+    val branchGuideStyle = (row.depth - 1).takeIf { it >= 0 }?.let { parentDepth ->
+        row.ancestorGuideOwners[parentDepth]?.let { parentId ->
+            tree.itemById[parentId]?.guideStyle
+        }
+    } ?: NestedGuideStyle.Solid
+    val continuingGuideStyles = row.continuingGuideOwners.mapValues { (_, ownerId) ->
+        tree.itemById[ownerId]?.guideStyle ?: NestedGuideStyle.Solid
+    }
     return NestedRowSnapshot(
         item = item,
         hasChildren = row.node.hasChildren,
@@ -244,17 +284,20 @@ internal fun nestedRowSnapshot(
         isAddingItem = isAddingItem,
         summary = tree.metricSummaryById[item.id] ?: NestedMetricSummary(),
         guideBaseColor = item.guideDotColor?.let(::nestedPaletteColor) ?: nestedDepthColor(row.depth),
+        guideBaseStyle = item.guideStyle,
         continuingLevels = row.continuingLevels,
         branchBaseColor = branchBaseColor,
+        branchGuideStyle = branchGuideStyle,
         continuingGuideColors = continuingGuideColors,
+        continuingGuideStyles = continuingGuideStyles,
         numberText = if (item.guideDot == null) {
             val style = if (item.parentId == null) {
                 tree.document.numberingStyle
             } else {
-                tree.itemById[item.parentId]?.numberingStyle ?: com.checkit.domain.NestedNumberingStyle.None
+                tree.itemById[item.parentId]?.numberingStyle ?: com.checkit.domain.nested.NestedNumberingStyle.None
             }
-            if (style != com.checkit.domain.NestedNumberingStyle.None) {
-                com.checkit.domain.formatNestedNumber(
+            if (style != com.checkit.domain.nested.NestedNumberingStyle.None) {
+                com.checkit.domain.nested.formatNestedNumber(
                     style = style,
                     ordinal = row.node.ordinal,
                     ancestorOrdinals = tree.ancestorOrdinals(item.id)
@@ -305,6 +348,13 @@ internal fun NestedItemRow(
     spineLevel: Int?,
     isSpineRoot: Boolean,
     focusTier: NestedFocusTier = NestedFocusTier.None,
+    /** Today Focus wash: row belongs to a marked subtree. */
+    isInTodayFocus: Boolean = false,
+    /** First/last row of a marked subtree, so the band's outer corners round. */
+    isFirstTodayFocus: Boolean = false,
+    isLastTodayFocus: Boolean = false,
+    /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
+    notePreviewLines: Int = NestedNotePreviewDefault,
     isDragActive: Boolean = false,
     isDragged: Boolean = false
 ) {
@@ -313,8 +363,11 @@ internal fun NestedItemRow(
     val hasChildren = snapshot.hasChildren
     val continuingLevels = snapshot.continuingLevels
     val guideBaseColor = snapshot.guideBaseColor
+    val guideBaseStyle = snapshot.guideBaseStyle
     val branchBaseColor = snapshot.branchBaseColor
+    val branchGuideStyle = snapshot.branchGuideStyle
     val continuingGuideColors = snapshot.continuingGuideColors
+    val continuingGuideStyles = snapshot.continuingGuideStyles
     val isSelected = snapshot.isSelected
     val isEditing = snapshot.isEditing
     val isEmphasized = isSelected || isEditing
@@ -328,6 +381,8 @@ internal fun NestedItemRow(
         animationSpec = tween(durationMillis = 140),
         label = "nestedFocusAlpha"
     )
+    val todayFocusWashColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    val todayFocusPath = remember { Path() }
     val baseTextColor = when {
         snapshot.isContext && !isEmphasized -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         snapshot.isInCheckedBranch -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
@@ -421,6 +476,33 @@ internal fun NestedItemRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
+                    if (isInTodayFocus) {
+                        // Continuous wash band behind the guides and row card,
+                        // matching the macOS Today Focus wash.
+                        val radius = 6.dp.toPx()
+                        val inset = 3.dp.toPx()
+                        val topRadius = if (isFirstTodayFocus) radius else 0f
+                        val bottomRadius = if (isLastTodayFocus) radius else 0f
+                        todayFocusPath.reset()
+                        todayFocusPath.addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = 0f,
+                                right = size.width - inset,
+                                bottom = size.height,
+                                topLeftCornerRadius = CornerRadius(topRadius),
+                                topRightCornerRadius = CornerRadius(topRadius),
+                                bottomLeftCornerRadius = CornerRadius(bottomRadius),
+                                bottomRightCornerRadius = CornerRadius(bottomRadius)
+                            )
+                        )
+                        drawPath(
+                            path = todayFocusPath,
+                            color = todayFocusWashColor.copy(
+                                alpha = todayFocusWashColor.alpha * focusAlpha
+                            )
+                        )
+                    }
                     if (!isDragged) {
                         val dotSizePx = dotSize.toPx()
                         val dotCenterY = dotTop.toPx() + dotSizePx / 2
@@ -440,7 +522,8 @@ internal fun NestedItemRow(
                                 start = Offset(x, 0f),
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
-                                cap = StrokeCap.Round
+                                cap = StrokeCap.Round,
+                                pathEffect = continuingGuideStyles.getValue(level).toPathEffect(this)
                             )
                         }
 
@@ -464,7 +547,11 @@ internal fun NestedItemRow(
                                     emphasized = depth - 1 == spineLevel,
                                     focusAlpha = focusAlpha
                                 ),
-                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                style = Stroke(
+                                    width = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                    pathEffect = branchGuideStyle.toPathEffect(this)
+                                )
                             )
                         }
 
@@ -475,7 +562,8 @@ internal fun NestedItemRow(
                                 start = Offset(x, dotBottomY),
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
-                                cap = StrokeCap.Round
+                                cap = StrokeCap.Round,
+                                pathEffect = guideBaseStyle.toPathEffect(this)
                             )
                         }
                     }
@@ -756,7 +844,8 @@ internal fun NestedItemRow(
                                 NestedItemMetadataPreview(
                                     item = item,
                                     summary = snapshot.summary,
-                                    isLeaf = !hasChildren
+                                    isLeaf = !hasChildren,
+                                    notePreviewLines = notePreviewLines
                                 )
                             }
                         }
@@ -856,10 +945,10 @@ internal fun NestedItemRow(
 internal fun NestedItemMetadataPreview(
     item: NestedListItem,
     summary: NestedMetricSummary,
-    isLeaf: Boolean
+    isLeaf: Boolean,
+    notePreviewLines: Int = NestedNotePreviewDefault
 ) {
     val hasNote = !item.note.isNullOrBlank()
-    val hasTags = item.tags.isNotEmpty()
     val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
@@ -887,6 +976,13 @@ internal fun NestedItemMetadataPreview(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (hasDateRange) {
+                DateRangePill(
+                    startDate = item.startDate,
+                    endDate = item.endDate,
+                    hasMissedDeadline = item.hasMissedDeadline(today())
+                )
+            }
             if (summary.totalTaskCount > 0) {
                 SummaryChip(buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
@@ -908,35 +1004,26 @@ internal fun NestedItemMetadataPreview(
                     MetricChip(metric = metric)
                 }
             }
+            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
+                Icon(
+                    imageVector = Icons.Default.EditNote,
+                    contentDescription = "Has note",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
         }
-        if (!hasNote && !hasTags && !hasDateRange && progress == null) return@Column
-
-        if (hasNote) {
+        if (hasNote && notePreviewLines != NestedNotePreviewNone) {
             Text(
                 text = remember(item.note) {
                     renderInlineMarkdown(item.note.orEmpty())
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                maxLines = 2,
+                maxLines = nestedNotePreviewMaxLines(notePreviewLines),
                 overflow = TextOverflow.Ellipsis
             )
-        }
-        if (hasTags || hasDateRange) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (hasDateRange) {
-                    DateRangePill(
-                        startDate = item.startDate,
-                        endDate = item.endDate,
-                        hasMissedDeadline = item.hasMissedDeadline(today())
-                    )
-                }
-                item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
-            }
         }
     }
 }

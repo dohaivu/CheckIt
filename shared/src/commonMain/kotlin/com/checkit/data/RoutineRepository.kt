@@ -1,13 +1,13 @@
 package com.checkit.data
 
-import com.checkit.domain.AllWeekdays
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineDefaultColorHex
-import com.checkit.domain.RoutineLog
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.decodeRoutineSteps
-import com.checkit.domain.encodeRoutineSteps
+import com.checkit.domain.task.AllWeekdays
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineLog
+import com.checkit.domain.routine.RoutineStepTemplate
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.routine.decodeRoutineSteps
+import com.checkit.domain.routine.encodeRoutineSteps
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock

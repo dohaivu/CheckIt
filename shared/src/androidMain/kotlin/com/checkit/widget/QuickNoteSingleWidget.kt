@@ -36,7 +36,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.checkit.MainActivity
-import com.checkit.domain.parseRichText
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.domain.usecase.ObserveQuickNotesForWidgetUseCase
 import com.checkit.shared.R
 import org.koin.core.component.KoinComponent

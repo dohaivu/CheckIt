@@ -1,5 +1,6 @@
 package com.checkit.domain
 
+import com.checkit.domain.task.TagParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

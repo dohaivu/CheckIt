@@ -1,6 +1,7 @@
 package com.checkit.data
 
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -66,6 +67,7 @@ object NestedSyncDocument {
     const val FIELD_CALLOUT_LAYOUT = "calloutLayout"
     const val FIELD_GUIDE_DOT = "guideDot"
     const val FIELD_GUIDE_DOT_COLOR = "guideDotColor"
+    const val FIELD_GUIDE_STYLE = "guideStyle"
     const val FIELD_NUMBERED_CHILDREN = "numberedChildren"
     const val FIELD_START_DATE = "startDateEpochDays"
     const val FIELD_END_DATE = "endDateEpochDays"
@@ -118,6 +120,7 @@ object NestedSyncDocument {
         calloutIcon: String? = null,
         calloutLayout: String? = null,
         guideDotColor: String? = null,
+        guideStyle: String = "Solid",
         guideDot: String? = null,
         numberingStyle: String = "none",
         startDateEpochDays: Int?,
@@ -155,6 +158,7 @@ object NestedSyncDocument {
         FIELD_CALLOUT_ICON to calloutIcon?.takeIf { callout != "None" },
         FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { callout != "None" },
         FIELD_GUIDE_DOT_COLOR to guideDotColor,
+        FIELD_GUIDE_STYLE to guideStyle,
         FIELD_GUIDE_DOT to guideDot,
         FIELD_NUMBERING_STYLE to numberingStyle,
         FIELD_START_DATE to startDateEpochDays,
@@ -220,6 +224,9 @@ object NestedSyncDocument {
             calloutIcon = map[FIELD_CALLOUT_ICON] as? String,
             calloutLayout = map[FIELD_CALLOUT_LAYOUT] as? String,
             guideDotColor = map[FIELD_GUIDE_DOT_COLOR] as? String,
+            guideStyle = runCatching {
+                NestedGuideStyle.valueOf(map[FIELD_GUIDE_STYLE] as? String ?: "Solid")
+            }.getOrDefault(NestedGuideStyle.Solid).name,
             guideDot = sanitizeGuideDot(map[FIELD_GUIDE_DOT] as? String),
             numberingStyle = numberingStyle,
             startDateEpochDays = (map[FIELD_START_DATE] as? Number)?.toInt(),
@@ -380,6 +387,7 @@ data class RemoteNestedItem(
     val calloutIcon: String? = null,
     val calloutLayout: String? = null,
     val guideDotColor: String? = null,
+    val guideStyle: String = "Solid",
     val guideDot: String? = null,
     val numberingStyle: String = "none",
     val startDateEpochDays: Int?,

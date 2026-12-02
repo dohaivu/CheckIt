@@ -2,9 +2,9 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.DailyPlanItem
-import com.checkit.domain.DefaultTaskDurationMinutes
+import com.checkit.domain.dailyplan.DefaultTaskDurationMinutes
 import com.checkit.domain.TaskItem
-import com.checkit.domain.nextAvailableTimeRange
+import com.checkit.domain.dailyplan.nextAvailableTimeRange
 import com.checkit.ui.currentMyDayTimeMinutes
 import com.checkit.ui.today
 import kotlinx.coroutines.flow.first

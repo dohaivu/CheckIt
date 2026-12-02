@@ -1,15 +1,16 @@
 package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSubtreeClip
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -42,12 +43,19 @@ class NestedSubtreeUseCaseTest {
     )
 
     private class RecordingRepo(
-        delegate: FakeCheckItRepository = FakeCheckItRepository()
+        delegate: FakeCheckItRepository = FakeCheckItRepository(),
+        private val deleteError: Throwable? = null
     ) : CheckItRepository by delegate {
         val inserted = mutableListOf<Pair<String, List<NestedListItem>>>()
+        val deleted = mutableListOf<List<String>>()
 
         override suspend fun addNestedSubtree(documentId: String, items: List<NestedListItem>) {
             inserted += documentId to items
+        }
+
+        override suspend fun deleteNestedItems(itemIds: List<String>) {
+            deleteError?.let { throw it }
+            deleted += itemIds
         }
     }
 
@@ -67,6 +75,43 @@ class NestedSubtreeUseCaseTest {
         clipboard.copy(existing)
 
         assertNull(CopyNestedSubtreeUseCase(clipboard)(tree(), "missing"))
+        assertEquals(existing, clipboard.clip.value)
+    }
+
+    @Test
+    fun cutDeletesSourceAndStoresClip() = runTest {
+        val repo = RecordingRepo()
+        val clipboard = NestedSubtreeClipboard()
+
+        val clip = CutNestedSubtreeUseCase(repo, clipboard)(tree(), "a")
+
+        assertEquals(2, clip?.itemCount)
+        assertEquals(clip, clipboard.clip.value)
+        assertEquals(listOf(listOf("a")), repo.deleted)
+    }
+
+    @Test
+    fun cutUnknownIdIsNoOp() = runTest {
+        val repo = RecordingRepo()
+        val clipboard = NestedSubtreeClipboard()
+        val existing = NestedSubtreeClip(emptyList(), "doc-9")
+        clipboard.copy(existing)
+
+        assertNull(CutNestedSubtreeUseCase(repo, clipboard)(tree(), "missing"))
+        assertTrue(repo.deleted.isEmpty())
+        assertEquals(existing, clipboard.clip.value)
+    }
+
+    @Test
+    fun cutFailureKeepsPreviousClipAndDoesNotStoreSource() = runTest {
+        val repo = RecordingRepo(deleteError = IllegalStateException("boom"))
+        val clipboard = NestedSubtreeClipboard()
+        val existing = NestedSubtreeClip(emptyList(), "doc-9")
+        clipboard.copy(existing)
+
+        assertFailsWith<IllegalStateException> {
+            CutNestedSubtreeUseCase(repo, clipboard)(tree(), "a")
+        }
         assertEquals(existing, clipboard.clip.value)
     }
 

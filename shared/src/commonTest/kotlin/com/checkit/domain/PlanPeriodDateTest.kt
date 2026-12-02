@@ -1,12 +1,14 @@
 package com.checkit.domain
 
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.reflect.Period
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class PlanPeriodDateTest {
 

@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.checkit.domain.usecase.SprintTransitionUseCase
-import com.checkit.domain.SprintManager
+import com.checkit.domain.sprint.SprintManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,10 +20,9 @@ class SprintActionReceiver : BroadcastReceiver(), KoinComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     companion object {
-        const val ACTION_SAVE_WIN = "com.checkit.ACTION_SAVE_WIN"
-        const val ACTION_SAVE_BREAK = "com.checkit.ACTION_SAVE_BREAK"
-        const val ACTION_SAVE_CONTINUE = "com.checkit.ACTION_SAVE_CONTINUE"
-        const val ACTION_START_NEXT = "com.checkit.ACTION_START_NEXT"
+        const val ACTION_SAVE_SPRINT = "com.checkit.ACTION_SAVE_SPRINT"
+        const val ACTION_BREAK = "com.checkit.ACTION_BREAK"
+        const val ACTION_CONTINUE = "com.checkit.ACTION_CONTINUE"
         const val ACTION_UPGRADE = "com.checkit.ACTION_UPGRADE"
         const val ACTION_PAUSE = "com.checkit.ACTION_PAUSE"
         const val ACTION_RESUME = "com.checkit.ACTION_RESUME"
@@ -42,10 +41,9 @@ class SprintActionReceiver : BroadcastReceiver(), KoinComponent {
         scope.launch {
             try {
                 when (action) {
-                    ACTION_SAVE_WIN -> transitionUseCase.saveWin()
-                    ACTION_SAVE_BREAK -> transitionUseCase.saveAndBreak()
-                    ACTION_SAVE_CONTINUE -> transitionUseCase.saveAndContinue()
-                    ACTION_START_NEXT -> transitionUseCase.startNext()
+                    ACTION_SAVE_SPRINT -> transitionUseCase.saveSprint()
+                    ACTION_BREAK -> transitionUseCase.startBreak()
+                    ACTION_CONTINUE -> transitionUseCase.continueSprint()
                     ACTION_UPGRADE -> transitionUseCase.upgradeToPomodoro()
                     ACTION_PAUSE -> sprintManager.pauseSprint()
                     ACTION_RESUME -> sprintManager.resumeSprint()

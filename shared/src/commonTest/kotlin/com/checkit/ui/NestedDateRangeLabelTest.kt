@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 /**
  * Metadata preview date pill: both ends are optional and independent.
  * Whether the range is a missed deadline is decided separately by
- * [com.checkit.domain.hasMissedDeadline].
+ * [com.checkit.domain.nested.hasMissedDeadline].
  */
 class NestedDateRangeLabelTest {
 

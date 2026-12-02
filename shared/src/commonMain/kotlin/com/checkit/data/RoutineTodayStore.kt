@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.RoutineTodayState
+import com.checkit.domain.routine.RoutineTodayState
 import kotlinx.coroutines.flow.Flow
 
 /** Transient today-state for routines; backed by AppDataStore, excluded from backup/sync. */

@@ -31,7 +31,7 @@ extension Notification.Name {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var lastNotes: [QuickNote] = []
@@ -62,6 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             name: .quickNoteCountdownChanged,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(openNestedDocument(_:)),
+            name: .nestedOpenDocument,
+            object: nil
+        )
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
             // App icon in the menu bar, scaled to status-item size.
@@ -77,10 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         statusItem = item
 
-        popover.contentSize = NSSize(width: 380, height: 600)
+        popover.contentSize = MenuBarPopoverView.defaultSize
         popover.behavior = .transient
         popover.animates = true
-        popover.contentViewController = NSHostingController(rootView: QuickNoteMenuView())
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(rootView: MenuBarPopoverView())
 
         // Global hotkey (works from any app): toggles the menu open/closed.
         // Restore the locally saved shortcut first so a customization
@@ -123,13 +130,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // Note: performClose is an NSWindow API and a no-op on NSPopover.
             popover.close()
             uninstallEscCloser()
-            NotificationCenter.default.post(name: .quickNoteMenuClosed, object: nil)
+            // popoverDidClose posts .quickNoteMenuClosed for both this path
+            // and transient dismissals (click outside / app switch).
         } else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             installEscCloser()
             NotificationCenter.default.post(name: .quickNoteMenuOpened, object: nil)
         }
+    }
+
+    // MARK: - Popover lifecycle
+
+    func popoverDidClose(_ notification: Notification) {
+        uninstallEscCloser()
+        NotificationCenter.default.post(name: .quickNoteMenuClosed, object: nil)
     }
 
     // MARK: - Esc to close
@@ -272,6 +287,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in
             self?.updateActivationPolicyForWindows()
         }
+    }
+
+    /// Menu-bar focus row tapped: show the editor. The view consumes the
+    /// pending document id (or the live notification) and selects it.
+    @objc private func openNestedDocument(_ notification: Notification) {
+        guard notification.object is String else { return }
+        nestedListsClicked()
     }
 
     @objc private func nestedListsClicked() {

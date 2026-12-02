@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.checkit.auth.GoogleAccountManager
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.AppConfig
-import com.checkit.domain.CheckInReminderPolicy
+import com.checkit.domain.notification.CheckInReminderPolicy
 import com.checkit.data.SettingsRepository
 import com.checkit.data.UserSettings
 import com.checkit.notifications.AppReminderScheduler

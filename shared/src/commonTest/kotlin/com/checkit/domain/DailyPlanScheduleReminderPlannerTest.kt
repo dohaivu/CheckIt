@@ -1,5 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.notification.DailyPlanScheduleReminder
+import com.checkit.domain.notification.DailyPlanScheduleReminderItem
+import com.checkit.domain.notification.DailyPlanScheduleReminderPlanner
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

@@ -1,13 +1,21 @@
 package com.checkit.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +47,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.checkit.data.SettingsRepository
+import com.checkit.domain.sprint.SprintState
 import com.checkit.domain.usecase.AutoAddTodayTasksToMyDayUseCase
 import com.checkit.domain.usecase.RebuildReflectStatsUseCase
 import com.checkit.ui.calendar.CalendarScreen
@@ -51,6 +60,8 @@ import com.checkit.ui.localization.AppLocaleProvider
 import com.checkit.ui.myday.DailyPlanItemEditorSheet
 import com.checkit.ui.myday.MyDayScreen
 import com.checkit.ui.myday.MyDayView
+import com.checkit.ui.myday.SprintBar
+import com.checkit.ui.myday.SprintCompletionDialog
 import com.checkit.ui.nested.NestedDocumentsScreen
 import com.checkit.ui.reflect.PeriodGoalEditorSheet
 import com.checkit.ui.reflect.ReflectScreen
@@ -127,6 +138,12 @@ fun CheckItApp(
     val taskUiState by viewModels.task.uiState.collectAsState()
     val tagUiState by viewModels.tag.uiState.collectAsState()
     val myDayUiState by viewModels.myDay.uiState.collectAsState()
+    val sprintState by viewModels.sprint.state.collectAsState()
+    val activeSprint = when (val s = sprintState) {
+        is SprintState.Running -> s
+        is SprintState.Paused -> s.runningState
+        else -> null
+    }
     val calendarUiState by viewModels.calendar.uiState.collectAsState()
     val nestedUiState by viewModels.nested.uiState.collectAsState()
     val reflectEditorState by viewModels.reflect.editor.collectAsState()
@@ -221,19 +238,19 @@ fun CheckItApp(
         onWidgetLaunchConsumed()
     }
 
-    LaunchedEffect(startSprintItemIdLaunch, myDayUiState.dailyPlans) {
-        if (startSprintItemIdLaunch == null) return@LaunchedEffect
-        if (myDayUiState.dailyPlans.isEmpty()) return@LaunchedEffect
-        navState.resetTo(AppRoute.MyDay)
-        viewModels.myDay.startSprintByItemId(startSprintItemIdLaunch)
+    LaunchedEffect(startSprintItemIdLaunch) {
+        val itemId = startSprintItemIdLaunch ?: return@LaunchedEffect
+        if (!viewModels.sprint.startSprintByItemId(itemId)) {
+            snackbarHostState.showSnackbar("A sprint is already in progress")
+        }
         onWidgetLaunchConsumed()
     }
 
-    LaunchedEffect(startQuickSprintLaunch, quickSprintItemIdLaunch, myDayUiState.dailyPlans) {
+    LaunchedEffect(startQuickSprintLaunch, quickSprintItemIdLaunch) {
         if (!startQuickSprintLaunch) return@LaunchedEffect
-        if (quickSprintItemIdLaunch != null && myDayUiState.dailyPlans.isEmpty()) return@LaunchedEffect
-        navState.resetTo(AppRoute.MyDay)
-        viewModels.myDay.startSprintByItemId(quickSprintItemIdLaunch)
+        if (!viewModels.sprint.startSprintByItemId(quickSprintItemIdLaunch)) {
+            snackbarHostState.showSnackbar("A sprint is already in progress")
+        }
         onWidgetLaunchConsumed()
     }
 
@@ -263,7 +280,39 @@ fun CheckItApp(
                     containerColor = MaterialTheme.colorScheme.background,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        Column {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AnimatedVisibility(
+                                visible = activeSprint != null,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                activeSprint?.let { sprint ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        SprintBar(
+                                            state = sprint,
+                                            isPaused = sprintState is SprintState.Paused,
+                                            onPause = viewModels.sprint::pauseSprint,
+                                            onResume = viewModels.sprint::resumeSprint,
+                                            onStop = viewModels.sprint::completeSprint,
+                                            onClick = {
+                                                val linkedPlanItem = sprint.dailyPlanItemId?.let { id ->
+                                                    myDayUiState.items.firstOrNull { it.id == id }
+                                                }
+                                                when {
+                                                    sprint.taskId != null -> viewModels.task.openTask(sprint.taskId, linkedPlanItem)
+                                                    linkedPlanItem != null -> viewModels.myDay.openItemEditor(linkedPlanItem, myDayUiState.today)
+                                                    else -> navState.resetTo(AppRoute.MyDay)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                             )
@@ -331,6 +380,7 @@ fun CheckItApp(
                                         MyDayScreen(
                                             viewModel = viewModels.myDay,
                                             quickNoteViewModel = viewModels.quickNote,
+                                            sprintState = sprintState,
                                             onTaskClick = viewModels.task::openTask,
                                             onNoteClick = viewModels.task::openNote,
                                             onNoteTimeChange = viewModels.task::updateNoteTime,
@@ -484,10 +534,6 @@ fun CheckItApp(
                                     onStartSprint = { item ->
                                         viewModels.myDay.startSprintForItem(item)
                                         viewModels.task.dismissEditor()
-                                    },
-                                    onStartOngoingSprint = { item ->
-                                        viewModels.myDay.startOngoingSprintForItem(item)
-                                        viewModels.task.dismissEditor()
                                     }
                                 ),
                                 subTask = TaskEditorActions.SubTask(
@@ -528,8 +574,7 @@ fun CheckItApp(
                             onAdd = viewModels.myDay::addDailyPlan,
                             onDelete = viewModels.myDay::deleteDailyPlan,
                             onDuplicate = viewModels.myDay::duplicateDailyPlanItem,
-                            onStartSprint = viewModels.myDay::startNewSprintFromEditor,
-                            onStartOngoingSprint = viewModels.myDay::startOngoingSprintFromEditor,
+                            onStartSprint = viewModels.myDay::startSprintFromEditor,
                             onUpgradeToTask = {
                                 val current = myDayUiState.itemEditor
                                 viewModels.myDay.dismissDailyPlanEditor()
@@ -602,6 +647,16 @@ fun CheckItApp(
                             onMetricsChange = viewModels.reflect::updateEditorMetrics,
                             onSave = viewModels.reflect::saveEditor,
                             onDismiss = viewModels.reflect::dismissEditor
+                        )
+                    }
+                    (sprintState as? SprintState.Finished)?.let { finished ->
+                        SprintCompletionDialog(
+                            state = finished,
+                            onSaveSprint = viewModels.sprint::saveSprint,
+                            onBreak = viewModels.sprint::startBreak,
+                            onContinue = viewModels.sprint::continueSprint,
+                            onStartPomodoro = viewModels.sprint::upgradeToPomodoro,
+                            onDismiss = viewModels.sprint::dismissFinishedSprint
                         )
                     }
                 }

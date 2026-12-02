@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.ui.components.AppEditorBottomSheet
 
 /**
@@ -88,7 +88,7 @@ internal fun PeriodGoalHistorySheet(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        LoadingIndicator(modifier = Modifier.size(28.dp))
                     }
                 }
 
@@ -132,9 +132,8 @@ internal fun PeriodGoalHistorySheet(
                                             .padding(vertical = 12.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp
+                                        LoadingIndicator(
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }

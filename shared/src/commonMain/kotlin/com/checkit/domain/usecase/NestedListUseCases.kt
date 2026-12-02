@@ -2,26 +2,31 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemMove
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedNumberingStyle
-import com.checkit.domain.NestedSortOrder
-import com.checkit.domain.NestedSubtreeClip
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedPastedItem
+import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.TagItem
-import com.checkit.domain.NestedTextStyle
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.captureNestedSubtree
-import com.checkit.domain.planNestedItemDuplicate
-import com.checkit.domain.planNestedSubtreePaste
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.captureNestedSubtree
+import com.checkit.domain.nested.planNestedItemDuplicate
+import com.checkit.domain.nested.planNestedPastedItems
+import com.checkit.domain.nested.planNestedSubtreePaste
+import com.checkit.domain.nested.toNestedItemStyle
 
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
@@ -124,6 +129,24 @@ class CopyNestedSubtreeUseCase(
 }
 
 /**
+ * Moves [itemId]'s subtree into the shared clipboard: the subtree is
+ * snapshotted first, then the source rows are deleted. The clip is committed
+ * only when the delete succeeds, so a failed cut leaves the previous clipboard
+ * content intact and never pretends the source is gone.
+ */
+class CutNestedSubtreeUseCase(
+    private val repository: CheckItRepository,
+    private val clipboard: NestedSubtreeClipboard
+) {
+    suspend operator fun invoke(tree: NestedDocumentTree, itemId: String): NestedSubtreeClip? {
+        val clip = captureNestedSubtree(tree, itemId) ?: return null
+        repository.deleteNestedItems(listOf(itemId))
+        clipboard.copy(clip)
+        return clip
+    }
+}
+
+/**
  * Inserts the clipboard's subtree as the last child of [parentId], or at the
  * end of the document root when [parentId] is null. Returns the number of
  * inserted rows (0 when the clipboard is empty).
@@ -157,6 +180,81 @@ class PasteNestedSubtreeUseCase(
         repository.addNestedSubtree(documentId, items)
         return items.size
     }
+}
+
+/**
+ * Inserts parsed pasted outline rows (see
+ * [com.checkit.domain.nested.parseNestedPastedOutline]) as the last children of
+ * [parentId], or at the document root when [parentId] is null. Rows are written
+ * in one repository transaction, so a pasted multi-level list arrives as a
+ * subtree instead of triggering one tree rebuild per row. Returns the number of
+ * inserted rows (0 when [rows] is empty).
+ */
+class InsertNestedOutlineUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(
+        documentId: String,
+        parentId: String?,
+        rows: List<NestedPastedItem>,
+        currentItems: List<NestedListItem>
+    ): Int {
+        if (rows.isEmpty()) return 0
+        val startPosition = currentItems
+            .filter { it.parentId == parentId }
+            .maxOfOrNull { it.position }
+            ?.plus(1)
+            ?: 0
+        val items = planNestedPastedItems(
+            documentId = documentId,
+            parentId = parentId,
+            rows = rows,
+            startPosition = startPosition,
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+            newId = { Uuid.random().toString() }
+        )
+        if (items.isEmpty()) return 0
+        repository.addNestedSubtree(documentId, items)
+        return items.size
+    }
+}
+
+/**
+ * Process-wide, in-memory clipboard for one row's visual style. Kept separate
+ * from [NestedSubtreeClipboard] (structure/content) and the Markdown commands
+ * (plain text), so copying a style never disturbs a pending subtree paste.
+ * The clip is lost when the process exits.
+ */
+class NestedStyleClipboard {
+    private val _style = MutableStateFlow<NestedItemStyle?>(null)
+    val style: StateFlow<NestedItemStyle?> = _style.asStateFlow()
+
+    fun copy(style: NestedItemStyle) {
+        _style.value = style
+    }
+
+    fun clear() {
+        _style.value = null
+    }
+}
+
+/** Snapshots [item]'s visual style into the shared clipboard. */
+class CopyNestedItemStyleUseCase(
+    private val clipboard: NestedStyleClipboard
+) {
+    operator fun invoke(item: NestedListItem): NestedItemStyle =
+        item.toNestedItemStyle().also(clipboard::copy)
+}
+
+/**
+ * Overwrites [itemId]'s visual style in one statement. Passing
+ * [NestedItemStyle.Default] removes every visual override.
+ */
+class ApplyNestedItemStyleUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, style: NestedItemStyle) =
+        repository.applyNestedItemStyle(itemId, style)
 }
 
 /**
@@ -282,6 +380,13 @@ class UpdateNestedItemGuideDotColorUseCase(
 ) {
     suspend operator fun invoke(itemId: String, guideDotColor: NestedColorToken?) =
         repository.updateNestedItemGuideDotColor(itemId, guideDotColor)
+}
+
+class UpdateNestedItemGuideStyleUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, guideStyle: NestedGuideStyle) =
+        repository.updateNestedItemGuideStyle(itemId, guideStyle)
 }
 
 class UpdateNestedItemNumberingStyleUseCase(

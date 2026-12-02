@@ -1,6 +1,6 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,9 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BorderStyle
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.CheckBox
@@ -45,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,23 +62,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.cancel
 import checkit.shared.generated.resources.nested_edit_note
-import com.checkit.domain.GuideDot
+import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedSortOrder
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.CompactFlatTextField
@@ -620,312 +616,6 @@ private fun CalloutIconPicker(
     }
 }
 
-@Composable
-internal fun ColorTokenMenu(
-    icon: ImageVector,
-    selected: NestedColorToken,
-    filled: Boolean = false,
-    onSelected: (NestedColorToken) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val isColorActive = selected != NestedColorToken.Default
-    val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(32.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = if (filled) "Background color" else "Text color",
-                tint = if (isColorActive) nestedColor(selected) else subtleInactiveColor,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ColorTokenSwatches(selected = selected) {
-                expanded = false
-                onSelected(it)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ColorTokenSwatches(
-    selected: NestedColorToken,
-    modifier: Modifier = Modifier,
-    onSelected: (NestedColorToken) -> Unit
-) {
-    FlowRow(
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        maxItemsInEachRow = 7,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        NestedColorToken.entries.forEach { token ->
-            val color = nestedColor(token)
-            val isSelected = token == selected
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (token == NestedColorToken.Default) MaterialTheme.colorScheme.surfaceVariant else color
-                    )
-                    .clickable { onSelected(token) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = token.name,
-                        tint = if (token == NestedColorToken.Default) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else if (token == NestedColorToken.Default) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Default",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BorderMenu(
-    shape: NestedBorderShape,
-    style: NestedBorderStyle,
-    color: NestedColorToken,
-    width: NestedBorderWidth?,
-    onSelected: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val active = style != NestedBorderStyle.None
-    val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(32.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.BorderStyle,
-                contentDescription = "Border",
-                tint = if (active) {
-                    if (color != NestedColorToken.Default) nestedColor(color)
-                    else MaterialTheme.colorScheme.primary
-                } else {
-                    subtleInactiveColor
-                },
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Border style",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NestedBorderStyle.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == style
-                        ) {
-                            expanded = false
-                            onSelected(shape, option, color, width)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Width",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SelectableChip(
-                        label = "Inherit",
-                        selected = width == null
-                    ) {
-                        expanded = false
-                        onSelected(shape, style, color, null)
-                    }
-                    NestedBorderWidth.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == width
-                        ) {
-                            expanded = false
-                            onSelected(shape, style, color, option)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Shape",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NestedBorderShape.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == shape
-                        ) {
-                            expanded = false
-                            onSelected(option, style, color, width)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Border color",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ColorTokenSwatches(selected = color) {
-                    expanded = false
-                    onSelected(shape, style, it, width)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun GuideMenu(
-    guideDot: String?,
-    guideDotColor: NestedColorToken?,
-    numberingStyle: NestedNumberingStyle,
-    onDotChange: (String?) -> Unit,
-    onColorChange: (NestedColorToken) -> Unit,
-    onNumberingStyleChange: (NestedNumberingStyle) -> Unit,
-    onChooseEmoji: () -> Unit,
-    onChooseSymbol: () -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-    val guideTint = guideDotColor?.let { nestedColor(it) } ?: subtleInactiveColor
-    val emoji = GuideDot.emoji(guideDot)
-    val symbolKey = GuideDot.symbolKey(guideDot)
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(32.dp)
-        ) {
-            when {
-                symbolKey != null -> Icon(
-                    imageVector = AppSymbols.materialIcon(symbolKey),
-                    contentDescription = "Guide dot and color",
-                    tint = guideTint,
-                    modifier = Modifier.size(18.dp)
-                )
-                emoji != null -> Text(text = emoji, fontSize = 15.sp)
-                else -> Icon(
-                    imageVector = Icons.Outlined.EmojiEmotions,
-                    contentDescription = "Guide dot and color",
-                    tint = guideTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Dot",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SelectableChip(
-                        label = "Default dot",
-                        selected = guideDot == null
-                    ) {
-                        expanded = false
-                        onDotChange(null)
-                    }
-                    SelectableChip(
-                        label = if (emoji == null) "Choose emoji…" else "Change emoji…",
-                        selected = emoji != null
-                    ) {
-                        expanded = false
-                        onChooseEmoji()
-                    }
-                    SelectableChip(
-                        label = if (symbolKey == null) "Choose symbol…" else "Change symbol…",
-                        selected = symbolKey != null
-                    ) {
-                        expanded = false
-                        onChooseSymbol()
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Children Numbering",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NestedNumberingStyle.entries.forEach { style ->
-                        SelectableChip(
-                            label = style.label,
-                            selected = numberingStyle == style
-                        ) {
-                            expanded = false
-                            onNumberingStyleChange(style)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Color",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ColorTokenSwatches(selected = guideDotColor ?: NestedColorToken.Default) { token ->
-                    expanded = false
-                    onColorChange(token)
-                }
-            }
-        }
-    }
-}
 
 /** Bottom sheet with every AppSymbols key, used as the guide-dot symbol picker. */
 @Composable
@@ -994,28 +684,6 @@ internal fun GuideSymbolPicker(
     }
 }
 
-@Composable
-internal fun SelectableChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
 
 @Composable
 internal fun NestedItemDetailsDialog(
@@ -1241,13 +909,15 @@ internal fun NestedItemDetailsDialog(
                                 }
                         )
                         if (showing) {
+                            val currentProgress = (progress ?: 0).toFloat()
+                            val sliderState = remember(currentProgress) {
+                                SliderState(currentProgress, 99, 0f..100f)
+                            }
                             Slider(
-                                value = (progress ?: 0).toFloat(),
+                                state = sliderState,
                                 onValueChange = { value ->
                                     progress = value.roundToInt().coerceIn(0, 100)
                                 },
-                                valueRange = 0f..100f,
-                                steps = 99,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,

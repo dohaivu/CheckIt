@@ -6,9 +6,9 @@
 //  Return-in-edit commits, Shift+Return commits and adds a sibling below,
 //  Return-in-draft commits and opens the next sibling draft, Tab/Shift+Tab
 //  indent/outdent, Cmd+Up/Down move, Cmd+Left/Right outdent/indent,
-//  Cmd+Return adds a child, Shift+Return adds a sibling, Delete confirms
-//  deletion, Esc cancels. Editor actions also live in the native window
-//  toolbar.
+//  Cmd+Return adds a child, Shift+Return adds a sibling, Cmd+C/Cmd+V
+//  copy/paste the selected subtree, Delete confirms deletion, Esc cancels.
+//  Editor actions also live in the native window toolbar.
 //
 
 import SwiftUI
@@ -55,17 +55,28 @@ struct NestedListsWindowView: View {
     @State private var draftText = ""
     /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
     @State private var noteStartsInPreview = false
+    /// Trailing inspector width; clamped to the space the window can spare.
+    @State private var inspectorWidth: CGFloat = NestedListsWindowView.inspectorDefaultWidth
+    /// Editor-bar viewport width, so its controls can stay centered when they
+    /// fit and scroll instead of clipping when they don't.
+    @State private var editorBarWidth: CGFloat = 0
 
     // MARK: - Window sizing
 
     /// Smallest content size that shows all three panes without clipping:
-    /// sidebar (240) + detail (760) + inspector (350) plus the two dividers.
+    /// sidebar (200) + detail (760) + inspector (350 default) plus the two
+    /// dividers, with a little headroom. The inspector can grow beyond 350
+    /// when the window allows.
     static let minContentWidth: CGFloat = 1360
     static let minContentHeight: CGFloat = 680
     /// Default content size — wide enough to open with every pane visible.
     static let defaultContentSize = NSSize(width: 1440, height: 820)
-    private static let sidebarWidth: CGFloat = 240
-    
+    private static let sidebarWidth: CGFloat = 200
+    private static let detailMinWidth: CGFloat = 760
+    private static let inspectorDefaultWidth: CGFloat = 350
+    private static let inspectorMinWidth: CGFloat = 260
+    private static let inspectorMaxWidth: CGFloat = 520
+
     var body: some View {
         // Layout notes (this shape is deliberate; a constraint pass used to
         // loop forever and abort the app):
@@ -73,19 +84,33 @@ struct NestedListsWindowView: View {
         //    the sidebar by removing it leaves a single-child split view,
         //    which thrashes Auto Layout — so the leading child is stable and
         //    the sidebar collapses to zero width instead.
-        //  • The inspector is a plain fixed-width trailing sibling rather
-        //    than `.inspector(...)`, whose column-size negotiation also
-        //    fought the split view's constraints.
-        HStack(spacing: 0) {
-            HSplitView {
-                sidebarColumn
-                detail
-                    .frame(minWidth: 760, idealWidth: 760, maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if state.showInspector {
-                Divider()
-                NestedInspectorPane(state: state)
-                    .frame(width: 350)
+        //  • The inspector is a trailing sibling with a custom drag handle
+        //    rather than `.inspector(...)`, whose column-size negotiation
+        //    also fought the split view's constraints.
+        GeometryReader { geo in
+            let maxInspectorWidth = inspectorMaxWidth(for: geo.size.width)
+            let width = inspectorWidthBinding(maxWidth: maxInspectorWidth)
+            HStack(spacing: 0) {
+                HSplitView {
+                    sidebarColumn
+                    detail
+                        .frame(
+                            minWidth: Self.detailMinWidth,
+                            idealWidth: Self.detailMinWidth,
+                            maxWidth: .infinity,
+                            maxHeight: .infinity
+                        )
+                }
+                if state.showInspector {
+                    InspectorResizeHandle(
+                        width: width,
+                        minWidth: Self.inspectorMinWidth,
+                        maxWidth: maxInspectorWidth,
+                        defaultWidth: Self.inspectorDefaultWidth
+                    )
+                    NestedInspectorPane(state: state)
+                        .frame(width: width.wrappedValue)
+                }
             }
         }
         // Catch-all for drags that leave the outline (inspector, sidebar,
@@ -103,6 +128,11 @@ struct NestedListsWindowView: View {
             Task { @MainActor in state.attachWindow(win) }
         }))
         .onAppear { state.start() }
+        .onReceive(NotificationCenter.default.publisher(for: .nestedOpenDocument)) { note in
+            guard let id = note.object as? String, !id.isEmpty else { return }
+            NestedNavigation.shared.clearPending()
+            state.openDocument(id: id)
+        }
         .onDisappear {
             state.detachWindow()
             state.stop()
@@ -175,6 +205,25 @@ struct NestedListsWindowView: View {
                 NestedDetailsSheet(state: state, item: item)
             }
         }
+    }
+
+    // MARK: - Inspector width
+
+    /// Widest the inspector may grow while the detail pane keeps its minimum
+    /// width. The allowance covers the drag handle and the split-view divider.
+    private func inspectorMaxWidth(for totalWidth: CGFloat) -> CGFloat {
+        let sidebar = state.showSidebar ? Self.sidebarWidth : 0
+        let available = totalWidth - sidebar - Self.detailMinWidth - 4
+        return max(Self.inspectorMinWidth, min(Self.inspectorMaxWidth, available))
+    }
+
+    /// Keeps the stored width useful when the window shrinks: the value the
+    /// handle and pane see is always clamped to the current window budget.
+    private func inspectorWidthBinding(maxWidth: CGFloat) -> Binding<CGFloat> {
+        Binding(
+            get: { min(max(inspectorWidth, Self.inspectorMinWidth), maxWidth) },
+            set: { inspectorWidth = min(max($0, Self.inspectorMinWidth), maxWidth) }
+        )
     }
 
     // MARK: - Sidebar
@@ -609,9 +658,11 @@ struct NestedListsWindowView: View {
         let sel = state.selectedId
         let node = sel.flatMap { state.indexById[$0] }
         let hasCollapsible = state.hasCollapsibleItems
-        // Plain centered row (no ScrollView): the ~12 buttons fit the 760pt
-        // detail minimum, and a scroll view would pin content left.
-        return HStack(spacing: 6) {
+        // Scroll instead of clipping: the full control set is wider than the
+        // 760pt detail minimum. Measuring the viewport keeps the row centered
+        // on wide windows and lets it scroll from the left on narrow ones.
+        return ScrollView(.horizontal) {
+            HStack(spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
@@ -668,6 +719,47 @@ struct NestedListsWindowView: View {
                 }
                 .disabled(sel == nil && !state.focusSelectionEnabled)
                 .accessibilityValue(state.focusSelectionEnabled ? "On" : "Off")
+                Menu {
+                    Button {
+                        if let id = sel { state.toggleTodayFocus(id: id) }
+                    } label: {
+                        let focused = state.todayFocusIds.contains(sel ?? "")
+                        Label(
+                            focused ? "Remove from Today Focus" : "Add to Today Focus",
+                            systemImage: focused ? "minus.circle" : "plus.circle"
+                        )
+                    }
+                    .disabled(sel == nil)
+                    if !state.todayFocusItems.isEmpty {
+                        Divider()
+                        ForEach(state.todayFocusItems, id: \.id) { item in
+                            Button {
+                                state.selectTodayFocusRow(id: item.id)
+                                focusedRow = item.id
+                            } label: {
+                                Label(
+                                    item.text.isEmpty ? "Untitled item" : item.text,
+                                    systemImage: "checkmark.circle.fill"
+                                )
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("Clear Today Focus", role: .destructive) {
+                        state.clearTodayFocus()
+                    }
+                    .disabled(state.todayFocusIds.isEmpty)
+                } label: {                    
+                    Image(systemName: "sun.max")
+                        .imageScale(.medium)
+                        .tint(state.todayFocusIds.isEmpty ? Color.secondary : Color.accentColor)
+                        .frame(width: 28, height: 28)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Today Focus")
+                .accessibilityValue(state.todayFocusIds.isEmpty ? "Off" : "On")
+                .help("Today Focus: wash the marked subtrees and keep them in Working mode")
                 editorBtn("Expand All", system: "chevron.down.2", help: "Expand all (ShiftCtrl→)") {
                     state.expandAll()
                 }
@@ -717,6 +809,12 @@ struct NestedListsWindowView: View {
                     }
                     .disabled(sel == nil)
                     Button {
+                        if let id = sel { state.cutSubtree(id: id) }
+                    } label: {
+                        Label("Cut Subtree", systemImage: "scissors")
+                    }
+                    .disabled(sel == nil)
+                    Button {
                         if let id = sel { state.copySubtree(id: id) }
                     } label: {
                         Label("Copy Subtree", systemImage: "doc.on.doc.fill")
@@ -734,6 +832,31 @@ struct NestedListsWindowView: View {
                         Label("Paste Subtree +1 Week", systemImage: "calendar.badge.plus")
                     }
                     .disabled(!state.hasSubtreeClipboard)
+                    Button {
+                        if let id = sel { state.pasteLinesAsChildren(under: id) }
+                    } label: {
+                        Label("Paste Lines as Children", systemImage: "text.alignleft")
+                    }
+                    .disabled(sel == nil)
+                    Divider()
+                    Button {
+                        if let id = sel { state.copyStyle(id: id) }
+                    } label: {
+                        Label("Copy Style", systemImage: "paintbrush")
+                    }
+                    .disabled(sel == nil)
+                    Button {
+                        if let id = sel { state.pasteStyle(to: id) }
+                    } label: {
+                        Label("Paste Style", systemImage: "paintbrush.fill")
+                    }
+                    .disabled(!state.hasStyleClipboard)
+                    Button {
+                        if let id = sel { state.removeStyle(from: id) }
+                    } label: {
+                        Label("Remove Style", systemImage: "eraser")
+                    }
+                    .disabled(sel == nil)
                     Divider()
                     Button {
                         if let id = sel { state.duplicateItem(id: id) }
@@ -763,8 +886,8 @@ struct NestedListsWindowView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel("Copy, paste, and duplicate")
-                .help("Copy as Markdown (⌘C), copy and paste subtrees, or duplicate")
+                .accessibilityLabel("Copy, paste, style, and duplicate")
+                .help("Copy/paste subtrees (⌘C / ⌘V), copy/paste/remove style, copy as Markdown, or duplicate")
                 Menu {
                     Button {
                         state.moveSelectedToTop()
@@ -893,9 +1016,16 @@ struct NestedListsWindowView: View {
                     .frame(width: 220)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
+            .frame(minWidth: editorBarWidth, alignment: .center)
+        }
+        .scrollIndicators(.automatic)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            editorBarWidth = width
+        }
     }
 
     private func editorBtn(
@@ -921,8 +1051,15 @@ struct NestedListsWindowView: View {
         Divider().frame(height: 18)
     }
 
-    /// Row note-preview line counts offered in the editor bar; 0 = unlimited.
-    private let noteLineOptions = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 0]
+    /// Row note-preview line counts offered in the editor bar. 0 shows the note
+    /// icon only, -1 is unlimited, positive values cap the preview.
+    private let noteLineOptions = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, -1]
+
+    private func noteLinesLabel(_ n: Int) -> String {
+        if n == 0 { return "None (icon only)" }
+        if n < 0 { return "Unlimited" }
+        return "\(n) line\(n == 1 ? "" : "s")"
+    }
 
     /// Editor-bar control for how many lines of a row's note preview are
     /// drawn (`NestedRowView` applies it as `lineLimit`). Persisted on state.
@@ -933,14 +1070,14 @@ struct NestedListsWindowView: View {
                     get: { state.noteLineLimit == n },
                     set: { if $0 { state.noteLineLimit = n } }
                 )) {
-                    Text(n == 0 ? "Unlimited" : "\(n) line\(n == 1 ? "" : "s")")
+                    Text(noteLinesLabel(n))
                 }
             }
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "text.alignleft")
                     .imageScale(.medium)
-                Text(state.noteLineLimit == 0 ? "∞" : "\(state.noteLineLimit)")
+                Text(state.noteLineLimit == 0 ? "—" : state.noteLineLimit < 0 ? "∞" : "\(state.noteLineLimit)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -949,7 +1086,7 @@ struct NestedListsWindowView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .accessibilityLabel("Note preview lines")
-        .help("Lines of each row's note preview")
+        .help("Lines of each row's note preview (None hides the preview)")
     }
 
     // MARK: - Outline list + keyboard
@@ -1027,7 +1164,8 @@ struct NestedListsWindowView: View {
                                 isSelected: state.selectedId == row.id,
                                 noteLineLimit: state.noteLineLimit,
                                 focusTier: state.focusSnapshot.tier(for: row),
-                                selectionBranch: state.selectionBranch
+                                selectionBranch: state.selectionBranch,
+                                todayFocusRanges: state.todayFocusRanges
                             )
                             .equatable()
                             // Outside the row so dimming the dragged source
@@ -1066,6 +1204,16 @@ struct NestedListsWindowView: View {
                                 state.startEdit(id: row.id)
                             } label: {
                                 Label("Edit", systemImage: "pencil")
+                            }
+                            Button {
+                                state.toggleTodayFocus(id: row.id)
+                            } label: {
+                                Label(
+                                    state.todayFocusIds.contains(row.id)
+                                        ? "Remove from Today Focus"
+                                        : "Add to Today Focus",
+                                    systemImage: "scope"
+                                )
                             }
                             Button {
                                 state.startAddChild(of: row.id)
@@ -1135,6 +1283,11 @@ struct NestedListsWindowView: View {
                                 }
                             }
                             Button {
+                                state.cutSubtree(id: row.id)
+                            } label: {
+                                Label("Cut Subtree", systemImage: "scissors")
+                            }
+                            Button {
                                 state.copySubtree(id: row.id)
                             } label: {
                                 Label("Copy Subtree", systemImage: "doc.on.doc.fill")
@@ -1145,6 +1298,28 @@ struct NestedListsWindowView: View {
                                 Label("Paste Subtree", systemImage: "doc.on.clipboard")
                             }
                             .disabled(!state.hasSubtreeClipboard)
+                            Button {
+                                state.pasteLinesAsChildren(under: row.id)
+                            } label: {
+                                Label("Paste Lines as Children", systemImage: "text.alignleft")
+                            }
+                            Divider()
+                            Button {
+                                state.copyStyle(id: row.id)
+                            } label: {
+                                Label("Copy Style", systemImage: "paintbrush")
+                            }
+                            Button {
+                                state.pasteStyle(to: row.id)
+                            } label: {
+                                Label("Paste Style", systemImage: "paintbrush.fill")
+                            }
+                            .disabled(!state.hasStyleClipboard)
+                            Button {
+                                state.removeStyle(from: row.id)
+                            } label: {
+                                Label("Remove Style", systemImage: "eraser")
+                            }
                             Divider()
                             Button {
                                 state.selectedId = row.id
@@ -1166,7 +1341,10 @@ struct NestedListsWindowView: View {
                                 if state.editingId != nil && state.editingId != row.id {
                                     state.commitEditing()
                                 }
-                                state.select(id: row.id)
+                                
+                                state.draft = nil
+                                state.editingId = nil
+                                state.selectedId = row.id
                                 state.showDeleteConfirm = true
                             } label: {
                                 Label("Delete", systemImage: "trash")
@@ -1262,18 +1440,39 @@ struct NestedListsWindowView: View {
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
                 self.handleOutlineArrowKey(press)
             }
-            .onKeyPress(keys: [.delete, .deleteForward]) { _ in
-                guard state.editingId == nil, state.selectedId != nil else { return .ignored }
+            // AppKit delivers the Delete (backspace) key as a delete command
+            // and as U+007F, while `KeyEquivalent.delete` is U+0008, so
+            // `onKeyPress(.delete)` alone never matches. Handle the command
+            // for backspace and match the raw character/forward-delete too.
+            .onDeleteCommand {
+                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return }
+                state.showDeleteConfirm = true
+            }
+            .onKeyPress(keys: [KeyEquivalent("\u{7F}"), .delete, .deleteForward]) { _ in
+                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.showDeleteConfirm = true
                 return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("c"), KeyEquivalent("C")]) { press in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+                guard !searchFocused,
+                      state.editingId == nil, state.draft == nil,
+                      let id = state.selectedId else { return .ignored }
                 if press.modifiers.contains(.command) {
-                    state.copySelectedAsMarkdown()
+                    // The outline is not a text field: ⌘C copies the structural
+                    // subtree (ids, styles, dates, tags). Markdown copy stays in
+                    // the editor-bar menu.
+                    state.copySubtree(id: id)
                     return .handled
                 }
                 return .ignored
+            }
+            .onKeyPress(keys: [KeyEquivalent("v"), KeyEquivalent("V")]) { press in
+                guard press.modifiers.contains(.command),
+                      !searchFocused,
+                      state.editingId == nil, state.draft == nil,
+                      state.hasSubtreeClipboard else { return .ignored }
+                state.pasteSubtree(under: state.selectedId)
+                return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("n"), KeyEquivalent("N")]) { press in
                 guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
@@ -1462,7 +1661,7 @@ struct NestedListsWindowView: View {
                         (["⌘⌥I"], "Toggle inspector"),
                         (["⌘⌃S"], "Toggle sidebar"),
                         (["⌘=", "⌘-"], "Zoom in / out"),
-                        (["⌘C"], "Copy as Markdown"),
+                        (["⌘C", "⌘V"], "Copy / paste subtree"),
                         (["?"], "This cheat sheet"),
                     ])
                 }
@@ -1740,5 +1939,71 @@ struct WindowAccessor: NSViewRepresentable {
     }
     func updateNSView(_ nsView: WindowReportView, context: Context) {
         nsView.onWindow = onWindow
+    }
+}
+
+/// Draggable seam for the trailing inspector. The visible 1 pt rule sits in
+/// an 8 pt hit target so the cursor can grab it without a wider visual line.
+private struct InspectorResizeHandle: View {
+    @Binding var width: CGFloat
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+    let defaultWidth: CGFloat
+
+    @State private var dragStartWidth: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1)
+            .frame(width: 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                // Balance the cursor push/pop ourselves; `onHover` can stop
+                // firing when the inspector closes under the pointer.
+                guard inside != hovering else { return }
+                hovering = inside
+                if inside {
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .onDisappear {
+                if hovering {
+                    hovering = false
+                    NSCursor.pop()
+                }
+            }
+            .gesture(
+                // Global coordinates keep the translation steady even though
+                // the handle itself moves while the width changes.
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartWidth ?? width
+                        if dragStartWidth == nil { dragStartWidth = start }
+                        width = min(max(start - value.translation.width, minWidth), maxWidth)
+                    }
+                    .onEnded { _ in dragStartWidth = nil }
+            )
+            .onTapGesture(count: 2) {
+                width = defaultWidth
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Resize inspector")
+            .accessibilityValue(Text("\(Int(width)) points wide"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    width = min(width + 20, maxWidth)
+                case .decrement:
+                    width = max(width - 20, minWidth)
+                @unknown default:
+                    break
+                }
+            }
+            .help("Drag to resize the inspector; double-click to reset")
     }
 }

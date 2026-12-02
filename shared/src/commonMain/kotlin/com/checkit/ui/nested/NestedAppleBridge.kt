@@ -1,40 +1,51 @@
 package com.checkit.ui.nested
 
 import com.checkit.domain.MetricItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedSortOrder
-import com.checkit.domain.MoveDestinations
-import com.checkit.domain.NestedDatePreset
-import com.checkit.domain.NestedDateWindow
-import com.checkit.domain.NestedRollingPreset
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.NestedOutlineProjection
-import com.checkit.domain.NestedTextStyle
-import com.checkit.domain.computeNestedInsertPosition
-import com.checkit.domain.filterNestedTreeWithContext
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedItemStyle
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.MoveDestinations
+import com.checkit.domain.nested.FocusRow
+import com.checkit.domain.nested.NestedDatePreset
+import com.checkit.domain.nested.NestedDateWindow
+import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.nested.buildNestedFocusRows
+import com.checkit.domain.nested.NestedFocusSource
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.parseNestedPastedOutline
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.computeNestedInsertPosition
+import com.checkit.domain.nested.filterNestedTreeWithContext
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.ui.isValidForSave
 import com.checkit.ui.tasks.PredefinedLabels
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
+import com.checkit.domain.usecase.CopyNestedItemStyleUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
+import com.checkit.domain.usecase.InsertNestedOutlineUseCase
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
+import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
 import com.checkit.domain.usecase.ObserveNestedDocumentsUseCase
 import com.checkit.domain.usecase.ObserveNestedTagsUseCase
@@ -54,9 +65,10 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.usecase.UpdateNestedItemLabelUseCase
 import com.checkit.domain.usecase.UpdateNestedItemMetricSettingsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNoteUseCase
@@ -119,6 +131,7 @@ class NestedAppleHelper(
     private val deleteDocument: DeleteNestedDocumentUseCase,
     private val reorderDocumentsUseCase: ReorderNestedDocumentsUseCase,
     private val addItem: AddNestedItemUseCase,
+    private val insertOutline: InsertNestedOutlineUseCase,
     private val updateItemText: UpdateNestedItemTextUseCase,
     private val updateItemNote: UpdateNestedItemNoteUseCase,
     private val updateItemLabel: UpdateNestedItemLabelUseCase,
@@ -131,6 +144,7 @@ class NestedAppleHelper(
     private val updateItemPriority: UpdateNestedItemPriorityUseCase,
     private val updateItemGuideDot: UpdateNestedItemGuideDotUseCase,
     private val updateItemGuideDotColor: UpdateNestedItemGuideDotColorUseCase,
+    private val updateItemGuideStyle: UpdateNestedItemGuideStyleUseCase,
     private val updateItemNumberingStyle: UpdateNestedItemNumberingStyleUseCase,
     private val updateDocumentNumberingStyle: UpdateNestedDocumentNumberingStyleUseCase,
     private val updateItemTags: UpdateNestedItemTagsUseCase,
@@ -144,9 +158,13 @@ class NestedAppleHelper(
     private val moveItems: MoveNestedItemsUseCase,
     private val deleteItems: DeleteNestedItemsUseCase,
     private val copySubtreeUseCase: CopyNestedSubtreeUseCase,
+    private val cutSubtreeUseCase: CutNestedSubtreeUseCase,
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
+    private val styleClipboard: NestedStyleClipboard,
+    private val copyStyle: CopyNestedItemStyleUseCase,
+    private val applyStyle: ApplyNestedItemStyleUseCase,
     private val exportDocumentJsonUseCase: ExportNestedDocumentJsonUseCase,
     private val importDocumentJsonUseCase: ImportNestedDocumentJsonUseCase,
 ) {
@@ -229,6 +247,45 @@ class NestedAppleHelper(
             val (resolvedParent, position) = computeNestedInsertPosition(items, anchor, parent)
             val id = runCatching { addItem(documentId, resolvedParent, trimmed, position) }.getOrNull() ?: ""
             onDone(id)
+        }
+    }
+
+    /**
+     * Creates one item per parsed pasted outline row (see
+     * [parseNestedPastedOutline]) as the last child of [parentId], or at the
+     * document root when [parentId] is blank. Bullet indentation becomes real
+     * nesting, `[ ]`/`[x]` become checkboxes, and the rows are written in one
+     * transaction so a multi-level paste arrives as a subtree. Expands a
+     * collapsed target so the new rows are visible. [onDone] receives the
+     * inserted row count.
+     */
+    fun addChildItems(
+        documentId: String,
+        parentId: String,
+        text: String,
+        onDone: (Int) -> Unit,
+    ) {
+        val rows = parseNestedPastedOutline(text)
+        val parent: String? = parentId.takeIf { it.isNotEmpty() }
+        if (rows.isEmpty()) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            val count = runCatching {
+                insertOutline(
+                    documentId = documentId,
+                    parentId = parent,
+                    rows = rows,
+                    currentItems = latestTrees[documentId]?.flatItems.orEmpty()
+                )
+            }.getOrDefault(0)
+            if (count > 0 && parent != null &&
+                latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
+            ) {
+                runCatching { toggleCollapsedUseCase(parent) }
+            }
+            onDone(count)
         }
     }
 
@@ -376,6 +433,12 @@ class NestedAppleHelper(
                 )
             }
         }
+    }
+
+    /** Vertical guide stroke style; unknown names are ignored. */
+    fun updateGuideStyleByName(itemId: String, styleName: String) {
+        val style = runCatching { NestedGuideStyle.valueOf(styleName) }.getOrNull() ?: return
+        scope.launch { runCatching { updateItemGuideStyle(itemId, style) } }
     }
 
     /** Sets numbering style for the row's direct children. */
@@ -567,6 +630,24 @@ class NestedAppleHelper(
     }
 
     /**
+     * Cuts [itemId]'s subtree in [documentId] into the shared clipboard by
+     * deleting the source rows. A later paste in any document completes the
+     * move. [onDone] receives the cut row count (0 on failure), on the Main
+     * thread.
+     */
+    fun cutSubtree(documentId: String, itemId: String, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        if (tree == null) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            val clip = runCatching { cutSubtreeUseCase(tree, itemId) }.getOrNull()
+            onDone(clip?.itemCount ?: 0)
+        }
+    }
+
+    /**
      * Pastes the clipboard's subtree as the last child of [parentId], or at
      * the document root when [parentId] is blank. Expands a collapsed target
      * so the paste is visible. [onDone] receives the inserted row count.
@@ -590,7 +671,38 @@ class NestedAppleHelper(
         }
     }
 
-    private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.NestedItemMove>) {
+    // --- Style clipboard (copy/paste/remove visual formatting) ---
+
+    /** True when the shared in-memory clipboard holds a copied style. */
+    fun canPasteStyle(): Boolean = styleClipboard.style.value != null
+
+    /**
+     * Snapshots [itemId]'s visual style (text style/colors, border, callout,
+     * guide dot/color/style) into the shared clipboard. Content and numbering
+     * are not included, matching [NestedItemStyle]. Returns false when the
+     * item is unknown.
+     */
+    fun captureItemStyle(itemId: String): Boolean {
+        val item = latestTrees.values.asSequence()
+            .mapNotNull { it.itemById[itemId] }
+            .firstOrNull()
+            ?: return false
+        copyStyle(item)
+        return true
+    }
+
+    /** Overwrites [itemId]'s visual style with the clipboard's style. */
+    fun pasteItemStyle(itemId: String) {
+        val style = styleClipboard.style.value ?: return
+        scope.launch { runCatching { applyStyle(itemId, style) } }
+    }
+
+    /** Clears every visual override on [itemId]. */
+    fun removeItemStyle(itemId: String) {
+        scope.launch { runCatching { applyStyle(itemId, NestedItemStyle.Default) } }
+    }
+
+    private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val items = latestTrees[documentId]?.flatItems ?: return
         val moves = planner(items)
         if (moves.isEmpty()) return
@@ -705,7 +817,8 @@ object NestedAppleBridge {
         windowStartEpochDays: Int = Int.MIN_VALUE,
         windowEndEpochDays: Int = Int.MIN_VALUE,
         overdueBeforeEpochDays: Int = Int.MIN_VALUE,
-        todayEpochDays: Int = Int.MIN_VALUE
+        todayEpochDays: Int = Int.MIN_VALUE,
+        forceIncludeIds: List<String> = emptyList()
     ): NestedOutlineProjection {
         val hasWindow =
             windowStartEpochDays != Int.MIN_VALUE && windowEndEpochDays != Int.MIN_VALUE
@@ -720,9 +833,27 @@ object NestedAppleBridge {
                 ?.let(LocalDate::fromEpochDays),
             today = todayEpochDays
                 .takeIf { it != Int.MIN_VALUE }
-                ?.let(LocalDate::fromEpochDays)
+                ?.let(LocalDate::fromEpochDays),
+            forceIncludeIds = forceIncludeIds.toSet()
         )
     }
+
+    /**
+     * macOS menu-bar focus projection: high-priority subtrees, Today Focus
+     * marks, or both, flattened for the popover. Keeping it here means Swift
+     * never reimplements the promotion/limit/dedupe rules.
+     */
+    fun nestedFocusRows(
+        roots: List<NestedItemNode>,
+        maxDepth: Int,
+        todayFocusIds: List<String>,
+        sourceKeys: List<String>
+    ): List<FocusRow> = buildNestedFocusRows(
+        roots = roots,
+        maxDepth = maxDepth,
+        sources = NestedFocusSource.setFromKeys(sourceKeys),
+        todayFocusIds = todayFocusIds.toSet()
+    )
 
     /**
      * Resolves a [NestedDatePreset] name for Swift using the device-local

@@ -1,6 +1,6 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedNumberingStyle
+import com.checkit.domain.nested.NestedNumberingStyle
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,9 +43,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ControlPointDuplicate
 import androidx.compose.material.icons.filled.DateRange
@@ -52,15 +53,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileCopy
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.FormatColorFill
-import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Today
@@ -114,6 +111,11 @@ import checkit.shared.generated.resources.nested_collapse_all
 import checkit.shared.generated.resources.nested_duplicate
 import checkit.shared.generated.resources.nested_expand_all
 import checkit.shared.generated.resources.nested_focus_selection
+import checkit.shared.generated.resources.nested_today_focus
+import checkit.shared.generated.resources.nested_add_to_today_focus
+import checkit.shared.generated.resources.nested_remove_from_today_focus
+import checkit.shared.generated.resources.nested_clear_today_focus
+import checkit.shared.generated.resources.nested_untitled_item
 import checkit.shared.generated.resources.nested_indent
 import checkit.shared.generated.resources.nested_move_down
 import checkit.shared.generated.resources.nested_move_up
@@ -121,23 +123,24 @@ import checkit.shared.generated.resources.nested_outdent
 import checkit.shared.generated.resources.nested_root
 import checkit.shared.generated.resources.nested_zoom_in
 import checkit.shared.generated.resources.nested_zoom_out
-import com.checkit.domain.GuideDot
-import com.checkit.domain.NestedDateFilter
-import com.checkit.domain.NestedDatePreset
-import com.checkit.domain.NestedRollingPreset
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedDateFilter
+import com.checkit.domain.nested.NestedDatePreset
+import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
-import com.checkit.domain.matchesFocus
-import com.checkit.domain.moveDestinations
+import com.checkit.domain.nested.matchesFocus
+import com.checkit.domain.nested.moveDestinations
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.DatePicker
 import com.checkit.ui.components.EmojiPicker
@@ -257,7 +260,7 @@ internal fun BreadcrumbBar(
 private val NestedMenuItemHeight = 40.dp
 
 @Composable
-private fun NestedMenuItem(
+internal fun NestedMenuItem(
     label: String,
     icon: ImageVector? = null,
     enabled: Boolean = true,
@@ -302,6 +305,7 @@ internal fun NestedFormattingBar(
     onPriorityChange: (TaskPriority) -> Unit,
     onGuideDotChange: (String?) -> Unit,
     onGuideDotColorChange: (NestedColorToken?) -> Unit,
+    onGuideStyleChange: (NestedGuideStyle) -> Unit,
     onNumberingStyleChange: (NestedNumberingStyle) -> Unit,
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
@@ -312,14 +316,10 @@ internal fun NestedFormattingBar(
     onSetChecked: (Boolean) -> Unit,
     onManageDetails: () -> Unit
 ) {
-    var priorityExpanded by remember { mutableStateOf(false) }
-    var styleExpanded by remember { mutableStateOf(false) }
     var showEmojiPicker by remember { mutableStateOf(false) }
     var showSymbolPicker by remember { mutableStateOf(false) }
     var showDateDialog by remember { mutableStateOf(false) }
     var showLabelDialog by remember { mutableStateOf(false) }
-    var calloutExpanded by remember { mutableStateOf(false) }
-    var showCalloutTitleDialog by remember { mutableStateOf(false) }
     val subtleInactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
 
     Surface(
@@ -340,71 +340,20 @@ internal fun NestedFormattingBar(
             horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally)
         ) {
             // Group 1: Typography & Style
-            val hasCustomStyle = item.textStyle != NestedTextStyle.Body || item.checkboxEnabled
-            Box {
-                IconButton(
-                    onClick = { styleExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FormatSize,
-                        contentDescription = "Text style",
-                        tint = if (hasCustomStyle) MaterialTheme.colorScheme.primary else subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(expanded = styleExpanded, onDismissRequest = { styleExpanded = false }) {
-                    NestedTextStyle.entries.forEach { style ->
-                        NestedMenuItem(
-                            label = style.name,
-                            modifier = if (style == item.textStyle) {
-                                Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                            } else {
-                                Modifier
-                            },
-                            onClick = {
-                                styleExpanded = false
-                                onFormattingChange(style, item.textColor, item.backgroundColor)
-                            }
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
-                    NestedMenuItem(
-                        label = "Checkbox",
-                        modifier = if (item.checkboxEnabled) {
-                            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                        } else {
-                            Modifier
-                        },
-                        onClick = {
-                            styleExpanded = false
-                            onToggleCheckbox()
-                        }
-                    )
-                    NestedMenuItem(
-                        label = "Add checkbox for children",
-                        enabled = hasChildren,
-                        onClick = {
-                            styleExpanded = false
-                            onEnableCheckboxForChildren()
-                        }
-                    )
-                }
-            }
+            NestedTypographyMenu(
+                item = item,
+                hasChildren = hasChildren,
+                onFormattingChange = onFormattingChange,
+                onToggleCheckbox = onToggleCheckbox,
+                onEnableCheckboxForChildren = onEnableCheckboxForChildren
+            )
 
-            ColorTokenMenu(
-                icon = Icons.Default.FormatColorText,
-                selected = item.textColor
-            ) { token -> onFormattingChange(item.textStyle, token, item.backgroundColor) }
-
-            ColorTokenMenu(
-                icon = Icons.Default.FormatColorFill,
-                selected = item.backgroundColor,
-                filled = true
-            ) { token -> onFormattingChange(item.textStyle, item.textColor, token) }
+            ColorPairMenu(
+                textColor = item.textColor,
+                backgroundColor = item.backgroundColor,
+                onTextColor = { token -> onFormattingChange(item.textStyle, token, item.backgroundColor) },
+                onBackgroundColor = { token -> onFormattingChange(item.textStyle, item.textColor, token) }
+            )
 
             BorderMenu(
                 shape = item.borderShape,
@@ -413,122 +362,23 @@ internal fun NestedFormattingBar(
                 width = item.borderWidth
             ) { shape, style, color, width -> onBorderChange(shape, style, color, width) }
 
-            val calloutSpec = item.callout.spec()
-            Box {
-                IconButton(
-                    onClick = { calloutExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = nestedCalloutIcon(item.callout),
-                        contentDescription = "Callout",
-                        tint = calloutSpec?.accent?.let { nestedColor(it) } ?: subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = calloutExpanded,
-                    onDismissRequest = { calloutExpanded = false }
-                ) {
-                    Text(
-                        text = "Callout",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                    NestedCalloutStyle.entries.forEach { style ->
-                        NestedMenuItem(
-                            label = style.displayName(),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = nestedCalloutIcon(style),
-                                    contentDescription = null,
-                                    tint = style.spec()?.accent?.let { nestedColor(it) }
-                                        ?: subtleInactiveColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            trailingIcon = if (style == item.callout) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                onCalloutChange(
-                                    style,
-                                    if (style == NestedCalloutStyle.None) null else item.calloutTitle,
-                                    if (style == NestedCalloutStyle.None) null else item.calloutIcon
-                                )
-                            }
-                        )
-                    }
-                    if (item.callout != NestedCalloutStyle.None) {
-                        HorizontalDivider()
-                        Text(
-                            text = "Layout",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                        val activeLayout = item.calloutLayout ?: item.callout.spec()?.layout
-                        NestedCalloutLayout.entries.forEach { layout ->
-                            NestedMenuItem(
-                                label = layout.name,
-                                trailingIcon = if (layout == activeLayout) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else null,
-                                onClick = {
-                                    calloutExpanded = false
-                                    onCalloutLayoutChange(
-                                        if (layout == item.callout.spec()?.layout) null else layout
-                                    )
-                                }
-                            )
-                        }
-                        HorizontalDivider()
-                        NestedMenuItem(
-                            label = "Title & icon…",
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.EditNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                showCalloutTitleDialog = true
-                            }
-                        )
-                        NestedMenuItem(
-                            label = "Reset to callout defaults",
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                calloutExpanded = false
-                                onCalloutReset()
-                            }
-                        )
-                    }
-                }
-            }
+            NestedCalloutMenu(
+                item = item,
+                onCalloutChange = onCalloutChange,
+                onCalloutLayoutChange = onCalloutLayoutChange,
+                onCalloutReset = onCalloutReset
+            )
 
             // Guide dot and color in one menu: dot owns the row's dot
             // (parents keep the ring); color owns the connector and spine.
             GuideMenu(
                 guideDot = item.guideDot,
                 guideDotColor = item.guideDotColor,
+                guideStyle = item.guideStyle,
                 numberingStyle = item.numberingStyle,
                 onDotChange = { emoji -> onGuideDotChange(emoji) },
                 onColorChange = { token -> onGuideDotColorChange(token.takeIf { it != NestedColorToken.Default }) },
+                onGuideStyleChange = onGuideStyleChange,
                 onNumberingStyleChange = onNumberingStyleChange,
                 onChooseEmoji = { showEmojiPicker = true },
                 onChooseSymbol = { showSymbolPicker = true }
@@ -542,39 +392,10 @@ internal fun NestedFormattingBar(
             )
 
             // Group 2: Metadata (Priority, Date Range, Tags)
-            val hasPriority = item.priority != TaskPriority.None
-            Box {
-                IconButton(
-                    onClick = { priorityExpanded = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = "Priority",
-                        tint = if (hasPriority) priorityColor(item.priority) else subtleInactiveColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(expanded = priorityExpanded, onDismissRequest = { priorityExpanded = false }) {
-                    TaskPriority.entries.forEach { priority ->
-                        NestedMenuItem(
-                            label = priority.name,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Flag,
-                                    contentDescription = null,
-                                    tint = priorityColor(priority),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                priorityExpanded = false
-                                onPriorityChange(priority)
-                            }
-                        )
-                    }
-                }
-            }
+            NestedPriorityMenu(
+                selected = item.priority,
+                onPriorityChange = onPriorityChange
+            )
 
             val hasLabel = !item.label.isNullOrBlank()
             IconButton(
@@ -787,20 +608,6 @@ internal fun NestedFormattingBar(
             onSave = { label ->
                 onLabelChange(label)
                 showLabelDialog = false
-            }
-        )
-    }
-
-    if (showCalloutTitleDialog) {
-        NestedCalloutTitleDialog(
-            initialTitle = item.calloutTitle,
-            defaultTitle = item.callout.displayName(),
-            initialIcon = item.calloutIcon,
-            defaultIconKey = item.callout.spec()?.iconKey ?: "info",
-            onDismiss = { showCalloutTitleDialog = false },
-            onSave = { title, icon ->
-                onCalloutChange(item.callout, title, icon)
-                showCalloutTitleDialog = false
             }
         )
     }
@@ -1102,6 +909,8 @@ private fun NestedDatePreset.displayLabel(): String = when (this) {
 internal fun NestedDisplayTypeMenu(
     selected: NestedDisplayType,
     onSelect: (NestedDisplayType) -> Unit,
+    notePreviewLines: Int,
+    onSelectNotePreviewLines: (Int) -> Unit,
     rootNumberingStyle: NestedNumberingStyle,
     onSelectRootNumberingStyle: (NestedNumberingStyle) -> Unit
 ) {
@@ -1164,7 +973,10 @@ internal fun NestedDisplayTypeMenu(
                             .heightIn(min = 36.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(8.dp),
+                            modifier = Modifier
+                                .padding(8.dp)
+                                .heightIn(max = 460.dp)
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             FlowRow(
@@ -1201,6 +1013,29 @@ internal fun NestedDisplayTypeMenu(
                                         label = style.label,
                                         selected = rootNumberingStyle == style,
                                         onClick = { onSelectRootNumberingStyle(style) }
+                                    )
+                                }
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "Note Preview",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                // 0 = icon only, -1 = unlimited, else a line cap.
+                                NestedNotePreviewOptions.forEach { lines ->
+                                    ViewOptionChip(
+                                        icon = Icons.Default.EditNote,
+                                        label = nestedNotePreviewCompactLabel(lines),
+                                        selected = notePreviewLines == lines,
+                                        onClick = { onSelectNotePreviewLines(lines) }
                                     )
                                 }
                             }
@@ -1245,6 +1080,7 @@ internal fun EditorToolbar(
     onAddToDailyPlan: () -> Unit,
     onCopyToTask: () -> Unit,
     onCopySubtree: () -> Unit,
+    onCutSubtree: () -> Unit,
     onPasteSubtree: (dateOffsetDays: Int) -> Unit,
     onDuplicate: (dateOffsetDays: Int, clearDates: Boolean) -> Unit,
     canPasteSubtree: Boolean,
@@ -1252,7 +1088,10 @@ internal fun EditorToolbar(
     onSortChildren: () -> Unit,
     onMoveTo: () -> Unit,
     focusSelectionEnabled: Boolean,
-    onToggleFocusSelection: () -> Unit
+    onToggleFocusSelection: () -> Unit,
+    onToggleTodayFocus: () -> Unit,
+    onClearTodayFocus: () -> Unit,
+    onJumpToTodayFocus: (String) -> Unit
 ) {
     val hasSelection = state.selectedItemId != null
     val selectedNode = state.selectedItemId?.let { id -> state.tree.nodeById[id] }
@@ -1265,6 +1104,12 @@ internal fun EditorToolbar(
     val canAddSibling = hasSelection && (selectedNode?.item?.parentId != null)
     val hasCollapsible = state.tree.nodeById.values.any { it.hasChildren }
     var showMore by remember { mutableStateOf(false) }
+    var showTodayFocus by remember { mutableStateOf(false) }
+    val todayFocusIds = state.todayFocusIds
+    val selectedInTodayFocus = state.selectedItemId?.let { it in todayFocusIds } == true
+    val todayFocusItems = remember(todayFocusIds, state.tree) {
+        state.tree.flatItems.filter { it.id in todayFocusIds }
+    }
 
     Column {
         Row(
@@ -1286,6 +1131,54 @@ internal fun EditorToolbar(
                 enabled = hasSelection || focusSelectionEnabled,
                 onCheckedChange = { onToggleFocusSelection() }
             )
+            Box {
+                ToolbarToggleButton(
+                    icon = Icons.Default.Today,
+                    label = stringResource(Res.string.nested_today_focus),
+                    checked = todayFocusIds.isNotEmpty(),
+                    enabled = true,
+                    onCheckedChange = { showTodayFocus = true }
+                )
+                DropdownMenu(
+                    expanded = showTodayFocus,
+                    onDismissRequest = { showTodayFocus = false }
+                ) {
+                    NestedMenuItem(
+                        label = stringResource(
+                            if (selectedInTodayFocus) Res.string.nested_remove_from_today_focus
+                            else Res.string.nested_add_to_today_focus
+                        ),
+                        icon = if (selectedInTodayFocus) Icons.Default.Delete else Icons.Default.Add,
+                        enabled = hasSelection
+                    ) {
+                        showTodayFocus = false
+                        onToggleTodayFocus()
+                    }
+                    if (todayFocusItems.isNotEmpty()) {
+                        HorizontalDivider()
+                        todayFocusItems.forEach { item ->
+                            NestedMenuItem(
+                                label = item.text.ifBlank {
+                                    stringResource(Res.string.nested_untitled_item)
+                                },
+                                icon = Icons.Default.CenterFocusStrong
+                            ) {
+                                showTodayFocus = false
+                                onJumpToTodayFocus(item.id)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    NestedMenuItem(
+                        label = stringResource(Res.string.nested_clear_today_focus),
+                        icon = Icons.Default.Delete,
+                        enabled = todayFocusIds.isNotEmpty()
+                    ) {
+                        showTodayFocus = false
+                        onClearTodayFocus()
+                    }
+                }
+            }
             ToolbarButton(Icons.Default.UnfoldMore, stringResource(Res.string.nested_expand_all), hasCollapsible, onExpandAll)
             ToolbarButton(Icons.Default.UnfoldLess, stringResource(Res.string.nested_collapse_all), hasCollapsible, onCollapseAll)
 
@@ -1341,6 +1234,9 @@ internal fun EditorToolbar(
                     }
                     NestedMenuItem("Copy to Task", Icons.Default.ContentCopy, hasSelection) {
                         showMore = false; onCopyToTask()
+                    }
+                    NestedMenuItem("Cut subtree", Icons.Default.ContentCut, hasSelection) {
+                        showMore = false; onCutSubtree()
                     }
                     NestedMenuItem("Copy subtree", Icons.Default.FileCopy, hasSelection) {
                         showMore = false; onCopySubtree()
@@ -1412,16 +1308,7 @@ internal fun ToolbarToggleButton(
         checked = checked,
         onCheckedChange = onCheckedChange,
         enabled = enabled,
-        modifier = Modifier
-            .size(30.dp)
-            .background(
-                if (checked) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
-                } else {
-                    Color.Transparent
-                },
-                CircleShape
-            )
+        modifier = Modifier.size(30.dp)
     ) {
         Icon(
             imageVector = icon,

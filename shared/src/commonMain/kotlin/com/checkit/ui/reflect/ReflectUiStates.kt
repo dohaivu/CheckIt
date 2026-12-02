@@ -1,16 +1,16 @@
 package com.checkit.ui.reflect
 
 import com.checkit.domain.MetricItem
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.DailyTagRollup
-import com.checkit.domain.DoneItemSummary
-import com.checkit.domain.FocusPeriod
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.DailyTagRollup
+import com.checkit.domain.reflect.DoneItemSummary
+import com.checkit.domain.reflect.FocusPeriod
+import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineLog
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineLog
 
 import com.checkit.ui.components.ReportPeriod
 import com.checkit.ui.firstDayOfMonth

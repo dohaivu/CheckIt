@@ -1,11 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import com.checkit.notifications.SprintNotificationScheduler
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +11,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SprintManagerTest {
@@ -65,14 +67,14 @@ class SprintManagerTest {
 
         // Jump almost to the end in one wall-clock step.
         env.clock.advanceBy(9_500)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val running = assertIs<SprintState.Running>(env.manager.state.value)
         assertEquals(1, running.remainingSeconds)
 
         env.clock.advanceBy(600)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val finished = assertIs<SprintState.Finished>(env.manager.state.value)
@@ -119,6 +121,72 @@ class SprintManagerTest {
         assertEquals(45, finished.elapsedSeconds)
     }
 
+    @Test
+    fun startSprintWithInitialElapsedSecondsPreservesStartTimeAndRemainingDuration() = runTest {
+        val env = createEnv()
+        val originalStart = 500_000L // 500 seconds ago (includes pause/dialog wait)
+        assertTrue(
+            env.manager.startSprint(
+                taskId = "t1",
+                dailyPlanItemId = "p1",
+                description = "Deep Work",
+                durationSeconds = 1500,
+                isPomodoro = true,
+                startTimeEpochMillis = originalStart,
+                initialElapsedSeconds = 300
+            )
+        )
+
+        val running = assertIs<SprintState.Running>(env.manager.state.value)
+        assertEquals(1500, running.totalSeconds)
+        assertEquals(1200, running.remainingSeconds)
+        assertEquals(originalStart, running.startTimeEpochMillis)
+        assertEquals(1_000_000L + 1_200_000L, running.endsAtEpochMillis)
+
+        env.clock.advanceBy(1_200_000L)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        val finished = assertIs<SprintState.Finished>(env.manager.state.value)
+        assertEquals(1500, finished.elapsedSeconds)
+        assertEquals(originalStart, finished.startTimeEpochMillis)
+    }
+
+    @Test
+    fun dismissFinishedTransitionsToIdleAndCancelsNotification() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+        assertEquals(1, env.scheduler.cancelCount)
+
+        env.manager.dismissFinished()
+        assertIs<SprintState.Idle>(env.manager.state.value)
+        assertEquals(2, env.scheduler.cancelCount)
+    }
+
+    @Test
+    fun dismissedSprintDoesNotPostAStaleFinishedNotification() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+        env.manager.dismissFinished()
+
+        runCurrent()
+
+        assertEquals(0, env.scheduler.finishedCount)
+    }
+
+    @Test
+    fun finishedSprintPostsFinishedNotificationOnce() = runTest {
+        val env = createEnv()
+        assertTrue(env.manager.startSprint(null, null, "Focus", durationSeconds = 60))
+        env.manager.completeSprintManually()
+
+        runCurrent()
+
+        assertEquals(1, env.scheduler.finishedCount)
+    }
+
     private fun TestScope.createEnv(): TestEnv {
         val clock = FakeClock(Instant.fromEpochMilliseconds(1_000_000L))
         val scheduler = RecordingSprintNotificationScheduler()
@@ -146,14 +214,10 @@ class SprintManagerTest {
     private class RecordingSprintNotificationScheduler : SprintNotificationScheduler {
         var startCount = 0
         var cancelCount = 0
-        var updateCount = 0
+        var finishedCount = 0
 
         override fun startPersistentNotification(running: SprintState.Running) {
             startCount++
-        }
-
-        override fun updatePersistentNotification(running: SprintState.Running, isPaused: Boolean) {
-            updateCount++
         }
 
         override fun cancelNotification() {
@@ -161,7 +225,7 @@ class SprintManagerTest {
         }
 
         override suspend fun showFinishedNotification(finished: SprintState.Finished) {
-            // Record if needed
+            finishedCount++
         }
     }
 }

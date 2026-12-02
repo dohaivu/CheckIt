@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -45,20 +46,24 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.checkit.MainActivity
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.flattenFocusRows
-import com.checkit.domain.focusSubtrees
-import com.checkit.domain.parseRichText
+import com.checkit.data.SettingsRepository
+import com.checkit.data.UserSettings
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFocusSource
+import com.checkit.domain.nested.buildNestedFocusRows
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
 import com.checkit.shared.R
+import com.checkit.ui.today
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 internal val NestedFocusDocumentKey = stringPreferencesKey("nested_focus_document_id")
 internal val NestedFocusDepthKey = intPreferencesKey("nested_focus_max_depth")
+internal val NestedFocusSourcesKey = stringSetPreferencesKey("nested_focus_sources")
 
-/** Default levels of descendants below each promoted high-priority item. */
+/** Default levels of descendants below each promoted focus root. */
 internal const val NESTED_FOCUS_DEFAULT_DEPTH = 2
 
 /** High-contrast per-depth hues for rows with children, tuned per mode. */
@@ -74,14 +79,32 @@ class NestedFocusWidget : GlanceAppWidget(), KoinComponent {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     private val observeTree: ObserveNestedDocumentTreeUseCase by inject()
+    private val settingsRepository: SettingsRepository by inject()
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val maxDepth = currentState(NestedFocusDepthKey) ?: NESTED_FOCUS_DEFAULT_DEPTH
             val documentId = currentState(NestedFocusDocumentKey)
+            val sources = NestedFocusSource.setFromKeys(currentState(NestedFocusSourcesKey))
+            val needsTodayFocus = NestedFocusSource.TodayFocus in sources
+            val fallbackTitle = when {
+                sources == setOf(NestedFocusSource.HighPriority) -> "High priority"
+                sources == setOf(NestedFocusSource.TodayFocus) -> "Today focus"
+                else -> "Focus"
+            }
             // One-shot read: manual refresh only, no live collection.
             val tree by produceState<NestedDocumentTree?>(initialValue = null, documentId) {
                 value = documentId?.let { observeTree(it).first() }
+            }
+            val settings by produceState<UserSettings?>(initialValue = null, needsTodayFocus) {
+                value = if (needsTodayFocus) settingsRepository.settings.first() else null
+            }
+            val todayFocusIds = remember(settings) {
+                if (settings?.nestedTodayFocusEpochDay == today().toEpochDays().toInt()) {
+                    settings?.nestedTodayFocusIds?.toSet().orEmpty()
+                } else {
+                    emptySet()
+                }
             }
 
             val subtleIconTint = DayNightColorProvider(
@@ -111,7 +134,7 @@ class NestedFocusWidget : GlanceAppWidget(), KoinComponent {
                         )
                         Spacer(modifier = GlanceModifier.width(8.dp))
                         Text(
-                            text = tree?.document?.title?.ifBlank { "High priority" } ?: "High priority",
+                            text = tree?.document?.title?.ifBlank { fallbackTitle } ?: fallbackTitle,
                             modifier = GlanceModifier.defaultWeight(),
                             style = TextStyle(
                                 fontWeight = FontWeight.Bold,
@@ -138,15 +161,23 @@ class NestedFocusWidget : GlanceAppWidget(), KoinComponent {
                         }
                     }
 
-                    val rows = remember(tree, maxDepth) {
-                        val roots = tree?.rootNodes.orEmpty()
-                        flattenFocusRows(focusSubtrees(roots, maxDepth))
-                            // Completed rows add noise to a glanceable widget.
-                            .filterNot { it.item.checked }
+                    val rows = remember(tree, maxDepth, sources, todayFocusIds) {
+                        buildNestedFocusRows(
+                            roots = tree?.rootNodes.orEmpty(),
+                            maxDepth = maxDepth,
+                            sources = sources,
+                            todayFocusIds = todayFocusIds
+                        )
                     }
                     if (rows.isEmpty()) {
                         Text(
-                            text = if (documentId == null) "Choose a document" else "No high-priority items",
+                            text = when {
+                                documentId == null -> "Choose a document"
+                                sources.isEmpty() -> "Choose a source"
+                                sources == setOf(NestedFocusSource.TodayFocus) -> "No today focus items"
+                                sources == setOf(NestedFocusSource.HighPriority) -> "No high-priority items"
+                                else -> "Nothing to focus"
+                            },
                             style = TextStyle(
                                 fontSize = 13.sp,
                                 color = GlanceTheme.colors.onSurfaceVariant

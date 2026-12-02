@@ -7,45 +7,47 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DayCloseCommitResult
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.PeriodGoalHistoryItem
-import com.checkit.domain.Period
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.DailyTagRollup
-import com.checkit.domain.DoneItemSummary
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.DailyTagRollup
+import com.checkit.domain.reflect.DoneItemSummary
+import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.DueDatePreset
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.ListItem
 import com.checkit.domain.ListSection
 import com.checkit.domain.NoteItem
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedBorderShape
-import com.checkit.domain.NestedBorderStyle
-import com.checkit.domain.NestedBorderWidth
-import com.checkit.domain.NestedCalloutLayout
-import com.checkit.domain.NestedCalloutDefaults
-import com.checkit.domain.NestedCalloutStyle
-import com.checkit.domain.normalizedIcon
-import com.checkit.domain.normalizedTitle
-import com.checkit.domain.NestedItemMove
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedNumberingStyle
-import com.checkit.domain.NestedTextStyle
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.sanitizeGuideDot
-import com.checkit.domain.MetricRollupPolicy
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedCalloutDefaults
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.normalizedIcon
+import com.checkit.domain.nested.normalizedTitle
+import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.sanitizeGuideDot
+import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.MetricItem
 import com.checkit.domain.MetricUnit
 
-import com.checkit.domain.buildNestedTree
+import com.checkit.domain.nested.buildNestedTree
 import com.checkit.domain.SubTaskItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskFilter
 import com.checkit.domain.TaskItem
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.TagItem
@@ -202,9 +204,15 @@ interface CheckItRepository {
     suspend fun updateNestedItemCallout(itemId: String, callout: NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?)
     suspend fun updateNestedItemCalloutLayout(itemId: String, layout: NestedCalloutLayout?)
     suspend fun resetNestedItemCalloutToDefaults(itemId: String)
+    /**
+     * Overwrites all visual style fields in one write (copy/paste/remove
+     * style). [NestedItemStyle.Default] clears every visual override.
+     */
+    suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle)
     suspend fun updateNestedItemPriority(itemId: String, priority: TaskPriority)
     suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?)
     suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?)
+    suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle)
     suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: NestedNumberingStyle)
     suspend fun updateNestedDocumentNumberingStyle(documentId: String, numberingStyle: NestedNumberingStyle)
     suspend fun updateNestedItemDateRange(itemId: String, startDate: LocalDate?, endDate: LocalDate?)
@@ -1657,6 +1665,27 @@ class RoomCheckItRepository(
         )
     }
 
+    override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        dao.applyNestedItemStyle(
+            itemId = itemId,
+            textStyle = style.textStyle.name,
+            textColor = style.textColor.name,
+            backgroundColor = style.backgroundColor.name,
+            borderShape = style.borderShape.name,
+            borderStyle = style.borderStyle.name,
+            borderColor = style.borderColor.name,
+            borderWidth = style.borderWidth?.name,
+            callout = style.callout.name,
+            calloutTitle = style.callout.normalizedTitle(style.calloutTitle),
+            calloutIcon = style.callout.normalizedIcon(style.calloutIcon),
+            calloutLayout = style.calloutLayout?.takeIf { style.callout != NestedCalloutStyle.None }?.name,
+            guideDot = sanitizeGuideDot(style.guideDot),
+            guideDotColor = style.guideDotColor?.name,
+            guideStyle = style.guideStyle.name,
+            updatedAtMillis = Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
     override suspend fun updateNestedItemPriority(itemId: String, priority: TaskPriority) {
         dao.updateNestedItemPriority(itemId, priority.name, Clock.System.now().toEpochMilliseconds())
     }
@@ -1671,6 +1700,10 @@ class RoomCheckItRepository(
 
     override suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {
         dao.updateNestedItemGuideDotColor(itemId, guideDotColor?.name, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: NestedGuideStyle) {
+        dao.updateNestedItemGuideStyle(itemId, guideStyle.name, Clock.System.now().toEpochMilliseconds())
     }
 
     override suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: NestedNumberingStyle) {
@@ -1873,6 +1906,8 @@ class RoomCheckItRepository(
                     guideDotColor = item.guideDotColor?.let { color ->
                         runCatching { NestedColorToken.valueOf(color) }.getOrNull()?.takeIf { it != NestedColorToken.Default }?.name
                     },
+                    guideStyle = runCatching { NestedGuideStyle.valueOf(item.guideStyle) }
+                        .getOrDefault(NestedGuideStyle.Solid).name,
                     guideDot = sanitizeGuideDot(item.guideDot),
                     numberingStyle = item.numberingStyle,
                     startDateEpochDays = item.startDate?.let { runCatching { LocalDate.parse(it).toEpochDays().toInt() }.getOrNull() },
@@ -2273,6 +2308,7 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     calloutIcon = callout.normalizedIcon(calloutIcon),
     calloutLayout = calloutLayout?.name,
     guideDotColor = guideDotColor?.takeIf { it != NestedColorToken.Default }?.name,
+    guideStyle = guideStyle.name,
     guideDot = sanitizeGuideDot(guideDot),
     numberingStyle = numberingStyle.key,
     startDateEpochDays = startDate?.toEpochDays()?.toInt(),
@@ -2295,8 +2331,8 @@ private fun NestedListItemEntity.toNestedListItem(
     tags: List<TagItem> = emptyList()
 ): NestedListItem {
     val calloutStyle = runCatching {
-        com.checkit.domain.NestedCalloutStyle.valueOf(callout)
-    }.getOrDefault(com.checkit.domain.NestedCalloutStyle.None)
+        com.checkit.domain.nested.NestedCalloutStyle.valueOf(callout)
+    }.getOrDefault(com.checkit.domain.nested.NestedCalloutStyle.None)
     return NestedListItem(
         id = id,
         documentId = documentId,
@@ -2309,13 +2345,13 @@ private fun NestedListItemEntity.toNestedListItem(
         checked = checked,
         completedAtMillis = completedAtMillis,
         collapsed = collapsed,
-        textStyle = runCatching { com.checkit.domain.NestedTextStyle.valueOf(textStyle) }.getOrDefault(com.checkit.domain.NestedTextStyle.Body),
-        textColor = runCatching { com.checkit.domain.NestedColorToken.valueOf(textColor) }.getOrDefault(com.checkit.domain.NestedColorToken.Default),
-        backgroundColor = runCatching { com.checkit.domain.NestedColorToken.valueOf(backgroundColor) }.getOrDefault(com.checkit.domain.NestedColorToken.Default),
-        borderShape = runCatching { com.checkit.domain.NestedBorderShape.valueOf(borderShape) }.getOrDefault(com.checkit.domain.NestedBorderShape.Rounded),
-        borderStyle = runCatching { com.checkit.domain.NestedBorderStyle.valueOf(borderStyle) }.getOrDefault(com.checkit.domain.NestedBorderStyle.None),
-        borderColor = runCatching { com.checkit.domain.NestedColorToken.valueOf(borderColor) }.getOrDefault(com.checkit.domain.NestedColorToken.Default),
-        borderWidth = borderWidth?.let { value -> runCatching { com.checkit.domain.NestedBorderWidth.valueOf(value) }.getOrNull() },
+        textStyle = runCatching { com.checkit.domain.nested.NestedTextStyle.valueOf(textStyle) }.getOrDefault(com.checkit.domain.nested.NestedTextStyle.Body),
+        textColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(textColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
+        backgroundColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(backgroundColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
+        borderShape = runCatching { com.checkit.domain.nested.NestedBorderShape.valueOf(borderShape) }.getOrDefault(com.checkit.domain.nested.NestedBorderShape.Rounded),
+        borderStyle = runCatching { com.checkit.domain.nested.NestedBorderStyle.valueOf(borderStyle) }.getOrDefault(com.checkit.domain.nested.NestedBorderStyle.None),
+        borderColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(borderColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
+        borderWidth = borderWidth?.let { value -> runCatching { com.checkit.domain.nested.NestedBorderWidth.valueOf(value) }.getOrNull() },
         callout = calloutStyle,
         calloutTitle = calloutStyle.normalizedTitle(calloutTitle),
         calloutIcon = calloutStyle.normalizedIcon(calloutIcon),
@@ -2323,9 +2359,11 @@ private fun NestedListItemEntity.toNestedListItem(
             ?.takeIf { calloutStyle != NestedCalloutStyle.None }
             ?.let { name -> runCatching { NestedCalloutLayout.valueOf(name) }.getOrNull() },
         guideDotColor = guideDotColor?.let { value ->
-            runCatching { com.checkit.domain.NestedColorToken.valueOf(value) }.getOrNull()
-                ?.takeIf { it != com.checkit.domain.NestedColorToken.Default }
+            runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(value) }.getOrNull()
+                ?.takeIf { it != com.checkit.domain.nested.NestedColorToken.Default }
         },
+        guideStyle = runCatching { NestedGuideStyle.valueOf(guideStyle) }
+            .getOrDefault(NestedGuideStyle.Solid),
         guideDot = sanitizeGuideDot(guideDot),
         numberingStyle = NestedNumberingStyle.fromKey(numberingStyle),
         startDate = startDateEpochDays?.let { LocalDate.fromEpochDays(it) },

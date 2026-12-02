@@ -13,7 +13,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.sqlite.SQLiteConnection
 import com.checkit.domain.TaskType
-import com.checkit.domain.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineDefaultColorHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.Serializable
@@ -644,6 +644,8 @@ data class NestedListItemEntity(
     val calloutLayout: String? = null,
     /** Nullable palette token; null inherits the depth palette. */
     val guideDotColor: String? = null,
+    /** Vertical guide stroke style; "Solid" preserves the legacy look. */
+    val guideStyle: String = "Solid",
     /** Emoji rendered in place of the guide dot; null keeps the default. */
     val guideDot: String? = null,
     /** Numbering style for direct children ("none", "decimal", etc.). */
@@ -766,7 +768,7 @@ data class RoutineLogEntity(
         RoutineLogEntity::class,
         QuickNoteEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 @ConstructedBy(CheckItDatabaseConstructor::class)
@@ -948,13 +950,22 @@ private val NestedNumberingStyleMigration16To17 = object : Migration(16, 17) {
     }
 }
 
+/** v17 -> v18: adds the per-row vertical guide stroke style. */
+private val NestedItemGuideStyleMigration17To18 = object : Migration(17, 18) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "ALTER TABLE nested_list_items ADD COLUMN guideStyle TEXT NOT NULL DEFAULT 'Solid'"
+        )
+    }
+}
+
 fun buildCheckItDatabase(
     builder: RoomDatabase.Builder<CheckItDatabase>
 ): CheckItDatabase {
     return builder
         .fallbackToDestructiveMigration(false)
         .fallbackToDestructiveMigrationOnDowngrade(false)
-        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17)
+        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17, NestedItemGuideStyleMigration17To18)
         .setQueryCoroutineContext(Dispatchers.IO)
         .setDriver(BundledSQLiteDriver())
         .addCallback(object : RoomDatabase.Callback() {

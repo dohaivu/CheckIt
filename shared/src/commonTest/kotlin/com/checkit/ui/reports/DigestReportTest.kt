@@ -4,8 +4,8 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.DoneItemSummary
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.DoneItemSummary
 import com.checkit.ui.components.ReportPeriod
 import com.checkit.ui.reflect.DigestReportSummary
 import com.checkit.ui.reflect.buildDigestReport

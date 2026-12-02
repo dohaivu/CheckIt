@@ -43,8 +43,8 @@ import checkit.shared.generated.resources.reflect_period_month
 import checkit.shared.generated.resources.reflect_period_week
 import checkit.shared.generated.resources.reflect_period_year
 import checkit.shared.generated.resources.tab_reflect
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.ui.components.ReportPeriod
 import com.checkit.ui.components.ReportPeriodHeader
 import com.checkit.ui.components.TinyTopAppBar

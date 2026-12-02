@@ -1,11 +1,11 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedTextStyle
-import com.checkit.domain.NestedNumberingStyle
-import com.checkit.domain.formatNestedNumber
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.formatNestedNumber
 
 data class NestedMarkdownExportOptions(
     val indent: String = "  ",

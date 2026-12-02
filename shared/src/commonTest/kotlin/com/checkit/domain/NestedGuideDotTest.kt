@@ -1,5 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NESTED_GUIDE_DOT_MAX_LENGTH
+import com.checkit.domain.nested.sanitizeGuideDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

@@ -1,7 +1,7 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.NestedItemMove
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedItemMove
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals

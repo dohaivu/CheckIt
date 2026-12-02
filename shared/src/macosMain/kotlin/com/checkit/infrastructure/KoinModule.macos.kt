@@ -17,7 +17,9 @@ import com.checkit.notifications.NoOpAppReminderScheduler
 import com.checkit.notifications.NoOpCheckInReminderForceRunner
 import com.checkit.notifications.NoOpCountdownScheduler
 import com.checkit.notifications.NoOpDailyPlanScheduleReminderScheduler
+import com.checkit.notifications.NoOpSprintNotificationScheduler
 import com.checkit.notifications.QuickNoteReminderScheduler
+import com.checkit.notifications.SprintNotificationScheduler
 import com.checkit.platform.BackupScheduler
 import com.checkit.platform.NoOpBackupScheduler
 import com.checkit.ui.quicknote.NoOpQuickNoteCameraCapture
@@ -29,6 +31,7 @@ actual fun platformModule() = module {
     single<AppReminderScheduler> { NoOpAppReminderScheduler() }
     single<CheckInReminderForceRunner> { NoOpCheckInReminderForceRunner() }
     single<CountdownScheduler> { NoOpCountdownScheduler() }
+    single<SprintNotificationScheduler> { NoOpSprintNotificationScheduler() }
     single<QuickNoteReminderScheduler> { NoOpQuickNoteReminderScheduler() }
     single<QuickNoteSyncManager> { AppleQuickNoteSyncManager() }
     single<GoogleAccountManager> { NoOpGoogleAccountManager() }

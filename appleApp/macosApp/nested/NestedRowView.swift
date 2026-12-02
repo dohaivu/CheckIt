@@ -159,6 +159,9 @@ let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA
 let nestedSelectedColor = Color(red: 0xF9 / 255.0, green: 0xEC / 255.0, blue: 0xC8 / 255.0)
 /// Editing tint: cool accent wash, distinct from the warm selection cream.
 let nestedEditingColor = Color.accentColor.opacity(0.18)
+/// Today Focus wash: a cool tint spanning each marked subtree, kept faint so
+/// the row cards and selection cream still read on top of it.
+let nestedTodayFocusColor = Color.accentColor.opacity(0.10)
 let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 255.0)
 
 // Guides and dots are quiet by default: the depth hue is a hint, not a
@@ -201,6 +204,29 @@ func nestedGuideBaseColor(_ depth: Int, override: NestedColorToken?) -> Color {
         return nestedDepthColor(depth)
     }
     return color
+}
+
+extension NestedGuideStyle {
+    /// Dash lengths in points matching `NestedGuideStyle.toPathEffect` in
+    /// NestedItemRow.kt so Compose and SwiftUI share one pattern.
+    var guideDash: [CGFloat] {
+        switch self {
+        case NestedGuideStyle.dashed: return [4.5, 3]
+        case NestedGuideStyle.dotted: return [0.5, 2.8]
+        default: return []
+        }
+    }
+}
+
+/// One vertical guide segment drawn as a stroked path so dashed and dotted
+/// styles are possible; the default solid style is the same 1pt line as before.
+struct NestedGuideLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
+    }
 }
 
 private let nestedDateFormatter: DateFormatter = {
@@ -247,6 +273,8 @@ struct NestedRowView: View, Equatable {
     let noteLineLimit: Int
     let focusTier: NestedFocusTier
     let selectionBranch: NestedSelectionBranch?
+    /// Today Focus subtree ranges; their rows carry one continuous wash.
+    let todayFocusRanges: [ClosedRange<Int>]
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
@@ -263,11 +291,15 @@ struct NestedRowView: View, Equatable {
             // Indent guides, sharing one x per depth (slightly right of
             // cell center) — the toggle column below uses the same grid.
             ForEach(0..<row.depth, id: \.self) { level in
-                Rectangle()
-                    .fill(nestedGuideColor(
-                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                        emphasized: level == spineLevel
-                    ))
+                let style = row.ancestorGuideStyles[level]
+                NestedGuideLine()
+                    .stroke(
+                        nestedGuideColor(
+                            nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                            emphasized: level == spineLevel
+                        ),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                    )
                     .frame(width: 1)
                     .padding(.leading, 10)
                     .frame(width: 16, alignment: .leading)
@@ -465,8 +497,11 @@ struct NestedRowView: View, Equatable {
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
             if row.node.hasChildren && !item.collapsed {
-                Rectangle()
-                    .fill(nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot))
+                NestedGuideLine()
+                    .stroke(
+                        nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: item.guideStyle.guideDash)
+                    )
                     .frame(width: 1)
                     .padding(.top, guideRingBottom)
                     .padding(.leading, CGFloat(row.depth * 16) + 10)
@@ -475,7 +510,14 @@ struct NestedRowView: View, Equatable {
                     .animation(.easeOut(duration: 0.15), value: isEmphasized || isSpineRoot)
             }
         }
-        .background(nestedCanvasColor)
+        .background {
+            // Today Focus wash sits on the canvas, behind the guides and the
+            // row card, so each marked subtree reads as one tinted block.
+            ZStack(alignment: .topLeading) {
+                nestedCanvasColor
+                todayFocusBand
+            }
+        }
         .background(
             GeometryReader { geo in
                 Color.clear
@@ -704,6 +746,33 @@ struct NestedRowView: View, Equatable {
         return branch.depth
     }
 
+    // MARK: - Today Focus wash
+
+    private var isInTodayFocus: Bool {
+        todayFocusRanges.contains { $0.contains(row.index) }
+    }
+
+    /// One slice of a Today Focus block. Rows are contiguous in a zero-spacing
+    /// LazyVStack, so identical slices tile into a single band; only the first
+    /// and last rows round their outer corners, which makes the subtree read
+    /// as one shape without measuring row frames.
+    @ViewBuilder
+    private var todayFocusBand: some View {
+        if isInTodayFocus {
+            let radius: CGFloat = 6
+            let isFirst = todayFocusRanges.contains { $0.lowerBound == row.index }
+            let isLast = todayFocusRanges.contains { $0.upperBound == row.index }
+            UnevenRoundedRectangle(
+                topLeadingRadius: isFirst ? radius : 0,
+                bottomLeadingRadius: isLast ? radius : 0,
+                bottomTrailingRadius: isLast ? radius : 0,
+                topTrailingRadius: isFirst ? radius : 0
+            )
+            .fill(nestedTodayFocusColor.opacity(focusOpacity))
+            .padding(.horizontal, 3)
+        }
+    }
+
     /// Resolved once into the row snapshot so every helper below reads the same
     /// frame without re-crossing the Kotlin bridge.
     private var visuals: EffectiveRowVisuals { row.visuals }
@@ -868,6 +937,11 @@ struct NestedRowView: View, Equatable {
                     }
                 }
                 HStack(spacing: 6) {
+                    if let date = dateLabel {
+                        Label(date.text, systemImage: "calendar")
+                            .font(.caption)
+                            .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
+                    }
                     if let s = summary, s.totalTaskCount > 0 {
                         Text("\(s.doneTaskCount)/\(s.totalTaskCount) done")
                             .font(.caption)
@@ -892,33 +966,32 @@ struct NestedRowView: View, Equatable {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background((overdue ? Color.red : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
                     }
+                    // Preview hidden (None): keep a quiet glyph so the note is
+                    // still discoverable without its text taking row space.
+                    if noteLineLimit == 0, let n = note, !n.isEmpty {
+                        Image(systemName: "note.text")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Note")
+                    }
+                    let tags: [TagItem] = item.tags
+                    ForEach(tags, id: \.id) { tag in
+                        // Android parity (compact TagPill): tinted label
+                        // icon plus name instead of a filled pill.
+                        HStack(spacing: 2) {
+                            Image(systemName: "tag.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
+                            Text(tag.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                if let n = note, !n.isEmpty {
+                if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
                         .font(.callout).foregroundStyle(.secondary)
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
-                }
-                if dateLabel != nil || !item.tags.isEmpty {
-                    HStack(spacing: 6) {
-                        if let date = dateLabel {
-                            Label(date.text, systemImage: "calendar")
-                                .font(.caption)
-                                .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
-                        }
-                        let tags: [TagItem] = item.tags
-                        ForEach(tags, id: \.id) { tag in
-                            // Android parity (compact TagPill): tinted label
-                            // icon plus name instead of a filled pill.
-                            HStack(spacing: 2) {
-                                Image(systemName: "tag.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
-                                Text(tag.name)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -976,6 +1049,7 @@ struct NestedRowView: View, Equatable {
             && lhs.noteLineLimit == rhs.noteLineLimit
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
+            && lhs.todayFocusRanges == rhs.todayFocusRanges
     }
 }
 

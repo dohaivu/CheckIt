@@ -40,7 +40,8 @@ import checkit.shared.generated.resources.reflect_reviews_empty
 import checkit.shared.generated.resources.reflect_reviews_subtitle
 import checkit.shared.generated.resources.reflect_reviews_title
 import checkit.shared.generated.resources.reflect_reviews_written
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.MetricItem
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.ui.components.MetricChip
 import com.checkit.ui.components.RatingBar
 import com.checkit.ui.components.ReportPeriod

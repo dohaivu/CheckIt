@@ -5,11 +5,11 @@ import com.checkit.data.DailyPlanItemTimeUpdate
 import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DefaultTaskDurationMinutes
-import com.checkit.domain.MinimumPlanDurationMinutes
-import com.checkit.domain.MyDayMinutesPerDay
+import com.checkit.domain.dailyplan.DefaultTaskDurationMinutes
+import com.checkit.domain.dailyplan.MinimumPlanDurationMinutes
+import com.checkit.domain.dailyplan.MyDayMinutesPerDay
 import com.checkit.domain.hasEndTime
-import com.checkit.domain.occupiedTimeRange
+import com.checkit.domain.dailyplan.occupiedTimeRange
 import com.checkit.ui.currentMyDayTimeMinutes
 import com.checkit.ui.today
 import kotlinx.coroutines.flow.first

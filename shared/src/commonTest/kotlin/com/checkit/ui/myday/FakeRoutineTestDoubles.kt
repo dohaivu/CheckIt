@@ -2,11 +2,11 @@ package com.checkit.ui.myday
 
 import com.checkit.data.RoutineRepository
 import com.checkit.data.RoutineTodayStore
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineLog
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.RoutineTodayState
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineLog
+import com.checkit.domain.routine.RoutineStepTemplate
+import com.checkit.domain.routine.RoutineTodayState
+import com.checkit.domain.task.RepeatRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

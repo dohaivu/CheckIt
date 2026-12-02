@@ -126,10 +126,9 @@
 
         <receiver android:name="com.checkit.notifications.SprintActionReceiver" android:exported="false">
             <intent-filter>
-                <action android:name="com.checkit.ACTION_SAVE_WIN" />
-                <action android:name="com.checkit.ACTION_SAVE_BREAK" />
-                <action android:name="com.checkit.ACTION_SAVE_CONTINUE" />
-                <action android:name="com.checkit.ACTION_START_NEXT" />
+                <action android:name="com.checkit.ACTION_SAVE_SPRINT" />
+                <action android:name="com.checkit.ACTION_BREAK" />
+                <action android:name="com.checkit.ACTION_CONTINUE" />
                 <action android:name="com.checkit.ACTION_UPGRADE" />
                 <action android:name="com.checkit.ACTION_PAUSE" />
                 <action android:name="com.checkit.ACTION_RESUME" />

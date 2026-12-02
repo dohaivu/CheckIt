@@ -41,11 +41,11 @@ import checkit.shared.generated.resources.nested_batch_delete
 import checkit.shared.generated.resources.nested_confirm_delete
 import checkit.shared.generated.resources.nested_delete_confirm
 import checkit.shared.generated.resources.nested_delete_confirm_multiple
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedMetricSummary
-import com.checkit.domain.filterNestedTreeWithContext
-import com.checkit.domain.moveDestinations
-import com.checkit.domain.overdueBefore
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.filterNestedTreeWithContext
+import com.checkit.domain.nested.moveDestinations
+import com.checkit.domain.nested.overdueBefore
 import com.checkit.ui.today
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -85,7 +85,7 @@ internal fun NestedListScreen(
     val todayDate = today()
     val dateWindow = effectiveFilters.dateFilter?.window(todayDate)
     val overdueBefore = effectiveFilters.dateFilter?.overdueBefore(todayDate)
-    val outlineProjection = remember(unfilteredRoots, effectiveFilters, dateWindow, overdueBefore, todayDate) {
+    val outlineProjection = remember(unfilteredRoots, effectiveFilters, dateWindow, overdueBefore, todayDate, state.todayFocusIds) {
         if (effectiveFilters.isVisible || effectiveFilters.displayType != NestedDisplayType.All) {
             filterNestedTreeWithContext(
                 roots = unfilteredRoots,
@@ -96,7 +96,8 @@ internal fun NestedListScreen(
                 selectedTagIds = effectiveFilters.selectedTagIds,
                 workingOnly = effectiveFilters.displayType == NestedDisplayType.Working,
                 overdueBefore = overdueBefore,
-                today = todayDate
+                today = todayDate,
+                forceIncludeIds = state.todayFocusIds
             )
         } else {
             null
@@ -147,6 +148,8 @@ internal fun NestedListScreen(
                 NestedDisplayTypeMenu(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
+                    notePreviewLines = state.notePreviewLines,
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
                     rootNumberingStyle = tree.document.numberingStyle,
                     onSelectRootNumberingStyle = { style -> viewModel.updateDocumentNumberingStyle(tree.document.id, style) }
                 )
@@ -180,6 +183,9 @@ internal fun NestedListScreen(
                     onMoveTo = { showMoveDialog = true },
                     focusSelectionEnabled = state.focusSelectionEnabled,
                     onToggleFocusSelection = viewModel::toggleFocusSelection,
+                    onToggleTodayFocus = viewModel::toggleTodayFocus,
+                    onClearTodayFocus = viewModel::clearTodayFocus,
+                    onJumpToTodayFocus = viewModel::jumpToTodayFocusItem,
                     onAddToDailyPlan = {
                         state.selectedItemId?.let { id ->
                             state.tree.nodeById[id]?.item?.let { item ->
@@ -201,6 +207,7 @@ internal fun NestedListScreen(
                         }
                     },
                     onCopySubtree = viewModel::copySelectedSubtree,
+                    onCutSubtree = viewModel::cutSelectedSubtree,
                     onPasteSubtree = { offsetDays -> viewModel.pasteSubtree(offsetDays) },
                     onDuplicate = { offsetDays, clearDates ->
                         viewModel.duplicateSelected(offsetDays, clearDates)
@@ -281,7 +288,7 @@ internal fun NestedListScreen(
                     )
                 }
             }
-            val focusActive = state.focusSelectionEnabled && !state.selection.isActive
+            val selectionFocusActive = state.focusSelectionEnabled && !state.selection.isActive
             val selectionBranch = remember(
                 state.tree,
                 state.selectedItemId,
@@ -294,12 +301,23 @@ internal fun NestedListScreen(
                     selectionBranchOf(effectiveVisibleRows, state.tree, state.selectedItemId)
                 }
             }
-            val focusRange = if (focusActive) selectionBranch?.range else null
-            val focusAncestors = remember(state.tree, selectionBranch, focusActive) {
-                if (focusActive) {
+            // Focus Selection still dims outside its branch; Today Focus is a
+            // wash, so it contributes ranges to the rows instead of a tier.
+            val focusRanges = remember(effectiveVisibleRows, selectionBranch, selectionFocusActive) {
+                if (selectionFocusActive) listOfNotNull(selectionBranch?.range) else emptyList()
+            }
+            val focusAncestors = remember(state.tree, selectionBranch, selectionFocusActive) {
+                if (selectionFocusActive) {
                     focusAncestorIdsOf(state.tree, selectionBranch?.rootId)
                 } else {
                     emptySet()
+                }
+            }
+            val todayFocusWashRanges = remember(effectiveVisibleRows, state.todayFocusIds) {
+                if (state.todayFocusIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    focusRangesOf(effectiveVisibleRows, state.todayFocusIds)
                 }
             }
 
@@ -461,9 +479,13 @@ internal fun NestedListScreen(
                                         focusTier = focusTier(
                                             index = index,
                                             itemId = row.node.item.id,
-                                            range = focusRange,
+                                            ranges = focusRanges,
                                             ancestorIds = focusAncestors
                                         ),
+                                        isInTodayFocus = todayFocusWashRanges.any { index in it },
+                                        isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
+                                        isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
+                                        notePreviewLines = state.notePreviewLines,
                                         isDragActive = drag != null,
                                         isDragged = isDragged
                                     )
@@ -523,6 +545,9 @@ internal fun NestedListScreen(
                             },
                             onGuideDotColorChange = { color ->
                                 viewModel.updateItemGuideDotColor(selectedItem.id, color)
+                            },
+                            onGuideStyleChange = { style ->
+                                viewModel.updateItemGuideStyle(selectedItem.id, style)
                             },
                             onNumberingStyleChange = { style ->
                                 viewModel.updateItemNumberingStyle(selectedItem.id, style)

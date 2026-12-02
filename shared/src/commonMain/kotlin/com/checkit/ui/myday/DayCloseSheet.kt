@@ -52,8 +52,8 @@ import checkit.shared.generated.resources.day_close_title
 import checkit.shared.generated.resources.day_close_win_note_label
 import checkit.shared.generated.resources.day_close_win_note_placeholder
 import com.checkit.domain.DailyPlanItem
-import com.checkit.domain.DayCloseTagMinutes
-import com.checkit.domain.LeftoverAction
+import com.checkit.domain.dailyplan.DayCloseTagMinutes
+import com.checkit.domain.dailyplan.LeftoverAction
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.MarkdownTextField

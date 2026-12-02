@@ -1,8 +1,9 @@
 package com.checkit.ui.tasks
 
 import com.checkit.domain.DailyPlanItem
+import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.MetricItem
-import com.checkit.domain.RepeatRule
+import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
 
@@ -43,10 +44,9 @@ data class TaskEditorActions(
         val onTitleChange: (String) -> Unit,
         val onNoteChange: (String) -> Unit,
         val onLabelChange: (String) -> Unit,
-        val onStatus: () -> Unit,
+        val onStatus: (DailyPlanItemStatus) -> Unit,
         val onDelete: (String) -> Unit,
-        val onStartSprint: (DailyPlanItem) -> Unit,
-        val onStartOngoingSprint: (DailyPlanItem) -> Unit
+        val onStartSprint: (DailyPlanItem) -> Unit
     )
 
     data class SubTask(

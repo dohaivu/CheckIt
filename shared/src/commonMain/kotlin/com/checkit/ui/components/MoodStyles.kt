@@ -2,6 +2,14 @@ package com.checkit.ui.components
 
 import androidx.compose.ui.graphics.Color
 import com.checkit.domain.*
+import com.checkit.domain.journal.MoodCalmEmojis
+import com.checkit.domain.journal.MoodEnergeticEmojis
+import com.checkit.domain.journal.MoodFocusedEmojis
+import com.checkit.domain.journal.MoodHappyEmojis
+import com.checkit.domain.journal.MoodLovedEmojis
+import com.checkit.domain.journal.MoodSadEmojis
+import com.checkit.domain.journal.MoodTiredEmojis
+import com.checkit.domain.journal.MoodWorriedEmojis
 
 // Define your app's mood palette
 val MoodHappy = Color(0xFFFFD54F)      // Warm Yellow

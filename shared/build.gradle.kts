@@ -12,13 +12,19 @@ plugins {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.addAll("-opt-in=kotlin.ExperimentalUnsignedTypes,kotlin.RequiresOptIn,kotlin.ExperimentalStdlibApi,kotlin.io.encoding.ExperimentalEncodingApi,kotlin.time.ExperimentalTime,kotlinx.cinterop.BetaInteropApi,kotlinx.serialization.ExperimentalSerializationApi",
-            "-Xexpect-actual-classes")
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.ExperimentalUnsignedTypes,kotlin.RequiresOptIn,kotlin.ExperimentalStdlibApi,kotlin.io.encoding.ExperimentalEncodingApi,kotlin.time.ExperimentalTime,kotlinx.cinterop.BetaInteropApi,kotlinx.serialization.ExperimentalSerializationApi,androidx.compose.material3.ExperimentalMaterial3ExpressiveApi,androidx.compose.material3.ExperimentalMaterial3Api",
+            "-Xexpect-actual-classes"
+        )
     }
 
     android {
         namespace = "com.checkit.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.sdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_25)

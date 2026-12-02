@@ -69,12 +69,15 @@ enum NestedDateFilterKind: Equatable {
 /// One visible outline row: node + indent depth.
 struct NestedRow: Identifiable, Equatable {
     let id: String
-    /// Position in `visibleRows`; focus selection uses the contiguous
-    /// pre-order range of the selection branch.
+    /// Position in `visibleRows`; Focus Selection uses the contiguous
+    /// pre-order range of the selection branch, Today Focus uses the marked
+    /// subtree ranges.
     let index: Int
     let depth: Int
     /// Palette overrides owned by ancestor spines, indexed by their depth.
     let ancestorGuideColors: [NestedColorToken?]
+    /// Stroke styles owned by ancestor spines, indexed by their depth.
+    let ancestorGuideStyles: [NestedGuideStyle]
     let node: NestedItemNode
     /// Self or any ancestor checked (Android `isInCheckedBranch` parity).
     let isInCheckedBranch: Bool
@@ -97,6 +100,7 @@ struct NestedRow: Identifiable, Equatable {
         lhs.id == rhs.id
             && lhs.depth == rhs.depth
             && lhs.ancestorGuideColors == rhs.ancestorGuideColors
+            && lhs.ancestorGuideStyles == rhs.ancestorGuideStyles
             && lhs.isInCheckedBranch == rhs.isInCheckedBranch
             && lhs.isContext == rhs.isContext
             && lhs.summaryRenderKey == rhs.summaryRenderKey
@@ -114,8 +118,8 @@ enum NestedFocusTier: Equatable {
     case outside
 }
 
-/// Snapshot of the selection branch's pre-order range plus its ancestor path.
-/// Computed once per selection/filter change; rows only do an O(1) check.
+/// Snapshot of the Focus Selection branch's pre-order range plus its ancestor
+/// path. Computed once per selection/filter change; rows only do an O(1) check.
 struct NestedFocusSnapshot: Equatable {
     var range: ClosedRange<Int>? = nil
     var ancestorIds: Set<String> = []
@@ -169,6 +173,45 @@ func nestedEpochDays(from date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 / 86400.0).rounded(.down))
 }
 
+/// UserDefaults-backed Today Focus marks, scoped to one local day. Shared by
+/// the editor and the menu-bar focus panel so both read the same set.
+enum NestedTodayFocusStore {
+    private static let idsKey = "nested.todayFocusIds"
+    private static let epochDayKey = "nested.todayFocusDay"
+
+    private static var todayEpochDay: Int {
+        Int(nestedEpochDays(from: Date()))
+    }
+
+    /// Marks stored for today. A stale day clears the ids and re-stamps the
+    /// store, so a later launch cannot resurrect yesterday's marks.
+    static func loadToday() -> Set<String> {
+        let defaults = UserDefaults.standard
+        let storedDay = (defaults.object(forKey: epochDayKey) as? NSNumber)?.intValue
+        guard storedDay == todayEpochDay else {
+            defaults.removeObject(forKey: idsKey)
+            defaults.set(todayEpochDay, forKey: epochDayKey)
+            return []
+        }
+        return Set(defaults.stringArray(forKey: idsKey) ?? [])
+    }
+
+    static func save(_ ids: Set<String>) {
+        let defaults = UserDefaults.standard
+        if ids.isEmpty {
+            defaults.removeObject(forKey: idsKey)
+        } else {
+            defaults.set(ids.sorted(), forKey: idsKey)
+        }
+        defaults.set(todayEpochDay, forKey: epochDayKey)
+    }
+
+    /// True when the stored day matches today; no writes.
+    static var isStoredForToday: Bool {
+        (UserDefaults.standard.object(forKey: epochDayKey) as? NSNumber)?.intValue == todayEpochDay
+    }
+}
+
 @MainActor
 final class NestedEditorState: ObservableObject {
     @Published var documents: [NestedDocument] = []
@@ -186,10 +229,31 @@ final class NestedEditorState: ObservableObject {
     @Published var focusSelectionEnabled: Bool = false {
         didSet { recomputeFocusSnapshot() }
     }
+    /// Today Focus: item ids shared by all documents, persisted per day.
+    /// Non-empty = wash the marked subtrees; the set also force-includes
+    /// those subtrees in Working mode.
+    @Published var todayFocusIds: Set<String> = [] {
+        didSet {
+            guard !isLoadingTodayFocus else { return }
+            persistTodayFocus()
+            // Working Mode's projection depends on the marks; All mode only
+            // changes the wash, so skip rebuilding the rows there.
+            if displayType == .working {
+                recomputeVisibleRows()
+            } else {
+                recomputeTodayFocusRanges()
+            }
+        }
+    }
+    /// True while `loadTodayFocus()` is restoring stored ids in init.
+    private var isLoadingTodayFocus = false
     /// Effective selection branch: selected node, or its visible parent for a
     /// leaf. Drives both focus scope and the selection spine.
     @Published private(set) var selectionBranch: NestedSelectionBranch? = nil
-    /// Derived pre-order range + ancestor path for focus selection.
+    /// Pre-order ranges of the Today Focus subtrees, resolved against
+    /// `visibleRows` so the wash follows collapse, zoom, and filters.
+    @Published private(set) var todayFocusRanges: [ClosedRange<Int>] = []
+    /// Derived pre-order range + ancestor path for Focus Selection.
     @Published private(set) var focusSnapshot: NestedFocusSnapshot = .inactive
     @Published var displayType: NestedDisplayFilter = .all {
         didSet {
@@ -203,7 +267,7 @@ final class NestedEditorState: ObservableObject {
         didSet { recomputeVisibleRows() }
     }
     /// Max lines of the note preview drawn under an outline row.
-    /// 0 means unlimited; persisted like `displayType`.
+    /// 0 shows the note icon only, -1 is unlimited; persisted like `displayType`.
     @Published var noteLineLimit: Int = 5 {
         didSet { UserDefaults.standard.set(noteLineLimit, forKey: "nested.noteLineLimit") }
     }
@@ -280,6 +344,8 @@ final class NestedEditorState: ObservableObject {
     @Published var toastMessage: String? = nil
     /// True while the shared in-memory subtree clipboard has content.
     @Published var hasSubtreeClipboard = false
+    /// True while the shared in-memory style clipboard has content.
+    @Published var hasStyleClipboard = false
 
     private let helper: NestedAppleHelper
     private var docsSub: NestedAppleSubscription?
@@ -297,11 +363,20 @@ final class NestedEditorState: ObservableObject {
         NestedAppleBridge.shared.ensureKoin()
         helper = NestedAppleBridge.shared.helper()
         hasSubtreeClipboard = helper.canPasteSubtree()
+        hasStyleClipboard = helper.canPasteStyle()
         if UserDefaults.standard.string(forKey: "nested.displayType") == "working" {
             displayType = .working
         }
         if let v = UserDefaults.standard.object(forKey: "nested.noteLineLimit") as? Int {
-            noteLineLimit = max(0, min(50, v))
+            noteLineLimit = max(-1, min(50, v))
+        }
+        // This build repurposes 0 as "None"; it used to mean "Unlimited".
+        // Translate a stored 0 once, then mark the scale so a deliberate None
+        // is not mistaken for the old value on later launches.
+        let noteLineScaleKey = "nested.noteLineLimitScale"
+        if UserDefaults.standard.integer(forKey: noteLineScaleKey) == 0 {
+            if noteLineLimit == 0 { noteLineLimit = -1 }
+            UserDefaults.standard.set(1, forKey: noteLineScaleKey)
         }
         if let v = UserDefaults.standard.object(forKey: "nested.showSidebar") as? Bool {
             showSidebar = v
@@ -313,6 +388,7 @@ final class NestedEditorState: ObservableObject {
            let tab = NestedInspectorTab(rawValue: raw) {
             inspectorTab = tab
         }
+        loadTodayFocus()
     }
 
     func start() {
@@ -343,9 +419,15 @@ final class NestedEditorState: ObservableObject {
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.resetTodayFocusIfNeeded()
                     self?.recomputeVisibleRows()
                 }
             }
+        }
+        // A menu-bar row tapped before this window existed leaves a request
+        // behind; consume it now that the editor is alive.
+        if let pending = NestedNavigation.shared.consumePending() {
+            openDocument(id: pending)
         }
     }
 
@@ -559,6 +641,7 @@ final class NestedEditorState: ObservableObject {
         guard let tree else {
             visibleRows = []
             recomputeSelectionFocus()
+            recomputeTodayFocusRanges()
             return
         }
         let zoomRoots: [NestedItemNode]
@@ -602,14 +685,15 @@ final class NestedEditorState: ObservableObject {
                 windowStartEpochDays: dateWindow?.startEpochDays ?? noDate,
                 windowEndEpochDays: dateWindow?.endEpochDays ?? noDate,
                 overdueBeforeEpochDays: overdueBeforeEpochDays,
-                todayEpochDays: todayEpochDays
+                todayEpochDays: todayEpochDays,
+                forceIncludeIds: Array(todayFocusIds)
             )
             : nil
         let contextIds = Set(projection?.contextIds ?? [])
         let roots: [NestedItemNode] = projection?.roots ?? zoomRoots
         var out: [NestedRow] = []
-        var stack = roots.reversed().map { ($0, 0, false, [NestedColorToken?]()) }
-        while let (node, depth, ancestorChecked, ancestorGuideColors) = stack.popLast() {
+        var stack = roots.reversed().map { ($0, 0, false, [NestedColorToken?](), [NestedGuideStyle]()) }
+        while let (node, depth, ancestorChecked, ancestorGuideColors, ancestorGuideStyles) = stack.popLast() {
             let inCheckedBranch = ancestorChecked || node.item.checked
             let summary = helper.summaryFor(tree: tree, itemId: node.item.id)
             let numberingStyle = node.item.parentId.flatMap { nodeIndex[$0]?.item.numberingStyle }
@@ -623,6 +707,7 @@ final class NestedEditorState: ObservableObject {
                     index: out.count,
                     depth: depth,
                     ancestorGuideColors: ancestorGuideColors,
+                    ancestorGuideStyles: ancestorGuideStyles,
                     node: node,
                     isInCheckedBranch: inCheckedBranch,
                     isContext: contextIds.contains(node.item.id),
@@ -634,16 +719,17 @@ final class NestedEditorState: ObservableObject {
             )
             if !node.item.collapsed {
                 for child in node.children.reversed() {
-                    stack.append((child, depth + 1, inCheckedBranch, ancestorGuideColors + [node.item.guideDotColor]))
+                    stack.append((child, depth + 1, inCheckedBranch, ancestorGuideColors + [node.item.guideDotColor], ancestorGuideStyles + [node.item.guideStyle]))
                 }
             }
         }
         visibleRows = out
         recomputeSelectionFocus()
+        recomputeTodayFocusRanges()
     }
 
-    /// Keep the selection branch and focus snapshot in sync. The branch also
-    /// drives the spine, so it updates even when focus mode is off.
+    /// Keep the selection branch and Focus Selection snapshot in sync. The
+    /// branch also drives the spine, so it updates even when focus mode is off.
     private func recomputeSelectionFocus() {
         recomputeSelectionBranch()
         recomputeFocusSnapshot()
@@ -688,10 +774,10 @@ final class NestedEditorState: ObservableObject {
         }
     }
 
-    /// Focus selection is a render-time overlay on `visibleRows`: filters,
-    /// Working Mode, zoom, and collapse have already shaped the list. A
-    /// branch hidden by the projection is nil, so focus suspends until it is
-    /// visible again; no filter state is touched.
+    /// Focus Selection is a render-time overlay on `visibleRows`: filters,
+    /// Working Mode, zoom, and collapse have already shaped the list. A branch
+    /// hidden by the projection is nil, so focus suspends until it is visible
+    /// again; no filter state is touched.
     private func recomputeFocusSnapshot() {
         guard focusSelectionEnabled, let branch = selectionBranch else {
             if focusSnapshot != .inactive {
@@ -708,6 +794,83 @@ final class NestedEditorState: ObservableObject {
         if focusSnapshot != snapshot {
             focusSnapshot = snapshot
         }
+    }
+
+    /// Resolve Today Focus roots against the current projection for the wash
+    /// band. Hidden roots drop out; the marks themselves stay persisted.
+    private func recomputeTodayFocusRanges() {
+        let ids = todayFocusIds.filter { nodeIndex[$0] != nil }
+        guard !ids.isEmpty else {
+            if !todayFocusRanges.isEmpty {
+                todayFocusRanges = []
+            }
+            return
+        }
+        var starts: [(start: Int, end: Int)] = []
+        for id in ids {
+            guard let start = visibleRows.firstIndex(where: { $0.id == id }) else { continue }
+            let depth = visibleRows[start].depth
+            var end = start
+            while end + 1 < visibleRows.count, visibleRows[end + 1].depth > depth {
+                end += 1
+            }
+            starts.append((start, end))
+        }
+        // Sort so a nested mark (its range starts inside an ancestor's band)
+        // does not create a second, overlapping band.
+        starts.sort { $0.start < $1.start }
+        var ranges: [ClosedRange<Int>] = []
+        for candidate in starts {
+            if let last = ranges.last, candidate.start <= last.upperBound { continue }
+            ranges.append(candidate.start...candidate.end)
+        }
+        if todayFocusRanges != ranges {
+            todayFocusRanges = ranges
+        }
+    }
+
+    // MARK: - Today Focus
+
+    func isTodayFocused(id: String) -> Bool {
+        todayFocusIds.contains(id)
+    }
+
+    /// Adds/removes one row. Persisted and re-rendered by `todayFocusIds.didSet`.
+    func toggleTodayFocus(id: String) {
+        if todayFocusIds.contains(id) {
+            todayFocusIds.remove(id)
+        } else {
+            todayFocusIds.insert(id)
+        }
+    }
+
+    /// Clears every mark, which also turns the dimming and Working inclusion off.
+    func clearTodayFocus() {
+        guard !todayFocusIds.isEmpty else { return }
+        todayFocusIds.removeAll()
+    }
+
+    /// Today Focus items present in the current document, in outline order.
+    var todayFocusItems: [NestedListItem] {
+        guard let tree, !todayFocusIds.isEmpty else { return [] }
+        return tree.flatItems.filter { todayFocusIds.contains($0.id) }
+    }
+
+    /// Clears marks when the calendar day rolls over while the app is open.
+    func resetTodayFocusIfNeeded() {
+        guard !todayFocusIds.isEmpty, !NestedTodayFocusStore.isStoredForToday else { return }
+        todayFocusIds.removeAll()
+    }
+
+    private func loadTodayFocus() {
+        let ids = NestedTodayFocusStore.loadToday()
+        isLoadingTodayFocus = true
+        todayFocusIds = ids
+        isLoadingTodayFocus = false
+    }
+
+    private func persistTodayFocus() {
+        NestedTodayFocusStore.save(todayFocusIds)
     }
 
     var indexById: [String: NestedItemNode] {
@@ -728,7 +891,8 @@ final class NestedEditorState: ObservableObject {
     }
 
     private func clearTree() {
-        // Focus mode is per open document; switching or closing clears it.
+        // Focus Selection is per open document; switching or closing clears
+        // it. Today Focus is shared across documents and survives switching.
         focusSelectionEnabled = false
         nodeIndex = [:]
         hasCollapsibleItems = false
@@ -747,6 +911,14 @@ final class NestedEditorState: ObservableObject {
         if draft != nil { draft = nil }
         selectedId = (selectedId == id) ? nil : id
         editingId = nil
+    }
+
+    /// Selects a Today Focus row without toggling an existing selection; used
+    /// by the Today Focus menu to jump to a marked row.
+    func selectTodayFocusRow(id: String) {
+        draft = nil
+        editingId = nil
+        selectedId = id
     }
 
     func startEdit(id: String, text: String? = nil) {
@@ -1280,6 +1452,10 @@ final class NestedEditorState: ObservableObject {
         helper.updateGuideDotColorByName(itemId: id, guideDotColorName: color?.name)
     }
 
+    func updateGuideStyle(id: String, style: NestedGuideStyle) {
+        helper.updateGuideStyleByName(itemId: id, styleName: style.name)
+    }
+
     /// Sets numbering style for direct children.
     func setNumberingStyle(id: String, styleKey: String) {
         helper.setNumberingStyle(itemId: id, styleKey: styleKey)
@@ -1419,6 +1595,37 @@ final class NestedEditorState: ObservableObject {
         }
     }
 
+    /// Cuts [id]'s subtree into the shared clipboard: the source rows are
+    /// deleted once the snapshot succeeds, so a later paste in any document
+    /// completes the move. Kept separate from the Markdown copy commands.
+    func cutSubtree(id: String) {
+        guard !selectedDocId.isEmpty else { return }
+        // Commit an open edit inside the cut subtree first so its text is not
+        // silently discarded with the rows.
+        if let editing = editingId, isDescendant(itemId: editing, of: id) {
+            commitEditing()
+        }
+        let clearsSelection = selectedId.map { isDescendant(itemId: $0, of: id) } ?? false
+        let clearsDraft = (draft?.anchorId).map { isDescendant(itemId: $0, of: id) } ?? false
+        // Zoom is a root-to-focus chain: if the cut root is in it, focus moves
+        // back to the cut root's parent.
+        let zoomCutIndex = zoomPath.firstIndex(of: id)
+        helper.cutSubtree(documentId: selectedDocId, itemId: id) { [weak self] count in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let cut = Int(truncating: count)
+                guard cut > 0 else { return }
+                self.hasSubtreeClipboard = self.helper.canPasteSubtree()
+                if clearsSelection { self.selectedId = nil }
+                if clearsDraft { self.draft = nil }
+                if let index = zoomCutIndex {
+                    self.zoomPath = Array(self.zoomPath.prefix(index))
+                }
+                self.showToast(cut == 1 ? "Cut item" : "Cut \(cut) items")
+            }
+        }
+    }
+
     /// Pastes the clipboard as the last child of [parentId], or at the
     /// document root when nil. The shared helper expands a collapsed target.
     func pasteSubtree(under parentId: String? = nil, dateOffsetDays: Int = 0) {
@@ -1437,6 +1644,53 @@ final class NestedEditorState: ObservableObject {
                 self.showToast(pasted == 1 ? "Pasted item" : "Pasted \(pasted) items")
             }
         }
+    }
+
+    // MARK: - Paste lines as children
+
+    /// Creates children of `parentId` from the system pasteboard's text. Each
+    /// line is trimmed, blank lines dropped, list markers stripped, and bullet
+    /// indentation becomes real nesting; `[ ]`/`[x]` become checkboxes.
+    /// Parsing, planning, and the single-transaction insert all live in the
+    /// shared helper so both platforms agree. A collapsed target is expanded.
+    func pasteLinesAsChildren(under parentId: String) {
+        guard !selectedDocId.isEmpty else { return }
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        // Commit an open inline edit first so it is not lost when the tree
+        // reloads with the new rows.
+        commitEditing()
+        helper.addChildItems(documentId: selectedDocId, parentId: parentId, text: text) { [weak self] count in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let added = Int(truncating: count)
+                guard added > 0 else { return }
+                self.showToast(added == 1 ? "Added 1 item" : "Added \(added) items")
+            }
+        }
+    }
+
+    // MARK: - Style clipboard
+
+    /// Snapshots the selected row's visual formatting (text style/colors,
+    /// border, callout, guide settings) into the shared style clipboard.
+    /// Content, dates, tags and numbering are not copied.
+    func copyStyle(id: String) {
+        guard helper.captureItemStyle(itemId: id) else { return }
+        hasStyleClipboard = true
+        showToast("Copied style")
+    }
+
+    /// Overwrites the target row's visual formatting with the copied style.
+    func pasteStyle(to id: String) {
+        guard hasStyleClipboard else { return }
+        helper.pasteItemStyle(itemId: id)
+        showToast("Pasted style")
+    }
+
+    /// Clears every visual override on the target row.
+    func removeStyle(from id: String) {
+        helper.removeItemStyle(itemId: id)
+        showToast("Removed style")
     }
 
     // MARK: - Duplicate

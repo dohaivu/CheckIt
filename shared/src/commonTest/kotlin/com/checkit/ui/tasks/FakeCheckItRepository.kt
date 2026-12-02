@@ -4,7 +4,7 @@ import com.checkit.data.CheckItRepository
 import kotlin.uuid.Uuid
 import com.checkit.data.DailyPlanItemTimeUpdate
 import com.checkit.data.DailyPlanItemWriteInput
-import com.checkit.domain.PeriodGoalHistoryItem
+import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.data.JournalEntryWriteInput
 import com.checkit.data.ListWriteInput
 import com.checkit.data.NoteWriteInput
@@ -15,24 +15,25 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.DailyTagRollup
-import com.checkit.domain.DayCloseCommitResult
-import com.checkit.domain.DoneItemSummary
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.DailyTagRollup
+import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.reflect.DoneItemSummary
+import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.JournalEntry
 import com.checkit.domain.ListItem
-import com.checkit.domain.MetricRollupPolicy
-import com.checkit.domain.NestedColorToken
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemMove
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedItemStyle
+import com.checkit.domain.nested.NestedListItem
 
-import com.checkit.domain.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.NoteItem
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.reflect.Period
 
 import com.checkit.domain.SubTaskItem
 import com.checkit.domain.TagItem
@@ -1015,21 +1016,29 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun updateNestedItemNote(itemId: String, note: String?) {}
     override suspend fun updateNestedItemLabel(itemId: String, label: String?) {}
     override suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {}
-    override suspend fun updateNestedItemBorder(itemId: String, borderShape: com.checkit.domain.NestedBorderShape, borderStyle: com.checkit.domain.NestedBorderStyle, borderColor: NestedColorToken, borderWidth: com.checkit.domain.NestedBorderWidth?) {}
-    override suspend fun updateNestedItemCallout(itemId: String, callout: com.checkit.domain.NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?) {}
-    override suspend fun updateNestedItemCalloutLayout(itemId: String, layout: com.checkit.domain.NestedCalloutLayout?) {}
+    override suspend fun updateNestedItemBorder(itemId: String, borderShape: com.checkit.domain.nested.NestedBorderShape, borderStyle: com.checkit.domain.nested.NestedBorderStyle, borderColor: NestedColorToken, borderWidth: com.checkit.domain.nested.NestedBorderWidth?) {}
+    override suspend fun updateNestedItemCallout(itemId: String, callout: com.checkit.domain.nested.NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?) {}
+    override suspend fun updateNestedItemCalloutLayout(itemId: String, layout: com.checkit.domain.nested.NestedCalloutLayout?) {}
     val resetCalloutItemIds = mutableListOf<String>()
     override suspend fun resetNestedItemCalloutToDefaults(itemId: String) {
         resetCalloutItemIds += itemId
     }
+    val appliedNestedStyles = mutableMapOf<String, NestedItemStyle>()
+    override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        appliedNestedStyles[itemId] = style
+    }
     override suspend fun updateNestedItemGuideDot(itemId: String, guideDot: String?) {}
     override suspend fun updateNestedItemGuideDotColor(itemId: String, guideDotColor: NestedColorToken?) {}
-    val numberingStyleByItemId = mutableMapOf<String, com.checkit.domain.NestedNumberingStyle>()
-    override suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: com.checkit.domain.NestedNumberingStyle) {
+    val guideStyleByItemId = mutableMapOf<String, com.checkit.domain.nested.NestedGuideStyle>()
+    override suspend fun updateNestedItemGuideStyle(itemId: String, guideStyle: com.checkit.domain.nested.NestedGuideStyle) {
+        guideStyleByItemId[itemId] = guideStyle
+    }
+    val numberingStyleByItemId = mutableMapOf<String, com.checkit.domain.nested.NestedNumberingStyle>()
+    override suspend fun updateNestedItemNumberingStyle(itemId: String, numberingStyle: com.checkit.domain.nested.NestedNumberingStyle) {
         numberingStyleByItemId[itemId] = numberingStyle
     }
-    val numberingStyleByDocumentId = mutableMapOf<String, com.checkit.domain.NestedNumberingStyle>()
-    override suspend fun updateNestedDocumentNumberingStyle(documentId: String, numberingStyle: com.checkit.domain.NestedNumberingStyle) {
+    val numberingStyleByDocumentId = mutableMapOf<String, com.checkit.domain.nested.NestedNumberingStyle>()
+    override suspend fun updateNestedDocumentNumberingStyle(documentId: String, numberingStyle: com.checkit.domain.nested.NestedNumberingStyle) {
         numberingStyleByDocumentId[documentId] = numberingStyle
     }
     override suspend fun updateNestedItemPriority(itemId: String, priority: TaskPriority) {}

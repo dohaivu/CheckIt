@@ -10,14 +10,13 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 import com.checkit.shared.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.koin.core.component.KoinComponent
@@ -26,7 +25,11 @@ import java.util.Locale
 
 class SprintForegroundService : Service(), KoinComponent {
     private val sprintManager: SprintManager by inject()
+    private val notificationManager: NotificationManager? by lazy {
+        getSystemService(NotificationManager::class.java)
+    }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var lastNotificationKey: NotificationKey? = null
 
     companion object {
         private const val CHANNEL_ID = "sprint_timer_channel"
@@ -52,35 +55,18 @@ class SprintForegroundService : Service(), KoinComponent {
         createNotificationChannel()
         
         sprintManager.state
-            .distinctUntilChanged { old, new ->
-                // Only update notification if meaningful visual properties change.
-                // We ignore 'remainingSeconds' because the system chronometer handles it.
-                if (old::class != new::class) return@distinctUntilChanged false
-                when {
-                    old is SprintState.Running && new is SprintState.Running -> {
-                        old.description == new.description && 
-                        old.endsAtEpochMillis == new.endsAtEpochMillis &&
-                        old.isPaused() == new.isPaused() &&
-                        old.isBreak == new.isBreak
-                    }
-                    old is SprintState.Paused && new is SprintState.Paused -> {
-                        old.runningState.description == new.runningState.description &&
-                        old.remainingSecondsAtPause == new.remainingSecondsAtPause
-                    }
-                    else -> true
-                }
-            }
             .onEach { state ->
                 android.util.Log.d("SprintService", "State update: $state")
                 when (state) {
                     is SprintState.Running -> {
-                        startForeground(NOTIFICATION_ID, createNotification(state, isPaused = false))
+                        updateNotification(state, isPaused = false)
                     }
                     is SprintState.Paused -> {
-                        startForeground(NOTIFICATION_ID, createNotification(state.runningState, isPaused = true))
+                        updateNotification(state.runningState, isPaused = true)
                     }
                     is SprintState.Finished, SprintState.Idle -> {
                         android.util.Log.d("SprintService", "Stopping service")
+                        lastNotificationKey = null
                         stopForeground(true)
                         stopSelf()
                     }
@@ -99,6 +85,40 @@ class SprintForegroundService : Service(), KoinComponent {
         super.onDestroy()
         serviceScope.cancel()
     }
+
+    /**
+     * Re-posts only when the notification content changes or the user dismissed
+     * the ongoing notification. The sprint state still ticks every second even
+     * though the chronometer handles the visible countdown.
+     */
+    private fun updateNotification(state: SprintState.Running, isPaused: Boolean) {
+        val key = NotificationKey(
+            isPaused = isPaused,
+            description = state.description,
+            endsAtEpochMillis = state.endsAtEpochMillis,
+            isBreak = state.isBreak,
+            remainingSecondsAtPause = if (isPaused) state.remainingSeconds else null
+        )
+        if (key == lastNotificationKey && isNotificationVisible()) return
+
+        startForeground(NOTIFICATION_ID, createNotification(state, isPaused))
+        lastNotificationKey = key
+    }
+
+    private fun isNotificationVisible(): Boolean {
+        val manager = notificationManager ?: return true
+        return runCatching {
+            manager.activeNotifications.any { it.id == NOTIFICATION_ID }
+        }.getOrDefault(true)
+    }
+
+    private data class NotificationKey(
+        val isPaused: Boolean,
+        val description: String,
+        val endsAtEpochMillis: Long,
+        val isBreak: Boolean,
+        val remainingSecondsAtPause: Int?
+    )
 
     private fun createNotification(state: SprintState.Running, isPaused: Boolean): Notification {
         val headline = when {
@@ -172,8 +192,6 @@ class SprintForegroundService : Service(), KoinComponent {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
-
-    private fun SprintState.isPaused() = this is SprintState.Paused
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

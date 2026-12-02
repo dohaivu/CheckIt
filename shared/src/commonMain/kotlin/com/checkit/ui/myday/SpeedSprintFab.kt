@@ -25,9 +25,11 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,14 +99,16 @@ fun SpeedSprintFab(
             is FabAction.TagSprint -> lastAction.tag.color.toColor()
         }
 
+        val fabShape = if (expanded) MaterialShapes.Cookie4Sided.toShape() else MaterialTheme.shapes.largeIncreased
+
         Surface(
-            shape = FloatingActionButtonDefaults.smallShape,
+            shape = fabShape,
             color = fabColor,
             contentColor = if (lastAction is FabAction.TagSprint) Color.White else MaterialTheme.colorScheme.onPrimary,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .size(56.dp)
-                .clip(FloatingActionButtonDefaults.smallShape)
+                .clip(fabShape)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
@@ -157,7 +161,7 @@ private fun FabMenuItem(
         Spacer(modifier = Modifier.width(12.dp))
         FloatingActionButton(
             onClick = onClick,
-            shape = CircleShape,
+            shape = MaterialShapes.Pill.toShape(),
             containerColor = color,
             contentColor = if (color == MaterialTheme.colorScheme.tertiary) MaterialTheme.colorScheme.onTertiary else Color.White,
             modifier = Modifier.size(40.dp)

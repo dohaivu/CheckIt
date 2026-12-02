@@ -1,6 +1,6 @@
 package com.checkit.ui.reports
 
-import com.checkit.domain.HabitDailyRollup
+import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.ui.reflect.buildHabitCheckins
 import com.checkit.ui.reflect.buildHeatmapMonths
 import com.checkit.ui.reflect.buildHeatmapMonthsBetween

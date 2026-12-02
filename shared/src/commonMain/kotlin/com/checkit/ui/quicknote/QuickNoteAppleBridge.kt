@@ -55,7 +55,7 @@ class QuickNoteMenuHelper(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    fun observeNotes(onUpdate: (List<com.checkit.domain.QuickNote>) -> Unit): QuickNoteSubscription {
+    fun observeNotes(onUpdate: (List<com.checkit.domain.quicknote.QuickNote>) -> Unit): QuickNoteSubscription {
         val job = scope.launch {
             observeNext().collect { notes ->
                 onUpdate(notes)
@@ -64,7 +64,7 @@ class QuickNoteMenuHelper(
         return QuickNoteSubscription(job)
     }
 
-    fun observeDeletedNotes(onUpdate: (List<com.checkit.domain.QuickNote>) -> Unit): QuickNoteSubscription {
+    fun observeDeletedNotes(onUpdate: (List<com.checkit.domain.quicknote.QuickNote>) -> Unit): QuickNoteSubscription {
         val job = scope.launch {
             observeToBeDeleted().collect { notes ->
                 onUpdate(notes)

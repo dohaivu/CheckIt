@@ -1,5 +1,15 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedCalloutLayout
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedCalloutTitlePlacement
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.normalizedIcon
+import com.checkit.domain.nested.normalizedTitle
+import com.checkit.domain.nested.titlePlacement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

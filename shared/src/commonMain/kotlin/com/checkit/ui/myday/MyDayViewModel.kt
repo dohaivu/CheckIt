@@ -5,12 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
+import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.LeftoverAction
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.RoutineDefaultColorHex
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.SprintManager
+import com.checkit.domain.dailyplan.LeftoverAction
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.routine.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineStepTemplate
 import com.checkit.domain.TaskItem
 import com.checkit.domain.usecase.AddJournalEntryUseCase
 import com.checkit.domain.usecase.AddSuggestedTaskToMyDayUseCase
@@ -31,7 +31,6 @@ import com.checkit.domain.usecase.ObserveTagsUseCase
 import com.checkit.domain.usecase.ObserveWorkingTasksUseCase
 import com.checkit.domain.usecase.SaveRoutineUseCase
 import com.checkit.domain.usecase.SmartScheduleDailyPlanUseCase
-import com.checkit.domain.usecase.SprintTransitionUseCase
 import com.checkit.domain.usecase.ToggleRoutineStepUseCase
 import com.checkit.domain.usecase.UpdateRoutineOrderUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTimeUseCase
@@ -41,6 +40,7 @@ import com.checkit.ui.UiEvent
 import com.checkit.ui.currentMyDayTimeMinutes
 import com.checkit.ui.journal.JournalController
 import com.checkit.ui.journal.JournalPrompt
+import com.checkit.ui.sprint.SprintUiHolder
 import com.checkit.ui.today
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +49,7 @@ import kotlinx.datetime.LocalDate
 /**
  * Orchestrates the My Day feature. Heavy lifting is split into small controllers:
  * [MyDayDataLoader], [DayCloseController], [PlanAssistController],
- * [DailyPlanEditorController], [SprintController], and [com.checkit.ui.journal.JournalController].
+ * [DailyPlanEditorController], [MyDaySprintController], and [com.checkit.ui.journal.JournalController].
  */
 class MyDayViewModel(
     observeDailyPlans: ObserveDailyPlansUseCase,
@@ -77,8 +77,7 @@ class MyDayViewModel(
     deleteRoutine: DeleteRoutineUseCase,
     toggleRoutineStep: ToggleRoutineStepUseCase,
     updateRoutineOrder: UpdateRoutineOrderUseCase,
-    val sprintManager: SprintManager,
-    sprintTransition: SprintTransitionUseCase
+    sprint: SprintUiHolder
 ) : ViewModel() {
     private val deps = MyDayDependencies(
         observeDailyPlans = observeDailyPlans,
@@ -99,8 +98,6 @@ class MyDayViewModel(
         addSuggestedTaskToMyDay = addSuggestedTaskToMyDay,
         updateDailyPlanItemTime = updateDailyPlanItemTime,
         smartSchedule = smartSchedule,
-        sprintManager = sprintManager,
-        sprintTransition = sprintTransition,
         observeRoutines = observeRoutines,
         observeRoutineToday = observeRoutineToday,
         resetStaleRoutineToday = resetStaleRoutineToday,
@@ -119,7 +116,7 @@ class MyDayViewModel(
     private val dayClose = DayCloseController(deps, state, viewModelScope)
     private val planAssist = PlanAssistController(deps, state, viewModelScope)
     private val dailyPlanEditor = DailyPlanEditorController(deps, state, viewModelScope)
-    private val sprints = SprintController(deps, state, viewModelScope)
+    private val sprints = MyDaySprintController(deps, sprint, state, viewModelScope)
     private val smartScheduler = SmartSchedulerController(deps, state, viewModelScope)
     private val journal = JournalController(deps, state, viewModelScope)
 
@@ -204,7 +201,7 @@ class MyDayViewModel(
     fun updateTitle(title: String) = dailyPlanEditor.updateTitle(title)
     fun updateNote(note: String) = dailyPlanEditor.updateNote(note)
     fun updateLabel(label: String) = dailyPlanEditor.updateLabel(label)
-    fun updateStatus(isDone: Boolean) = dailyPlanEditor.updateStatus(isDone)
+    fun updateStatus(status: DailyPlanItemStatus) = dailyPlanEditor.updateStatus(status)
     fun updateEditorSource(source: DailyPlanItemSource) = dailyPlanEditor.updateEditorSource(source)
     fun updateDate(date: LocalDate?) = dailyPlanEditor.updateDate(date)
     fun updateTime(startTimeMinutes: Int?, endTimeMinutes: Int?) = dailyPlanEditor.updateTime(startTimeMinutes, endTimeMinutes)
@@ -215,25 +212,19 @@ class MyDayViewModel(
 
     // Sprints
     fun executeFabAction(action: FabAction) = sprints.executeFabAction(action)
-    fun startSprint(taskId: String? = null, dailyPlanItemId: String? = null, description: String = "", tagIds: List<String> = emptyList()) = sprints.startSprint(taskId, dailyPlanItemId, description, tagIds)
-    fun startSprintByItemId(itemId: String? = null) = sprints.startSprintByItemId(itemId)
-    fun startSprintWithTask(task: TaskItem) = sprints.startSprintWithTask(task)
-    fun startSprintWithChoice(choice: SprintChoice) = sprints.startSprintWithChoice(choice)
-    fun startSprintForItem(item: DailyPlanItem) = sprints.startSprintForItem(item)
-    fun startOngoingSprintForItem(item: DailyPlanItem) = sprints.startOngoingSprintForItem(item)
-    fun startNewSprintFromEditor() = sprints.startNewSprintFromEditor()
-    fun startOngoingSprintFromEditor() = sprints.startOngoingSprintFromEditor()
+    fun startSprint(
+        taskId: String? = null,
+        dailyPlanItemId: String? = null,
+        description: String = "",
+        tagIds: List<String> = emptyList(),
+        durationSeconds: Int = 300
+    ) = sprints.startSprint(taskId, dailyPlanItemId, description, tagIds, durationSeconds)
+    fun startSprintWithTask(task: TaskItem, durationSeconds: Int = 300) = sprints.startSprintWithTask(task, durationSeconds)
+    fun startSprintWithChoice(choice: SprintChoice, durationSeconds: Int = 300) = sprints.startSprintWithChoice(choice, durationSeconds)
+    fun startSprintForItem(item: DailyPlanItem, durationSeconds: Int = 300) = sprints.startSprintForItem(item, durationSeconds)
+    fun startSprintFromEditor() = sprints.startSprintFromEditor()
     fun openQuickSprint() = sprints.openQuickSprint()
     fun dismissQuickSprint() = sprints.dismissQuickSprint()
-    fun pauseSprint() = sprints.pauseSprint()
-    fun resumeSprint() = sprints.resumeSprint()
-    fun completeSprint() = sprints.completeSprint()
-    fun upgradeToPomodoro() = sprints.upgradeToPomodoro()
-    fun saveSprintAsWin() = sprints.saveSprintAsWin()
-    fun saveAndBreak() = sprints.saveAndBreak()
-    fun continueNewPomodoro() = sprints.continueNewPomodoro()
-    fun startNextPomodoro() = sprints.startNextPomodoro()
-    fun dismissFinishedSprint() = sprints.dismissFinishedSprint()
 
     fun createFromTimelineRange(startTimeMinutes: Int, endTimeMinutes: Int) {
         if (startTimeMinutes < currentMyDayTimeMinutes()) {

@@ -4,8 +4,8 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.DailyReflectStat
-import com.checkit.domain.DailyTagRollup
+import com.checkit.domain.reflect.DailyReflectStat
+import com.checkit.domain.reflect.DailyTagRollup
 import com.checkit.domain.NoteItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem

@@ -1,7 +1,7 @@
 package com.checkit.ui.journal
 
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.MoodFilter
+import com.checkit.domain.journal.MoodFilter
 import com.checkit.domain.TagItem
 import com.checkit.domain.usecase.ObservePeriodGoalsUseCase
 import com.checkit.domain.usecase.ObserveTagsUseCase
@@ -134,7 +134,7 @@ class JournalHistoryViewModelTest {
         assertEquals(1, viewModel.uiState.value.dayGoals.size)
     }
 
-    private fun review(day: LocalDate, content: String) = com.checkit.domain.PeriodGoal(
+    private fun review(day: LocalDate, content: String) = com.checkit.domain.reflect.PeriodGoal(
         startEpochDays = day.toEpochDays().toInt(),
         endEpochDays = day.toEpochDays().toInt() + 1,
         review = content

@@ -14,15 +14,15 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
-import com.checkit.domain.MarkdownFence
-import com.checkit.domain.MarkdownSourceStyleKind
-import com.checkit.domain.MarkdownSourceStyleSpan
-import com.checkit.domain.RichSpan
-import com.checkit.domain.RichSpanKind
-import com.checkit.domain.isClosingFenceLine
-import com.checkit.domain.openingFenceMarker
-import com.checkit.domain.parseMarkdownSourceStyles
-import com.checkit.domain.parseRichText
+import com.checkit.domain.markdown.MarkdownFence
+import com.checkit.domain.markdown.MarkdownSourceStyleKind
+import com.checkit.domain.markdown.MarkdownSourceStyleSpan
+import com.checkit.domain.markdown.RichSpan
+import com.checkit.domain.markdown.RichSpanKind
+import com.checkit.domain.markdown.isClosingFenceLine
+import com.checkit.domain.markdown.openingFenceMarker
+import com.checkit.domain.markdown.parseMarkdownSourceStyles
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.ui.theme.parseHexColorOrNull
 
 @Composable

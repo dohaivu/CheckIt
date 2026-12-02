@@ -62,14 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.JournalEntry
-import com.checkit.domain.MoodCalmEmojis
-import com.checkit.domain.MoodEnergeticEmojis
-import com.checkit.domain.MoodFocusedEmojis
-import com.checkit.domain.MoodHappyEmojis
-import com.checkit.domain.MoodLovedEmojis
-import com.checkit.domain.MoodSadEmojis
-import com.checkit.domain.MoodTiredEmojis
-import com.checkit.domain.MoodWorriedEmojis
+import com.checkit.domain.journal.MoodCalmEmojis
+import com.checkit.domain.journal.MoodEnergeticEmojis
+import com.checkit.domain.journal.MoodFocusedEmojis
+import com.checkit.domain.journal.MoodHappyEmojis
+import com.checkit.domain.journal.MoodLovedEmojis
+import com.checkit.domain.journal.MoodSadEmojis
+import com.checkit.domain.journal.MoodTiredEmojis
+import com.checkit.domain.journal.MoodWorriedEmojis
 import com.checkit.ui.components.EmojiPicker
 import com.checkit.ui.components.asMarkdownAnnotatedString
 import com.checkit.ui.components.getMoodColorFromEmoji
@@ -279,7 +279,7 @@ internal fun MoodRow(
     var isExpanded by remember { mutableStateOf(!isEditMode) }
     var showFullEmojiPicker by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (isExpanded) 180f else 0f)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.small
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Selected moods row (Header/Toggle)

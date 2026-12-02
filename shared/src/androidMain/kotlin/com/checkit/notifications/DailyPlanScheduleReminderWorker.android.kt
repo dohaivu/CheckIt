@@ -3,7 +3,7 @@ package com.checkit.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.checkit.domain.DailyPlanScheduleReminderPolicy
+import com.checkit.domain.notification.DailyPlanScheduleReminderPolicy
 import com.checkit.ui.MinutesPerDay
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject

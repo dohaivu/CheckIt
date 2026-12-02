@@ -1,7 +1,6 @@
 package com.checkit.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,14 +17,13 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.checkit.domain.MetricUnit
 import com.checkit.ui.formatMetricDouble
@@ -128,24 +126,19 @@ internal fun PercentageInput(
     modifier: Modifier = Modifier
 ) {
     val numeric = parseMetricDouble(value)
-    val sliderInteraction = remember { MutableInteractionSource() }
+    val targetValue = numeric?.toFloat()?.coerceIn(0f, 100f) ?: 0f
+    val sliderState = remember(targetValue) {
+        SliderState(targetValue, 0, 0f..100f)
+    }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Slider(
-            value = numeric?.toFloat()?.coerceIn(0f, 100f) ?: 0f,
+            state = sliderState,
             onValueChange = { onValueChange(formatMetricDouble(it.toDouble())) },
-            valueRange = 0f..100f,
             enabled = enabled,
-            interactionSource = sliderInteraction,
-            thumb = {
-                SliderDefaults.Thumb(
-                    interactionSource = sliderInteraction,
-                    thumbSize = DpSize(12.dp, 12.dp)
-                )
-            },
             modifier = Modifier.weight(1f)
         )
         CompactFlatTextField(

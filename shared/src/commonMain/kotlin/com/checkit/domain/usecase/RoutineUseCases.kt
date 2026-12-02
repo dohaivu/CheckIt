@@ -2,15 +2,15 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.RoutineRepository
 import com.checkit.data.RoutineTodayStore
-import com.checkit.domain.Routine
-import com.checkit.domain.RoutineDefaultColorHex
-import com.checkit.domain.RoutineLog
-import com.checkit.domain.RoutineStepTemplate
-import com.checkit.domain.RoutineTodayState
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.resolveRoutineTodayChecks
-import com.checkit.domain.routinePercent
-import com.checkit.domain.shouldScheduleRoutineReminder
+import com.checkit.domain.routine.Routine
+import com.checkit.domain.routine.RoutineDefaultColorHex
+import com.checkit.domain.routine.RoutineLog
+import com.checkit.domain.routine.RoutineStepTemplate
+import com.checkit.domain.routine.RoutineTodayState
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.routine.resolveRoutineTodayChecks
+import com.checkit.domain.routine.routinePercent
+import com.checkit.domain.routine.shouldScheduleRoutineReminder
 import com.checkit.notifications.RoutineReminderScheduler
 import com.checkit.notifications.ScheduledRoutineReminder
 import kotlinx.coroutines.flow.Flow

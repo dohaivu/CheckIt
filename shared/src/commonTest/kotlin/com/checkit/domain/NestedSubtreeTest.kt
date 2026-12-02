@@ -1,12 +1,28 @@
 package com.checkit.domain
 
-import kotlinx.datetime.LocalDate
+import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedSubtreeClip
+import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.captureNestedSubtree
+import com.checkit.domain.nested.planNestedSubtreePaste
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
 
 class NestedSubtreeTest {
 
@@ -39,6 +55,7 @@ class NestedSubtreeTest {
         callout = NestedCalloutStyle.Warning,
         calloutTitle = "Custom title",
         guideDotColor = NestedColorToken.Pink,
+        guideStyle = NestedGuideStyle.Dotted,
         guideDot = "🔥",
         numberingStyle = NestedNumberingStyle.Decimal,
         startDate = LocalDate(2026, 1, 1),
@@ -159,6 +176,7 @@ class NestedSubtreeTest {
         assertEquals(NestedCalloutStyle.Warning, root.callout)
         assertEquals("Custom title", root.calloutTitle)
         assertEquals(NestedColorToken.Pink, root.guideDotColor)
+        assertEquals(NestedGuideStyle.Dotted, root.guideStyle)
         assertEquals("🔥", root.guideDot)
         assertEquals(NestedNumberingStyle.Decimal, root.numberingStyle)
         assertEquals(LocalDate(2026, 1, 1), root.startDate)

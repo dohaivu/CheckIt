@@ -188,8 +188,8 @@ internal fun BaseTaskCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (minHeight != Dp.Unspecified) Modifier.heightIn(min = minHeight) else Modifier)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .background(color.copy(alpha = containerAlpha))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {

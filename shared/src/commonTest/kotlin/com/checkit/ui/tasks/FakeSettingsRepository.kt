@@ -37,6 +37,16 @@ class FakeSettingsRepository(initialSettings: UserSettings = UserSettings()) : S
         settingsFlow.update { it.copy(nestedDisplayTypeCode = code) }
     }
 
+    override suspend fun setNestedNotePreviewLines(lines: Int) {
+        settingsFlow.update { it.copy(nestedNotePreviewLines = lines) }
+    }
+
+    override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
+        settingsFlow.update {
+            it.copy(nestedTodayFocusIds = ids, nestedTodayFocusEpochDay = epochDay)
+        }
+    }
+
     override suspend fun setTaskShowCompleted(showCompleted: Boolean) {
         settingsFlow.update { it.copy(taskShowCompleted = showCompleted) }
     }

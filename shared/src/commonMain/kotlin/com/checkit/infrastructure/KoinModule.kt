@@ -16,16 +16,17 @@ import com.checkit.data.SettingsRepository
 import com.checkit.data.buildCheckItDatabase
 import com.checkit.data.createPreferencesDataStore
 import com.checkit.data.provideDatabaseBuilder
-import com.checkit.domain.CheckInReminderPolicy
-import com.checkit.domain.CountdownManager
-import com.checkit.domain.DailyPlanScheduleReminderPolicy
-import com.checkit.domain.SprintManager
+import com.checkit.domain.notification.CheckInReminderPolicy
+import com.checkit.domain.timer.CountdownManager
+import com.checkit.domain.notification.DailyPlanScheduleReminderPolicy
+import com.checkit.domain.sprint.SprintManager
 import com.checkit.domain.usecase.AddDailyPlanItemUseCase
 import com.checkit.domain.usecase.AddJournalEntryUseCase
 import com.checkit.domain.usecase.AddListUseCase
 import com.checkit.domain.usecase.AddSectionUseCase
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
 import com.checkit.domain.usecase.AddNoteUseCase
 import com.checkit.domain.usecase.AddSuggestedTaskToMyDayUseCase
 import com.checkit.domain.usecase.AddTagUseCase
@@ -40,6 +41,8 @@ import com.checkit.domain.usecase.CompleteDayCloseUseCase
 import com.checkit.domain.usecase.CompleteNoteUseCase
 import com.checkit.domain.usecase.CompleteTaskUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
+import com.checkit.domain.usecase.CopyNestedItemStyleUseCase
+import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteDailyPlanItemUseCase
 import com.checkit.domain.usecase.DeleteJournalEntryUseCase
@@ -49,6 +52,7 @@ import com.checkit.domain.usecase.ExportBackupUseCase
 import com.checkit.domain.usecase.ExportNestedListToMarkdownUseCase
 import com.checkit.domain.usecase.ExportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.ImportNestedDocumentJsonUseCase
+import com.checkit.domain.usecase.InsertNestedOutlineUseCase
 import com.checkit.domain.usecase.ImportBackupUseCase
 import com.checkit.domain.usecase.DeleteSectionUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
@@ -56,6 +60,7 @@ import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTagUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.GetDailyPlanItemUseCase
 import com.checkit.domain.usecase.GetNoteUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
 import com.checkit.domain.usecase.MoveNoteUseCase
@@ -63,6 +68,7 @@ import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.IsTagNameTakenUseCase
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
+import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
 import com.checkit.domain.usecase.ObserveHabitDailyRollupsForHabitUseCase
 import com.checkit.domain.usecase.ObserveJournalEntriesUseCase
@@ -118,6 +124,7 @@ import com.checkit.domain.usecase.UpdateNestedItemCalloutUseCase
 import com.checkit.domain.usecase.UpdateNestedItemCalloutLayoutUseCase
 import com.checkit.domain.usecase.ResetNestedItemCalloutToDefaultsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotUseCase
+import com.checkit.domain.usecase.UpdateNestedItemGuideStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedItemGuideDotColorUseCase
 import com.checkit.domain.usecase.UpdateNestedItemNumberingStyleUseCase
 import com.checkit.domain.usecase.UpdateNestedDocumentNumberingStyleUseCase
@@ -158,6 +165,8 @@ import com.checkit.ui.reflect.ReflectViewModel
 import com.checkit.ui.journal.JournalHistoryViewModel
 import com.checkit.ui.quicknote.QuickNoteMenuHelper
 import com.checkit.ui.settings.SettingsViewModel
+import com.checkit.ui.sprint.SprintUiHolder
+import com.checkit.ui.sprint.SprintViewModel
 import com.checkit.ui.tasks.TaskViewModel
 import com.checkit.ui.tasks.list.ListViewModel
 import com.checkit.ui.tasks.list.ListSectionViewModel
@@ -200,12 +209,14 @@ val provideInteractorModule = module {
     single { CountdownManager(get()) }
     single { SaveSprintAsWinUseCase(get(), get(), get(), get(), get()) }
     single { SprintTransitionUseCase(get(), get(), get()) }
+    single { SprintUiHolder(get(), get(), get()) }
     single { UpsertDailyPlanItemUseCase(get()) }
     single { AddSuggestedTaskToMyDayUseCase(get(), get(), get()) }
     single { RoomCheckItRepository(get(), get(), get(), get()) as CheckItRepository }
     single { ObserveTaskBoardUseCase(get()) }
     single { ObserveTagUsageCountsUseCase(get()) }
     single { GetTaskUseCase(get()) }
+    single { GetDailyPlanItemUseCase(get()) }
     single { GetNoteUseCase(get()) }
     single { ObserveTasksForDateUseCase(get()) }
     single { ObserveNotesForDateUseCase(get()) }
@@ -275,6 +286,7 @@ val provideInteractorModule = module {
     single { DeleteNestedDocumentUseCase(get()) }
     single { ReorderNestedDocumentsUseCase(get()) }
     single { AddNestedItemUseCase(get()) }
+    single { InsertNestedOutlineUseCase(get()) }
     single { UpdateNestedItemTextUseCase(get()) }
     single { UpdateNestedItemNoteUseCase(get()) }
     single { UpdateNestedItemLabelUseCase(get()) }
@@ -286,6 +298,7 @@ val provideInteractorModule = module {
     single { UpdateNestedItemPriorityUseCase(get()) }
     single { UpdateNestedItemGuideDotUseCase(get()) }
     single { UpdateNestedItemGuideDotColorUseCase(get()) }
+    single { UpdateNestedItemGuideStyleUseCase(get()) }
     single { UpdateNestedItemNumberingStyleUseCase(get()) }
     single { UpdateNestedDocumentNumberingStyleUseCase(get()) }
     single { UpdateNestedItemDateRangeUseCase(get()) }
@@ -300,7 +313,11 @@ val provideInteractorModule = module {
     single { MoveNestedItemsUseCase(get()) }
     single { DeleteNestedItemsUseCase(get()) }
     single { NestedSubtreeClipboard() }
+    single { NestedStyleClipboard() }
+    single { CopyNestedItemStyleUseCase(get()) }
+    single { ApplyNestedItemStyleUseCase(get()) }
     single { CopyNestedSubtreeUseCase(get()) }
+    single { CutNestedSubtreeUseCase(get(), get()) }
     single { PasteNestedSubtreeUseCase(get(), get()) }
     single { DuplicateNestedItemUseCase(get()) }
     single { ExportNestedListToMarkdownUseCase() }
@@ -316,6 +333,7 @@ val provideInteractorModule = module {
             deleteDocument = get(),
             reorderDocumentsUseCase = get(),
             addItem = get(),
+            insertOutline = get(),
             updateItemText = get(),
             updateItemNote = get(),
             updateItemLabel = get(),
@@ -328,6 +346,7 @@ val provideInteractorModule = module {
             updateItemPriority = get(),
             updateItemGuideDot = get(),
             updateItemGuideDotColor = get(),
+            updateItemGuideStyle = get(),
             updateItemNumberingStyle = get(),
             updateDocumentNumberingStyle = get(),
             updateItemTags = get(),
@@ -341,9 +360,13 @@ val provideInteractorModule = module {
             moveItems = get(),
             deleteItems = get(),
             copySubtreeUseCase = get(),
+            cutSubtreeUseCase = get(),
             pasteSubtreeUseCase = get(),
             duplicateItemUseCase = get(),
             subtreeClipboard = get(),
+            styleClipboard = get(),
+            copyStyle = get(),
+            applyStyle = get(),
             exportDocumentJsonUseCase = get(),
             importDocumentJsonUseCase = get()
         )
@@ -440,6 +463,7 @@ val provideViewModelModule = module {
         )
     }
     viewModel { JournalHistoryViewModel(get(), get(), get()) }
+    viewModel { SprintViewModel(get()) }
     viewModel {
         MyDayViewModel(
             observeDailyPlans = get(),
@@ -467,8 +491,7 @@ val provideViewModelModule = module {
             deleteRoutine = get(),
             toggleRoutineStep = get(),
             updateRoutineOrder = get(),
-            sprintManager = get(),
-            sprintTransition = get()
+            sprint = get()
         )
     }
     viewModel {
@@ -505,6 +528,7 @@ val provideViewModelModule = module {
             updateItemPriorityUseCase = get(),
             updateItemGuideDotUseCase = get(),
             updateItemGuideDotColorUseCase = get(),
+            updateItemGuideStyleUseCase = get(),
             updateItemNumberingStyleUseCase = get(),
             updateDocumentNumberingStyleUseCase = get(),
             updateItemTagsUseCase = get(),
@@ -518,6 +542,7 @@ val provideViewModelModule = module {
             moveItemsUseCase = get(),
             deleteItemsUseCase = get(),
             copySubtreeUseCase = get(),
+            cutSubtreeUseCase = get(),
             pasteSubtreeUseCase = get(),
             duplicateItemUseCase = get(),
             subtreeClipboard = get(),

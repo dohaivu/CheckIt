@@ -2,7 +2,7 @@ package com.checkit.ui.calendar
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.Period
 import com.checkit.domain.usecase.ObserveDailyReflectStatsUseCase
 import com.checkit.domain.usecase.ObservePeriodGoalsUseCase
 import com.checkit.ui.today

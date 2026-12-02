@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.calendar_open_review
 import checkit.shared.generated.resources.reflect_review_empty
+import com.checkit.domain.MetricItem
 import com.checkit.ui.color
 import com.checkit.ui.components.MetricChip
 import com.checkit.ui.components.RatingBar
@@ -53,15 +54,17 @@ internal fun GoalReflectionCard(
     val color = state.focus.period.color()
     val gradient = state.focus.period.gradient()
 
+    val cardShape = MaterialTheme.shapes.large
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(gradient)
             .border(
                 width = 1.dp,
                 color = color.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(20.dp)
+                shape = cardShape
             )
             .clickable(onClick = onOpenEditor)
             .padding(16.dp)

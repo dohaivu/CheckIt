@@ -1,14 +1,20 @@
 package com.checkit.domain
 
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.plus
+import com.checkit.domain.task.AllWeekdays
+import com.checkit.domain.task.RepeatFrequency
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.task.WeekdayPresetWeekdays
+import com.checkit.domain.task.WeekdayPresetWeekends
+import com.checkit.domain.task.label
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 class RepeatRuleTest {
 

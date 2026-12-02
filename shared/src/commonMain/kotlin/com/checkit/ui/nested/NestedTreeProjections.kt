@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
 
 internal data class VisibleNestedRow(
     val node: NestedItemNode,
@@ -27,16 +27,34 @@ internal data class VisibleNestedRow(
 /** How far a row sits from the focused subtree. */
 internal enum class NestedFocusTier { None, Focused, Path, Outside }
 
+/** Focus tier from the union of every active Today Focus / selection range. */
 internal fun focusTier(
     index: Int,
     itemId: String,
-    range: IntRange?,
+    ranges: List<IntRange>,
     ancestorIds: Set<String>
 ): NestedFocusTier = when {
-    range == null -> NestedFocusTier.None
-    index in range -> NestedFocusTier.Focused
+    ranges.isEmpty() -> NestedFocusTier.None
+    ranges.any { index in it } -> NestedFocusTier.Focused
     itemId in ancestorIds -> NestedFocusTier.Path
     else -> NestedFocusTier.Outside
+}
+
+/** Pre-order ranges of the given Today Focus roots, visible ones only. */
+internal fun focusRangesOf(
+    rows: List<VisibleNestedRow>,
+    rootIds: Set<String>
+): List<IntRange> {
+    if (rootIds.isEmpty()) return emptyList()
+    val sorted = rootIds.mapNotNull { focusRowRange(rows, it) }.sortedBy { it.first }
+    // A nested mark's range starts inside its ancestor's band; keep one band.
+    val ranges = ArrayList<IntRange>(sorted.size)
+    for (range in sorted) {
+        val last = ranges.lastOrNull()
+        if (last != null && range.first <= last.last) continue
+        ranges += range
+    }
+    return ranges
 }
 
 /**

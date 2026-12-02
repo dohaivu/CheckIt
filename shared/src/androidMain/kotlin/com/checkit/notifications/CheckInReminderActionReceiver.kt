@@ -6,7 +6,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.checkit.data.CheckItRepository
-import com.checkit.domain.CheckInReminderPolicy
+import com.checkit.domain.notification.CheckInReminderPolicy
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.widget.ExtraDailyPlanItemId
 import kotlinx.coroutines.CoroutineScope

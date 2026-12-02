@@ -1,8 +1,8 @@
 package com.checkit.data
 
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteRules
-import com.checkit.domain.QuickNoteStatus
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteRules
+import com.checkit.domain.quicknote.QuickNoteStatus
 import com.checkit.domain.TaskPriority
 import com.checkit.notifications.QuickNoteReminderScheduler
 import kotlinx.coroutines.test.runTest

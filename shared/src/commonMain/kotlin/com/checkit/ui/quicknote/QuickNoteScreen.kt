@@ -58,7 +58,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,13 +105,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.checkit.data.QuickNoteSyncState
 import com.checkit.data.QuickNoteSyncStatus
-import com.checkit.domain.CountdownDisplay
-import com.checkit.domain.CountdownState
-import com.checkit.domain.DurationRules
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteDisplayText
-import com.checkit.domain.QuickNoteRules
-import com.checkit.domain.QuickNoteType
+import com.checkit.domain.timer.CountdownDisplay
+import com.checkit.domain.timer.CountdownState
+import com.checkit.domain.timer.DurationRules
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteDisplayText
+import com.checkit.domain.quicknote.QuickNoteRules
+import com.checkit.domain.quicknote.QuickNoteType
 import com.checkit.domain.TaskPriority
 import com.checkit.ui.components.AiQuickAddBar
 import com.checkit.ui.components.SectionLabel
@@ -151,7 +151,7 @@ fun QuickNoteContent(
     Column(modifier.fillMaxSize()) {
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             }
             return
         }
@@ -1121,9 +1121,8 @@ private fun QuickNoteHeaderBanner(
         ) {
             when (status) {
                 QuickNoteSyncStatus.SYNCING ->
-                    CircularProgressIndicator(
+                    LoadingIndicator(
                         modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
                         color = contentColor,
                     )
 

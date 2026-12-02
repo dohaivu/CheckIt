@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import com.checkit.domain.TagItem
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AutocompleteTextField
 import com.checkit.ui.components.DatePicker
+import com.checkit.ui.components.DailyPlanStatusChips
 import com.checkit.ui.components.EditorOverflowMenu
 import com.checkit.ui.components.LabelTextField
 import com.checkit.ui.components.MarkdownTextField
@@ -58,7 +60,7 @@ internal fun DailyPlanItemEditorSheet(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: (Boolean) -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onSourceChange: (DailyPlanItemSource) -> Unit,
     onDateChange: (LocalDate?) -> Unit,
     onTimeChange: (Int?, Int?) -> Unit,
@@ -68,7 +70,6 @@ internal fun DailyPlanItemEditorSheet(
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
     onStartSprint: () -> Unit,
-    onStartOngoingSprint: () -> Unit,
     onUpgradeToTask: () -> Unit,
     recentLabels: List<String> = emptyList(),
     suggestions: List<String> = emptyList(),
@@ -85,7 +86,6 @@ internal fun DailyPlanItemEditorSheet(
         DailyPlanItemSheetHeader(
             state = state,
             onDelete = onDelete,
-            onDuplicate = onDuplicate,
             onUpgradeToTask = onUpgradeToTask
         )
         LazyColumn(
@@ -120,7 +120,7 @@ internal fun DailyPlanItemEditorSheet(
             enabled = enabled,
             onAdd = onAdd,
             onStartSprint = onStartSprint,
-            onStartOngoingSprint = onStartOngoingSprint
+            onDuplicate = onDuplicate
         )
     }
 }
@@ -129,7 +129,6 @@ internal fun DailyPlanItemEditorSheet(
 private fun DailyPlanItemSheetHeader(
     state: DailyPlanItemEditorState,
     onDelete: () -> Unit,
-    onDuplicate: () -> Unit,
     onUpgradeToTask: () -> Unit
 ) {
     Column(
@@ -162,22 +161,11 @@ private fun DailyPlanItemSheetHeader(
                 )
             }
 
-            val hasDuplicate = state.isEditMode && state.source == DailyPlanItemSource.MyDayTask
             val hasUpgrade = state.isEditMode && state.taskId == null
             val hasDelete = state.canDelete
 
-            if (hasDuplicate || hasUpgrade || hasDelete) {
+            if (hasUpgrade || hasDelete) {
                 EditorOverflowMenu { onDismiss ->
-                    if (hasDuplicate) {
-                        DropdownMenuItem(
-                            text = { Text("Schedule new session") },
-                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                            onClick = {
-                                onDismiss()
-                                onDuplicate()
-                            }
-                        )
-                    }
                     if (hasUpgrade) {
                         DropdownMenuItem(
                             text = { Text("Upgrade to task") },
@@ -210,50 +198,63 @@ private fun DailyPlanItemSheetFooter(
     enabled: Boolean,
     onAdd: () -> Unit,
     onStartSprint: () -> Unit,
-    onStartOngoingSprint: () -> Unit
+    onDuplicate: () -> Unit
 ) {
-    if (enabled) {
-        if (state.isAddMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+    if (enabled && state.isAddMode) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Add to My Day")
-                }
+                Text("Add to My Day")
             }
-        } else if (state.source == DailyPlanItemSource.MyDayTask) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (state.status == DailyPlanItemStatus.Planned && state.startTimeMinutes != null) {
-                    Button(
-                        onClick = onStartOngoingSprint,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Focus ongoing")
-                    }
-                }
+        }
+        return
+    }
+    if (state.isAddMode || state.source != DailyPlanItemSource.MyDayTask) return
 
-                Button(
-                    onClick = onStartSprint,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (state.status == DailyPlanItemStatus.Done) "Start new focus" else "Start focus")
-                }
+    val showStartSprint = enabled
+    // A My Day task can spawn another session for the same day while the original
+    // keeps its place in the plan.
+    val showScheduleNewSession = state.isEditMode
+    if (!showStartSprint && !showScheduleNewSession) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (showStartSprint) {
+            Button(
+                onClick = onStartSprint,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Bolt, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    when (state.status) {
+                        DailyPlanItemStatus.InProgress -> "Continue focus"
+                        DailyPlanItemStatus.Done -> "Start new focus"
+                        DailyPlanItemStatus.Planned -> "Start focus"
+                    }
+                )
+            }
+        }
+        if (showScheduleNewSession) {
+            OutlinedButton(
+                onClick = onDuplicate,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Schedule new session")
             }
         }
     }
@@ -286,7 +287,7 @@ private fun DailyPlanItemFormContent(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: (Boolean) -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onSourceChange: (DailyPlanItemSource) -> Unit,
     onDateChange: (LocalDate?) -> Unit,
     onTimeChange: (Int?, Int?) -> Unit,
@@ -296,7 +297,7 @@ private fun DailyPlanItemFormContent(
 ) {
     val sourceLocked = state.isEditMode
     val displaySource = state.displaySource()
-    val doneChecked = state.status == DailyPlanItemStatus.Done
+    val selectedStatus = state.status
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -318,7 +319,7 @@ private fun DailyPlanItemFormContent(
             }
         }
 
-        // Choice Chips for Type Selection (Add Mode) or Status Chip (Edit Mode)
+        // Choice Chips for Type Selection (Add Mode)
         if (!sourceLocked) {
             TypeChoiceChips(
                 selectedSource = state.source,
@@ -328,16 +329,9 @@ private fun DailyPlanItemFormContent(
                     } else {
                         nextSource.inferredAddStatus(state.startTimeMinutes)
                     }
-                    onStatusChange(nextStatus == DailyPlanItemStatus.Done)
+                    onStatusChange(nextStatus)
                     onSourceChange(nextSource)
                 },
-                enabled = enabled
-            )
-        } else if (displaySource.usesStatusControl()) {
-            StatusChoiceChip(
-                source = displaySource,
-                doneChecked = doneChecked,
-                onDoneChange = onStatusChange,
                 enabled = enabled
             )
         }
@@ -381,6 +375,15 @@ private fun DailyPlanItemFormContent(
             )
         }
 
+        if (sourceLocked && displaySource.usesStatusControl()) {
+            DailyPlanStatusChips(
+                status = selectedStatus,
+                source = displaySource,
+                onStatusChange = onStatusChange,
+                enabled = enabled
+            )
+        }
+
         TimeSection(
             source = displaySource,
             date = state.date,
@@ -392,7 +395,7 @@ private fun DailyPlanItemFormContent(
                 onTimeChange(startTime, endTime)
                 if (!sourceLocked) {
                     val nextStatus = displaySource.inferredAddStatus(startTime)
-                    onStatusChange(nextStatus == DailyPlanItemStatus.Done)
+                    onStatusChange(nextStatus)
                 }
             },
             enabled = enabled
@@ -442,33 +445,6 @@ private fun TypeChoiceChips(
             label = { Text("Reminder") },
             leadingIcon = {
                 Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-            },
-            enabled = enabled
-        )
-    }
-}
-
-@Composable
-private fun StatusChoiceChip(
-    source: DailyPlanItemSource,
-    doneChecked: Boolean,
-    onDoneChange: (Boolean) -> Unit,
-    enabled: Boolean
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FilterChip(
-            selected = doneChecked,
-            onClick = { onDoneChange(!doneChecked) },
-            label = { Text(source.statusTitle(doneChecked)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (doneChecked) Icons.Default.TaskAlt else source.icon(),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
             },
             enabled = enabled
         )
@@ -565,13 +541,6 @@ private fun DailyPlanItemSource.titlePlaceholder(): String = when (this) {
     DailyPlanItemSource.MyDayTask -> "Task name"
     DailyPlanItemSource.MyDayNote -> "Note title"
     DailyPlanItemSource.MyDayReminder -> "Reminder"
-}
-
-private fun DailyPlanItemSource.statusTitle(doneChecked: Boolean): String = when (this) {
-    DailyPlanItemSource.ExistingTask,
-    DailyPlanItemSource.MyDayTask -> if (doneChecked) "Completed" else "Incomplete"
-    DailyPlanItemSource.MyDayReminder -> if (doneChecked) "Passed" else "Pending"
-    DailyPlanItemSource.MyDayNote -> "Saved"
 }
 
 private fun DailyPlanItemSource.supportingLabel(): String = when (this) {

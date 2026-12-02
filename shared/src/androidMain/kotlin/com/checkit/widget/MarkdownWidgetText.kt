@@ -21,9 +21,9 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as UnitColorProvider
-import com.checkit.domain.RichSpan
-import com.checkit.domain.RichSpanKind
-import com.checkit.domain.parseRichText
+import com.checkit.domain.markdown.RichSpan
+import com.checkit.domain.markdown.RichSpanKind
+import com.checkit.domain.markdown.parseRichText
 import com.checkit.ui.components.MarkdownHighlightColor
 import com.checkit.ui.theme.parseHexColorOrNull
 

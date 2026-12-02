@@ -1,5 +1,8 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedItemMove
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlin.test.Test

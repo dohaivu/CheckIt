@@ -73,7 +73,7 @@ internal fun TimelineView(
     val allDayItems = remember(items) { items.filter { it.startTimeMinutes == null } }
     val timedItems = remember(items) { items.filter { it.startTimeMinutes != null } }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AllDaySection(
             items = allDayItems,
             onItemClick = onItemClick,
@@ -87,8 +87,6 @@ internal fun TimelineView(
             itemContent = timedItemContent,
             modifier = Modifier.weight(1f)
         )
-
-        Spacer(Modifier.height(36.dp))
     }
 }
 

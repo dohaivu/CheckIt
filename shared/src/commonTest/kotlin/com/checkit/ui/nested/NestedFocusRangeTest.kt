@@ -1,20 +1,21 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.NestedDocument
-import com.checkit.domain.NestedDocumentTree
-import com.checkit.domain.NestedItemNode
-import com.checkit.domain.NestedListItem
-import com.checkit.domain.buildNestedTree
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.buildNestedTree
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Focus selection is derived from the already-filtered pre-order rows, so a
+ * Focus ranges are derived from the already-filtered pre-order rows, so a
  * subtree is one contiguous index range. These tests pin that contract, the
  * leaf-to-parent promotion that keeps siblings in context, the selection
- * spine, and the ancestor path used for the medium-emphasis tier.
+ * spine, the Today Focus multi-root ranges, and the ancestor path used for the
+ * medium-emphasis tier.
  */
 class NestedFocusRangeTest {
 
@@ -220,12 +221,42 @@ class NestedFocusRangeTest {
 
     @Test
     fun tierClassifiesFocusedPathAndOutside() {
-        val range = 2..4
+        val ranges = listOf(2..4)
         val ancestors = setOf("root", "branch")
-        assertEquals(NestedFocusTier.Focused, focusTier(3, "leaf", range, ancestors))
-        assertEquals(NestedFocusTier.Path, focusTier(0, "root", range, ancestors))
-        assertEquals(NestedFocusTier.Outside, focusTier(1, "other", range, ancestors))
-        assertEquals(NestedFocusTier.None, focusTier(1, "other", null, emptySet()))
+        assertEquals(NestedFocusTier.Focused, focusTier(3, "leaf", ranges, ancestors))
+        assertEquals(NestedFocusTier.Path, focusTier(0, "root", ranges, ancestors))
+        assertEquals(NestedFocusTier.Outside, focusTier(1, "other", ranges, ancestors))
+        assertEquals(NestedFocusTier.None, focusTier(1, "other", emptyList(), emptySet()))
+    }
+
+    @Test
+    fun multipleTodayFocusRootsProduceMultipleRanges() {
+        val rows = listOf(row("a", 0), row("b", 1), row("c", 2), row("d", 0))
+
+        assertEquals(listOf(1..2, 3..3), focusRangesOf(rows, setOf("b", "d")))
+        assertTrue(focusRangesOf(rows, emptySet()).isEmpty())
+        assertTrue(focusRangesOf(rows, setOf("hidden")).isEmpty())
+    }
+
+    @Test
+    fun nestedTodayFocusRootsShareOneBand() {
+        val rows = listOf(row("a", 0), row("b", 1), row("c", 2), row("d", 0))
+
+        // Marking both a parent and its child must not paint two overlapping
+        // bands (which would create a rounded seam mid-subtree).
+        assertEquals(listOf(0..2), focusRangesOf(rows, setOf("a", "b")))
+    }
+
+    @Test
+    fun multipleRangesClassifyEachFocusedSubtree() {
+        val ranges = listOf(1..2, 3..3)
+        val ancestors = setOf("a")
+
+        assertEquals(NestedFocusTier.Focused, focusTier(1, "b", ranges, ancestors))
+        assertEquals(NestedFocusTier.Focused, focusTier(3, "d", ranges, ancestors))
+        assertEquals(NestedFocusTier.Path, focusTier(0, "a", ranges, ancestors))
+        assertEquals(NestedFocusTier.Outside, focusTier(4, "other", ranges, ancestors))
+        assertEquals(NestedFocusTier.None, focusTier(2, "c", emptyList(), emptySet()))
     }
 
     @Test

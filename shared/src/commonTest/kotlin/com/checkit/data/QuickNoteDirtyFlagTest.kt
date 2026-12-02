@@ -1,7 +1,7 @@
 package com.checkit.data
 
-import com.checkit.domain.QuickNote
-import com.checkit.domain.QuickNoteStatus
+import com.checkit.domain.quicknote.QuickNote
+import com.checkit.domain.quicknote.QuickNoteStatus
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

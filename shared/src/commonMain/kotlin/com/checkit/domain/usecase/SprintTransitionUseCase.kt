@@ -1,75 +1,99 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.SprintManager
-import com.checkit.domain.SprintState
+import com.checkit.domain.sprint.SprintManager
+import com.checkit.domain.sprint.SprintState
 
 class SprintTransitionUseCase(
     private val sprintManager: SprintManager,
-    private val saveSprintAsWin: SaveSprintAsWinUseCase,
+    private val saveSprintUseCase: SaveSprintAsWinUseCase,
     private val getTask: GetTaskUseCase
 ) {
-    suspend fun saveWin() {
+    suspend fun saveSprint() {
         val finished = sprintManager.takeFinished() ?: return
-        saveSprintAsWin(finished)
+        saveSprintUseCase(finished)
     }
 
-    suspend fun saveAndBreak() {
+    /**
+     * Starts a break without writing the finished focus session to the database.
+     * Focus time is carried forward so the eventual save records the whole chain
+     * as a single entry.
+     */
+    suspend fun startBreak() {
         val finished = sprintManager.takeFinished() ?: return
-        saveSprintAsWin(finished)
-        
-        sprintManager.startSprint(
-            taskId = null,
-            dailyPlanItemId = null,
-            description = "Short Break",
-            durationSeconds = 300,
+
+        startSession(
+            finished = finished,
+            description = finished.description,
+            durationSeconds = DEFAULT_BREAK_SECONDS,
             isBreak = true
         )
     }
 
-    suspend fun saveAndContinue() {
+    /**
+     * Starts the next focus session from either a finished focus session or a
+     * break. Nothing is written to the database; the accumulated focus time and
+     * chain start are preserved until the user explicitly saves.
+     */
+    suspend fun continueSprint() {
         val finished = sprintManager.takeFinished() ?: return
-        val savedItemId = saveSprintAsWin(finished)
-
         val taskName = finished.taskId?.let { getTask(it)?.name }
 
-        sprintManager.startSprint(
-            taskId = finished.taskId,
-            dailyPlanItemId = savedItemId ?: finished.dailyPlanItemId,
+        startSession(
+            finished = finished,
             description = taskName ?: finished.description,
-            durationSeconds = finished.durationSeconds + 1500,
-            isPomodoro = true,
-            tagIds = finished.tagIds,
-            startTimeEpochMillis = finished.startTimeEpochMillis
-        )
-    }
-
-    suspend fun startNext() {
-        val finished = sprintManager.takeFinished() ?: return
-
-        val taskName = finished.taskId?.let { getTask(it)?.name }
-
-        sprintManager.startSprint(
-            taskId = finished.taskId,
-            dailyPlanItemId = finished.dailyPlanItemId,
-            description = taskName ?: finished.description,
-            durationSeconds = 1500,
-            isPomodoro = true,
-            tagIds = finished.tagIds
+            durationSeconds = DEFAULT_POMODORO_SECONDS,
+            isPomodoro = true
         )
     }
 
     suspend fun upgradeToPomodoro() {
         val finished = sprintManager.takeFinished() ?: return
-        // No saveWin yet, we are extending it
-        
+        // Extend the active session; the eventual save writes one entry.
+        val activeElapsed = finished.elapsedSeconds.coerceAtLeast(0)
+        val totalDuration = if (activeElapsed < DEFAULT_POMODORO_SECONDS) {
+            DEFAULT_POMODORO_SECONDS
+        } else {
+            activeElapsed + DEFAULT_POMODORO_SECONDS
+        }
+        val initialElapsed = activeElapsed.coerceAtMost(totalDuration - MIN_UPGRADE_REMAINING_SECONDS)
+
         sprintManager.startSprint(
             taskId = finished.taskId,
             dailyPlanItemId = finished.dailyPlanItemId,
             description = finished.description,
-            durationSeconds = 1500,
+            durationSeconds = totalDuration,
             isPomodoro = true,
             tagIds = finished.tagIds,
-            startTimeEpochMillis = finished.startTimeEpochMillis
+            startTimeEpochMillis = finished.startTimeEpochMillis,
+            initialElapsedSeconds = initialElapsed,
+            carriedFocusSeconds = finished.carriedFocusSeconds,
+            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
         )
+    }
+
+    private fun startSession(
+        finished: SprintState.Finished,
+        description: String,
+        durationSeconds: Int,
+        isPomodoro: Boolean = false,
+        isBreak: Boolean = false
+    ) {
+        sprintManager.startSprint(
+            taskId = finished.taskId,
+            dailyPlanItemId = finished.dailyPlanItemId,
+            description = description,
+            durationSeconds = durationSeconds,
+            isPomodoro = isPomodoro,
+            isBreak = isBreak,
+            tagIds = finished.tagIds,
+            carriedFocusSeconds = finished.totalFocusSeconds,
+            chainStartTimeEpochMillis = finished.chainStartTimeEpochMillis
+        )
+    }
+
+    private companion object {
+        const val DEFAULT_POMODORO_SECONDS = 25 * 60
+        const val DEFAULT_BREAK_SECONDS = 5 * 60
+        const val MIN_UPGRADE_REMAINING_SECONDS = 60
     }
 }

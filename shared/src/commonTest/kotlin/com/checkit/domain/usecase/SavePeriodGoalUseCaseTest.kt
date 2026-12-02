@@ -1,9 +1,9 @@
 package com.checkit.domain.usecase
 
-import com.checkit.domain.FocusPeriod
+import com.checkit.domain.reflect.FocusPeriod
 import com.checkit.domain.MetricItem
 import com.checkit.domain.MetricUnit
-import com.checkit.domain.Period
+import com.checkit.domain.reflect.Period
 
 import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlinx.coroutines.flow.first

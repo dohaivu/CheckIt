@@ -24,9 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.checkit.domain.RepeatFrequency
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.label
+import com.checkit.domain.task.RepeatFrequency
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.task.label
 import kotlinx.datetime.DayOfWeek
 
 /**

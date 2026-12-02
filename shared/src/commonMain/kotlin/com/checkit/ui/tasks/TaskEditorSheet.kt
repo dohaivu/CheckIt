@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -46,11 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.checkit.domain.DailyPlanItem
+import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.ListItem
 import com.checkit.domain.MetricItem
-import com.checkit.domain.RepeatRule
-import com.checkit.domain.label
+import com.checkit.domain.task.RepeatRule
+import com.checkit.domain.task.label
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.TaskStatus
@@ -61,6 +61,7 @@ import com.checkit.ui.TaskIcon
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppHorizontalDivider
 import com.checkit.ui.components.AppOutlinedTextField
+import com.checkit.ui.components.DailyPlanStatusChips
 import com.checkit.ui.components.DatePicker
 import com.checkit.ui.components.EditorOverflowMenu
 import com.checkit.ui.components.LabelTextField
@@ -86,6 +87,11 @@ internal fun TaskEditorSheet(
     actions: TaskEditorActions,
     recentLabels: List<String> = emptyList()
 ) {
+    // A task that is scheduled in My Day is owned by its daily plan entry, so the
+    // task-level fields and the footer's item actions become read-only. The daily
+    // plan section, the subtask checklist, and the Schedule action stay editable.
+    val isScheduledTask = editor is TaskEditorState.TaskForm && editor.dailyPlanItem != null
+
     AppEditorBottomSheet(
         onDismiss = actions.common.onDismiss,
         modifier = Modifier.fillMaxHeight(0.9f),
@@ -117,7 +123,6 @@ internal fun TaskEditorSheet(
                                 onStatusChange = actions.dailyPlan.onStatus,
                                 onDelete = actions.dailyPlan.onDelete,
                                 onStartSprint = actions.dailyPlan.onStartSprint,
-                                onStartOngoingSprint = actions.dailyPlan.onStartOngoingSprint,
                                 recentLabels = recentLabels,
                                 enabled = editor.isFormEditable()
                             )
@@ -148,7 +153,8 @@ internal fun TaskEditorSheet(
                             onLabelChange = actions.task.onLabelChange,
                             onMetricsChange = actions.task.onMetricsChange,
                             onNewTagClick = actions.common.onNewTagClick,
-                            enabled = editor.isFormEditable()
+                            enabled = editor.isFormEditable() && !isScheduledTask,
+                            actionsEnabled = editor.isFormEditable()
                         )
                     }
                 }
@@ -191,7 +197,9 @@ internal fun TaskEditorSheet(
             onComplete = actions.common.onComplete,
             onReopen = actions.common.onReopen,
             onPinToggle = actions.common.onPinToggle,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            enabled = !isScheduledTask,
+            actionsEnabled = editor.isFormEditable()
         )
     }
 }
@@ -251,9 +259,11 @@ private fun SheetFooter(
     onComplete: () -> Unit,
     onReopen: () -> Unit,
     onPinToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    actionsEnabled: Boolean = true
 ) {
-    val showOptionsMenu = (canDelete || isCompletable || isOpenable) && !isTrashed
+    val showOptionsMenu = enabled && (canDelete || isCompletable || isOpenable) && !isTrashed
     if (!showOptionsMenu && !isAddMode && !showAddToMyDay) return
 
     Row(
@@ -261,7 +271,7 @@ private fun SheetFooter(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showAddToMyDay) {
-            OutlinedButton(onClick = onAddToMyDay) {
+            OutlinedButton(onClick = onAddToMyDay, enabled = actionsEnabled) {
                 Text("Schedule")
             }
         }
@@ -347,7 +357,8 @@ private fun TaskFormContent(
     onMetricsChange: (List<MetricItem>) -> Unit,
     onNewTagClick: () -> Unit,
     recentLabels: List<String>,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    actionsEnabled: Boolean = enabled
 ) {
     val isHabit = form.type == TaskType.Habit
     val namePlaceholder = when (form.type) {
@@ -454,7 +465,7 @@ private fun TaskFormContent(
             onNameChange = onSubTaskNameChange,
             onRemove = onSubTaskRemove,
             onMove = onSubTaskMove,
-            enabled = enabled
+            enabled = actionsEnabled
         )
 
         MetricsSection(
@@ -501,10 +512,9 @@ private fun DailyPlanSection(
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLabelChange: (String) -> Unit,
-    onStatusChange: () -> Unit,
+    onStatusChange: (DailyPlanItemStatus) -> Unit,
     onDelete: (String) -> Unit,
     onStartSprint: (DailyPlanItem) -> Unit,
-    onStartOngoingSprint: (DailyPlanItem) -> Unit,
     recentLabels: List<String>,
     enabled: Boolean = true
 ) {
@@ -519,7 +529,13 @@ private fun DailyPlanSection(
                     true
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onStatusChange()
+                    onStatusChange(
+                        if (item.status == DailyPlanItemStatus.Done) {
+                            DailyPlanItemStatus.Planned
+                        } else {
+                            DailyPlanItemStatus.Done
+                        }
+                    )
                     false
                 }
                 else -> false
@@ -618,33 +634,17 @@ private fun DailyPlanSection(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (enabled) {
-                                if (item.status == DailyPlanItemStatus.Planned && item.startTimeMinutes != null) {
-                                    IconButton(
-                                        onClick = { onStartOngoingSprint(item) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Bolt,
-                                            contentDescription = "Focus ongoing",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colorScheme.primary
-                                        )
-                                    }
-                                }
-
-                                if (item.status == DailyPlanItemStatus.Planned) {
-                                    IconButton(
-                                        onClick = { onStartSprint(item) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Schedule,
-                                            contentDescription = "Start Focus",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = colorScheme.primary
-                                        )
-                                    }
+                            if (enabled && item.status != DailyPlanItemStatus.Done) {
+                                IconButton(
+                                    onClick = { onStartSprint(item) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bolt,
+                                        contentDescription = "Start Focus",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = colorScheme.primary
+                                    )
                                 }
                             }
                         }
@@ -655,6 +655,16 @@ private fun DailyPlanSection(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
+                    if (item.source != DailyPlanItemSource.MyDayNote) {
+                        DailyPlanStatusChips(
+                            status = item.status,
+                            source = item.source,
+                            onStatusChange = onStatusChange,
+                            enabled = enabled,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                        )
+                    }
+
                     if (enabled || item.title.isNotBlank()) {
                         AppOutlinedTextField(
                             value = item.title,

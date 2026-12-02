@@ -4,8 +4,8 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.usecase.ObserveDailyReflectStatsUseCase
 import com.checkit.domain.usecase.ObservePeriodGoalsUseCase
 import com.checkit.ui.tasks.FakeCheckItRepository

@@ -1,6 +1,6 @@
 package com.checkit.data
 
-import com.checkit.domain.sanitizeGuideDot
+import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -173,6 +173,7 @@ class NestedSyncBridge(
                     calloutIcon = entity.calloutIcon,
                     calloutLayout = entity.calloutLayout,
                     guideDotColor = entity.guideDotColor,
+                    guideStyle = entity.guideStyle,
                     guideDot = entity.guideDot,
                     numberingStyle = entity.numberingStyle,
                     startDateEpochDays = entity.startDateEpochDays,
@@ -444,6 +445,7 @@ class NestedSyncBridge(
                 calloutIcon = remote.calloutIcon,
                 calloutLayout = remote.calloutLayout,
                 guideDotColor = remote.guideDotColor,
+                guideStyle = remote.guideStyle,
                 guideDot = sanitizeGuideDot(remote.guideDot),
                 numberingStyle = remote.numberingStyle,
                 startDateEpochDays = remote.startDateEpochDays,
@@ -492,6 +494,7 @@ class NestedSyncBridge(
             calloutIcon = entity.calloutIcon,
             calloutLayout = entity.calloutLayout,
             guideDotColor = entity.guideDotColor,
+            guideStyle = entity.guideStyle,
             guideDot = entity.guideDot,
             numberingStyle = entity.numberingStyle,
             startDateEpochDays = entity.startDateEpochDays,
@@ -532,6 +535,7 @@ class NestedSyncBridge(
             calloutIcon = remote.calloutIcon,
             calloutLayout = remote.calloutLayout,
             guideDotColor = remote.guideDotColor,
+            guideStyle = remote.guideStyle,
             guideDot = sanitizeGuideDot(remote.guideDot),
             numberingStyle = remote.numberingStyle,
             startDateEpochDays = remote.startDateEpochDays,

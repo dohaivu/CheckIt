@@ -1,12 +1,13 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 android-compileSdk = "37"
 android-minSdk = "28"
 android-targetSdk = "37"
+android-sdkMinor = "2"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.8.0"
 androidx-core = "1.19.1"
-androidx-lifecycle = "2.11.0"
+androidx-lifecycle = "2.11.1"
 androidx-work = "2.12.0"
 androidx-credentials = "1.6.0"
 googleid = "1.2.1"
@@ -14,9 +15,9 @@ jetbrain-androidx-lifecycle = "2.11.0"
 jetbrain-androidx-navigation3 = "1.2.0"
 jetbrain-androidx-navigation-event = "1.1.0"
 jetbrain-androidx-savedstate = "1.4.0"
-composeMultiplatform = "1.12.2"
-jetbrain-adaptive = "1.3.0"
-jetbrain-material3 = "1.12.0-alpha03"
+composeMultiplatform = "1.13.0"
+jetbrain-adaptive = "1.4.0-alpha01"
+jetbrain-material3 = "1.13.0"
 jetbrain-icon-extended = "1.7.3"
 datastore = "1.3.0"
 kotlin = "2.4.21"
@@ -24,7 +25,7 @@ room = "3.0.3"
 ksp = "2.3.14"
 sqlite = "2.7.1"
 coil = "3.6.3"
-ktor = "3.6.1"
+ktor = "3.6.2"
 turbine = "1.2.1"
 kotlinx-coroutine = "1.11.0"
 kotlinx-serialization = "1.13.0"
@@ -102,7 +103,7 @@ androidx-documentfile = { module = "androidx.documentfile:documentfile", version
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "androidx-appfunctions" }
 
 # compose multiplatform
-androidx-compose-bom = { module = "androidx.compose:compose-bom", version = "2026.09.00" }
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version = "2026.11.01" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }

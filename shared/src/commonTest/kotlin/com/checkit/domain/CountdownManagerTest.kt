@@ -1,11 +1,9 @@
 package com.checkit.domain
 
+import com.checkit.domain.timer.CountdownDisplay
+import com.checkit.domain.timer.CountdownManager
+import com.checkit.domain.timer.CountdownState
 import com.checkit.notifications.CountdownScheduler
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +12,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CountdownManagerTest {
@@ -53,7 +56,7 @@ class CountdownManagerTest {
         assertTrue(env.manager.start("Focus", durationSeconds = 10))
 
         env.clock.advanceBy(10_000)
-        advanceTimeBy(300)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val finished = assertIs<CountdownState.Finished>(env.manager.state.value)
@@ -69,7 +72,7 @@ class CountdownManagerTest {
 
         // Jump almost to the end in one wall-clock step.
         env.clock.advanceBy(9_500)
-        advanceTimeBy(200)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val running = assertIs<CountdownState.Running>(env.manager.state.value)
@@ -81,7 +84,7 @@ class CountdownManagerTest {
         val env = createEnv()
         assertTrue(env.manager.start("Focus", durationSeconds = 10))
         env.clock.advanceBy(10_000)
-        advanceTimeBy(300)
+        advanceTimeBy(1_000)
         runCurrent()
 
         val first = env.manager.takeFinished()

@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -87,14 +89,15 @@ import checkit.shared.generated.resources.day_close_open
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.JournalEntry
+import com.checkit.domain.MetricItem
 import com.checkit.domain.NoteItem
-import com.checkit.domain.Period
-import com.checkit.domain.PeriodGoal
-import com.checkit.domain.SprintState
-import com.checkit.domain.resolveRoutineTodayChecks
 import com.checkit.domain.TaskItem
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.hasEndTime
+import com.checkit.domain.reflect.Period
+import com.checkit.domain.reflect.PeriodGoal
+import com.checkit.domain.routine.resolveRoutineTodayChecks
+import com.checkit.domain.sprint.SprintState
 import com.checkit.ui.TimelineItem
 import com.checkit.ui.TimelineItemType
 import com.checkit.ui.color
@@ -122,6 +125,7 @@ import com.checkit.ui.tasks.views.SprintButton
 import com.checkit.ui.tasks.views.TaskAllDayCard
 import com.checkit.ui.tasks.views.TaskTimelineCard
 import com.checkit.ui.tasks.views.TimelineView
+import com.checkit.ui.theme.AppIconColorDefaults
 import com.checkit.ui.today
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -139,6 +143,7 @@ private enum class MyDaySegments(val title: String) {
 internal fun MyDayScreen(
     viewModel: MyDayViewModel,
     quickNoteViewModel: QuickNoteViewModel,
+    sprintState: SprintState,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
     onNoteTimeChange: (NoteItem, Int) -> Unit,
@@ -149,7 +154,6 @@ internal fun MyDayScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val sprintState by viewModel.sprintManager.state.collectAsState()
     val quickNotes by quickNoteViewModel.uiState.collectAsState()
     val pagerState = rememberPagerState { MyDaySegments.entries.size }
     val scope = rememberCoroutineScope()
@@ -390,6 +394,8 @@ internal fun MyDayScreen(
                                 }
                             }
 
+                            val handleSprintClick: (DailyPlanItem) -> Unit = viewModel::startSprintForItem
+
                             when (state.selectedView) {
                                 MyDayView.Agenda -> MyDayAgenda(
                                     items = state.items,
@@ -400,7 +406,7 @@ internal fun MyDayScreen(
                                     onItemClick = { viewModel.openItemEditor(it, state.today) },
                                     onTaskClick = onTaskClick,
                                     onNoteClick = onNoteClick,
-                                    onSprintClick = viewModel::startSprint,
+                                    onSprintClick = handleSprintClick,
                                     modifier = Modifier.weight(1f)
                                 )
 
@@ -412,7 +418,7 @@ internal fun MyDayScreen(
                                     onItemClick = { viewModel.openItemEditor(it, state.today) },
                                     onTaskClick = onTaskClick,
                                     onNoteClick = onNoteClick,
-                                    onSprintClick = viewModel::startSprint,
+                                    onSprintClick = handleSprintClick,
                                     onCreateTask = viewModel::createFromTimelineRange,
                                     onItemTimeChange = viewModel::updateItemTime,
                                     onNoteTimeChange = onNoteTimeChange,
@@ -445,19 +451,6 @@ internal fun MyDayScreen(
                 }
             }
 
-            if (activeSprint != null && !onQuickPage) {
-                SprintBar(
-                    state = activeSprint,
-                    isPaused = sprintState is SprintState.Paused,
-                    onPause = viewModel::pauseSprint,
-                    onResume = viewModel::resumeSprint,
-                    onStop = viewModel::completeSprint,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
             AnimatedVisibility(
                 visible = state.showFloatingQuickAdd && activeSprint == null && !onQuickPage,
                 enter = fadeIn() + slideInVertically(
@@ -488,26 +481,14 @@ internal fun MyDayScreen(
             suggestedTasks = state.sprintSuggestedTasks,
             availableTags = state.tags,
             continueItem = state.continueSprintItem,
-            onStartSprint = { taskId, dailyPlanItemId, description, tagIds ->
-                viewModel.startSprint(taskId, dailyPlanItemId, description, tagIds)
+            onStartSprint = { taskId, dailyPlanItemId, description, tagIds, durationSeconds ->
+                viewModel.startSprint(taskId, dailyPlanItemId, description, tagIds, durationSeconds)
             },
             onStartSprintWithChoice = viewModel::startSprintWithChoice,
             onStartSprintWithTask = viewModel::startSprintWithTask,
             onNewTagClick = onNewTagClick,
             onDismiss = viewModel::dismissQuickSprint,
             suggestions = state.goalSuggestions
-        )
-    }
-
-    if (sprintState is SprintState.Finished) {
-        SprintCompletionDialog(
-            state = sprintState as SprintState.Finished,
-            onSaveWin = viewModel::saveSprintAsWin,
-            onSaveAndBreak = viewModel::saveAndBreak,
-            onContinueNewPomodoro = viewModel::continueNewPomodoro,
-            onStartPomodoro = viewModel::upgradeToPomodoro,
-            onStartNextPomodoro = viewModel::startNextPomodoro,
-            onDismiss = viewModel::dismissFinishedSprint
         )
     }
 
@@ -968,7 +949,7 @@ internal fun MyDayAgenda(
     onItemClick: (DailyPlanItem) -> Unit,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
-    onSprintClick: ((String?, String?, String) -> Unit)? = null,
+    onSprintClick: ((DailyPlanItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val projection = remember(items, notes, journalEntries) {
@@ -1011,17 +992,13 @@ internal fun MyDayAgenda(
                 is DailyPlanItem -> if (item.startTimeMinutes == null) {
                     DailyPlanAllDayCard(
                         item = tag,
-                        trailingContent = onSprintClick?.let {
-                            { SprintTrailingContent(tag, activeSprint, it) }
-                        }
+                        trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                     )
                 } else {
                     DailyPlanTimelineCard(
                         item = tag,
                         isOverdue = tag.isOverdue(date),
-                        trailingContent = onSprintClick?.let {
-                            { SprintTrailingContent(tag, activeSprint, it) }
-                        }
+                        trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                     )
                 }
 
@@ -1043,7 +1020,7 @@ private fun MyDayTimeline(
     onItemClick: (DailyPlanItem) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
     onTaskClick: (String, DailyPlanItem?) -> Unit,
-    onSprintClick: ((String?, String?, String) -> Unit)? = null,
+    onSprintClick: ((DailyPlanItem) -> Unit)? = null,
     onCreateTask: (Int, Int) -> Unit,
     onItemTimeChange: (DailyPlanItem, Int, Int) -> Unit,
     onNoteTimeChange: (NoteItem, Int) -> Unit,
@@ -1082,9 +1059,7 @@ private fun MyDayTimeline(
             when (val tag = item.tag) {
                 is DailyPlanItem -> DailyPlanAllDayCard(
                     item = tag,
-                    trailingContent = onSprintClick?.let {
-                        { SprintTrailingContent(tag, activeSprint, it) }
-                    }
+                    trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                 )
 
                 is NoteItem -> NoteAllDayCard(tag)
@@ -1098,9 +1073,7 @@ private fun MyDayTimeline(
                     modifier = Modifier.matchParentSize(),
                     displayMode = displayMode,
                     isOverdue = tag.isOverdue(date),
-                    trailingContent = onSprintClick?.let {
-                        { SprintTrailingContent(tag, activeSprint, it) }
-                    }
+                    trailingContent = { DailyPlanTrailingContent(tag, activeSprint, onSprintClick) }
                 )
 
                 is NoteItem -> NoteTimelineCard(
@@ -1115,14 +1088,12 @@ private fun MyDayTimeline(
 }
 
 @Composable
-private fun SprintTrailingContent(
+private fun DailyPlanTrailingContent(
     item: DailyPlanItem,
     activeSprint: SprintState.Running?,
-    onSprintClick: ((String?, String?, String) -> Unit)?,
-    taskId: String? = item.taskId,
-    title: String = item.title
+    onSprintClick: ((DailyPlanItem) -> Unit)?
 ) {
-    if (item.status == DailyPlanItemStatus.Done || onSprintClick == null) return
+    if (item.status == DailyPlanItemStatus.Done) return
 
     if (activeSprint?.dailyPlanItemId == item.id) {
         val dotColor = when {
@@ -1134,10 +1105,29 @@ private fun SprintTrailingContent(
             modifier = Modifier.size(20.dp),
             contentAlignment = Alignment.Center
         ) {
-            PulsingDot(color = dotColor)
+            PulsingDot(color = dotColor, size = 14.dp)
         }
-    } else {
-        SprintButton(onClick = { onSprintClick(taskId, item.id, title) })
+        return
+    }
+
+    if (item.status == DailyPlanItemStatus.InProgress) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .semantics { contentDescription = "In progress" },
+            contentAlignment = Alignment.Center
+        ) {
+            PulsingDot(
+                color = MaterialTheme.colorScheme.primary,
+                size = 14.dp,
+                pulseColors = AppIconColorDefaults.InProgressPulseColors
+            )
+        }
+        return
+    }
+
+    if (onSprintClick != null) {
+        SprintButton(onClick = { onSprintClick(item) })
     }
 }
 

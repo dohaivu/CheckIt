@@ -23,7 +23,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.checkit.domain.PeriodGoal
+import com.checkit.domain.MetricItem
+import com.checkit.domain.reflect.PeriodGoal
 
 @Composable
 fun PeriodGoalRow(
