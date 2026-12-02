@@ -92,11 +92,11 @@ final class NestedFocusMenuState: ObservableObject {
         return "\(sources.count) sources"
     }
 
-    func toggleSource(_ option: NestedFocusSourceOption) {
-        if sources.contains(option) {
-            sources.remove(option)
-        } else {
+    func setSource(_ option: NestedFocusSourceOption, enabled: Bool) {
+        if enabled {
             sources.insert(option)
+        } else {
+            sources.remove(option)
         }
     }
 

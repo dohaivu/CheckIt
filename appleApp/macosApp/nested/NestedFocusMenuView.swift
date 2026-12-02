@@ -19,7 +19,6 @@ struct NestedFocusMenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                sourceMenu
                 Spacer(minLength: 4)
                 Button(action: onOpenEditor) {
                     Image(systemName: "arrow.up.forward.app")
@@ -45,6 +44,7 @@ struct NestedFocusMenuView: View {
                 HStack(spacing: 6) {
                     documentMenu
                     Spacer(minLength: 4)
+                    sourceMenu
                     if !state.sources.isEmpty {
                         depthMenu
                     }
@@ -110,24 +110,25 @@ struct NestedFocusMenuView: View {
     private var sourceMenu: some View {
         Menu {
             ForEach(NestedFocusSourceOption.allCases) { option in
-                Button {
-                    state.toggleSource(option)
-                } label: {
-                    if state.sources.contains(option) {
-                        Label(option.label, systemImage: "checkmark")
-                    } else {
-                        Text(option.label)
-                    }
-                }
+                Toggle(
+                    option.label,
+                    isOn: Binding(
+                        get: { state.sources.contains(option) },
+                        set: { state.setSource(option, enabled: $0) }
+                    )
+                )
             }
         } label: {
-            HStack(spacing: 3) {
-                Text(state.sourcesLabel)
-                    .font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-            }
-            .foregroundStyle(.primary)
+            Text(state.sourcesLabel)
+                .font(.caption)
+                .lineLimit(1)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.secondary.opacity(0.14))
+                )
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
