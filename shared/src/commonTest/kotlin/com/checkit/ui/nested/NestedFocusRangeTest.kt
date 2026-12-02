@@ -239,6 +239,15 @@ class NestedFocusRangeTest {
     }
 
     @Test
+    fun nestedTodayFocusRootsShareOneBand() {
+        val rows = listOf(row("a", 0), row("b", 1), row("c", 2), row("d", 0))
+
+        // Marking both a parent and its child must not paint two overlapping
+        // bands (which would create a rounded seam mid-subtree).
+        assertEquals(listOf(0..2), focusRangesOf(rows, setOf("a", "b")))
+    }
+
+    @Test
     fun multipleRangesClassifyEachFocusedSubtree() {
         val ranges = listOf(1..2, 3..3)
         val ancestors = setOf("a")

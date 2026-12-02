@@ -806,7 +806,7 @@ final class NestedEditorState: ObservableObject {
             }
             return
         }
-        var ranges: [ClosedRange<Int>] = []
+        var starts: [(start: Int, end: Int)] = []
         for id in ids {
             guard let start = visibleRows.firstIndex(where: { $0.id == id }) else { continue }
             let depth = visibleRows[start].depth
@@ -814,7 +814,15 @@ final class NestedEditorState: ObservableObject {
             while end + 1 < visibleRows.count, visibleRows[end + 1].depth > depth {
                 end += 1
             }
-            ranges.append(start...end)
+            starts.append((start, end))
+        }
+        // Sort so a nested mark (its range starts inside an ancestor's band)
+        // does not create a second, overlapping band.
+        starts.sort { $0.start < $1.start }
+        var ranges: [ClosedRange<Int>] = []
+        for candidate in starts {
+            if let last = ranges.last, candidate.start <= last.upperBound { continue }
+            ranges.append(candidate.start...candidate.end)
         }
         if todayFocusRanges != ranges {
             todayFocusRanges = ranges

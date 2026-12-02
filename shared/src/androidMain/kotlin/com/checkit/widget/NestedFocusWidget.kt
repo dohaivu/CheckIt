@@ -63,7 +63,7 @@ internal val NestedFocusDocumentKey = stringPreferencesKey("nested_focus_documen
 internal val NestedFocusDepthKey = intPreferencesKey("nested_focus_max_depth")
 internal val NestedFocusSourcesKey = stringSetPreferencesKey("nested_focus_sources")
 
-/** Default levels of descendants below each promoted high-priority item. */
+/** Default levels of descendants below each promoted focus root. */
 internal const val NESTED_FOCUS_DEFAULT_DEPTH = 2
 
 /** High-contrast per-depth hues for rows with children, tuned per mode. */
@@ -86,6 +86,7 @@ class NestedFocusWidget : GlanceAppWidget(), KoinComponent {
             val maxDepth = currentState(NestedFocusDepthKey) ?: NESTED_FOCUS_DEFAULT_DEPTH
             val documentId = currentState(NestedFocusDocumentKey)
             val sources = NestedFocusSource.setFromKeys(currentState(NestedFocusSourcesKey))
+            val needsTodayFocus = NestedFocusSource.TodayFocus in sources
             val fallbackTitle = when {
                 sources == setOf(NestedFocusSource.HighPriority) -> "High priority"
                 sources == setOf(NestedFocusSource.TodayFocus) -> "Today focus"
@@ -95,8 +96,8 @@ class NestedFocusWidget : GlanceAppWidget(), KoinComponent {
             val tree by produceState<NestedDocumentTree?>(initialValue = null, documentId) {
                 value = documentId?.let { observeTree(it).first() }
             }
-            val settings by produceState<UserSettings?>(initialValue = null) {
-                value = settingsRepository.settings.first()
+            val settings by produceState<UserSettings?>(initialValue = null, needsTodayFocus) {
+                value = if (needsTodayFocus) settingsRepository.settings.first() else null
             }
             val todayFocusIds = remember(settings) {
                 if (settings?.nestedTodayFocusEpochDay == today().toEpochDays().toInt()) {

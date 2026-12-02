@@ -46,7 +46,15 @@ internal fun focusRangesOf(
     rootIds: Set<String>
 ): List<IntRange> {
     if (rootIds.isEmpty()) return emptyList()
-    return rootIds.mapNotNull { focusRowRange(rows, it) }.sortedBy { it.first }
+    val sorted = rootIds.mapNotNull { focusRowRange(rows, it) }.sortedBy { it.first }
+    // A nested mark's range starts inside its ancestor's band; keep one band.
+    val ranges = ArrayList<IntRange>(sorted.size)
+    for (range in sorted) {
+        val last = ranges.lastOrNull()
+        if (last != null && range.first <= last.last) continue
+        ranges += range
+    }
+    return ranges
 }
 
 /**

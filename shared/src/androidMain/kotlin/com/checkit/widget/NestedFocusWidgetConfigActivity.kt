@@ -46,7 +46,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * Widget configuration: pick which nested document the focus widget shows.
+ * Widget configuration: pick which nested document and which sources
+ * (high priority and/or Today Focus) the focus widget shows.
  * Mandatory at placement time (system requirement for configure activities).
  */
 class NestedFocusWidgetConfigActivity : ComponentActivity(), KoinComponent {

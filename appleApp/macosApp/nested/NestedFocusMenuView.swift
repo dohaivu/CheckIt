@@ -3,7 +3,7 @@
 //  macosApp — focus list for the menu-bar popover.
 //
 //  Same recipe as the Android `NestedFocusWidget`: the selected document's
-//  high-priority subtrees, Today Focus marks, or both, limited to a few
+//  high-priority subtrees, Today Focus subtrees, or both, limited to a few
 //  descendant levels, with checked rows hidden. Tapping a row opens the
 //  Nested Lists window at that document.
 //
@@ -193,7 +193,7 @@ struct NestedFocusMenuView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .accessibilityLabel("Focus depth")
-        .help("Levels of descendants shown below each high-priority item")
+        .help("Levels of descendants shown below each focus item")
     }
 
     private static func depthLabel(_ depth: Int) -> String {

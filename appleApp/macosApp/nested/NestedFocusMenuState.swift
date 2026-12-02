@@ -3,7 +3,7 @@
 //  macosApp — focus rows shown below the Quick Note menu.
 //
 //  Mirrors the Android `NestedFocusWidget`: one selected document, showing
-//  high-priority subtrees, Today Focus marks, or both, limited to a
+//  high-priority subtrees, Today Focus subtrees, or both, limited to a
 //  configurable depth, with checked rows hidden. The shared bridge does the
 //  promotion/flattening/dedupe so both platforms keep identical semantics;
 //  Swift owns selection, presentation context (guide inheritance/numbering)
@@ -238,7 +238,9 @@ final class NestedFocusMenuState: ObservableObject {
         let focusRows = NestedAppleBridge.shared.nestedFocusRows(
             roots: tree.rootNodes,
             maxDepth: Int32(maxDepth),
-            todayFocusIds: Array(NestedTodayFocusStore.loadToday()),
+            todayFocusIds: sources.contains(.todayFocus)
+                ? Array(NestedTodayFocusStore.loadToday())
+                : [],
             sourceKeys: NestedFocusSourceOption.allCases
                 .filter(sources.contains)
                 .map(\.rawValue)

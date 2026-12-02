@@ -216,6 +216,29 @@ class FocusSubtreesTest {
     }
 
     @Test
+    fun markedRootInsideHighPrioritySubtreeDoesNotOrphanChildren() {
+        val roots = buildNestedTree(
+            listOf(
+                item("hot", null, 0, priority = TaskPriority.High),
+                item("markedKid", "hot", 0),
+                item("grandkid", "markedKid", 0),
+            )
+        )
+
+        val rows = buildNestedFocusRows(
+            roots = roots,
+            maxDepth = 1,
+            sources = setOf(NestedFocusSource.HighPriority, NestedFocusSource.TodayFocus),
+            todayFocusIds = setOf("markedKid")
+        )
+
+        // The high-priority run already shows markedKid at the depth boundary;
+        // its Today Focus run would add grandkid under a row we dedupe away,
+        // so the whole marked subtree is skipped.
+        assertEquals(listOf("hot", "markedKid"), rows.map { it.item.id })
+    }
+
+    @Test
     fun noSourcesYieldNothing() {
         val roots = buildNestedTree(
             listOf(

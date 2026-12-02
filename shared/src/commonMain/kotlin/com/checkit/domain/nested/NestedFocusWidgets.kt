@@ -53,8 +53,9 @@ enum class NestedFocusSource(val key: String, val label: String) {
 /**
  * Rows for the focus widget/menu. [sources] selects the independent sections:
  * high-priority subtrees and Today Focus subtrees, both capped at [maxDepth].
- * When both are on, high-priority rows come first and overlapping rows are
- * listed once. Checked rows stay hidden in every mode.
+ * When both are on, high-priority rows come first; a Today Focus subtree whose
+ * root is already shown is omitted so its children cannot be orphaned.
+ * Checked rows stay hidden in every mode.
  */
 fun buildNestedFocusRows(
     roots: List<NestedItemNode>,
@@ -75,8 +76,20 @@ fun buildNestedFocusRows(
     }
     if (todayRows.isEmpty()) return priorityRows
     if (priorityRows.isEmpty()) return todayRows
-    val seen = HashSet<String>(priorityRows.size + todayRows.size)
-    return (priorityRows + todayRows).filter { seen.add(it.item.id) }
+    val priorityIds = priorityRows.mapTo(HashSet(priorityRows.size)) { it.item.id }
+    // A mark already shown inside a high-priority subtree would be deduped,
+    // orphaning the rest of its Today Focus subtree. Skip that whole subtree;
+    // marks outside the high-priority rows are added in full.
+    val extras = ArrayList<FocusRow>()
+    var skipSubtree = false
+    for (row in todayRows) {
+        if (row.depth == 0) skipSubtree = row.item.id in priorityIds
+        if (!skipSubtree) extras += row
+    }
+    if (extras.isEmpty()) return priorityRows
+    val seen = HashSet<String>(priorityIds)
+    val extraRows = extras.filter { seen.add(it.item.id) }
+    return priorityRows + extraRows
 }
 
 /**
