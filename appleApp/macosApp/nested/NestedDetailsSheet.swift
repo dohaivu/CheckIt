@@ -952,6 +952,8 @@ struct NestedDateRangePopover: View {
         .padding()
         .frame(width: 240)
         .onAppear { resetDraft() }
+        .focusable(false)
+        .focusEffectDisabled()
     }
 
     /// Re-seeds the draft when SwiftUI reuses the popover content for a new

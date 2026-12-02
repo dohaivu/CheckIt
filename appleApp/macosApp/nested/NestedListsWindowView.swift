@@ -919,6 +919,36 @@ struct NestedListsWindowView: View {
                 .focusable(false)
                 .focusEffectDisabled()
                 .disabled(sel == nil)
+                Button {
+                    showSortMenu = true
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .imageScale(.medium)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.borderless)
+                .focusable(false)
+                .focusEffectDisabled()
+                .accessibilityLabel("Sort children")
+                .help("Sort children of selected item (S)")
+                .disabled(!(node?.hasChildren ?? false))
+                .popover(isPresented: $showSortMenu, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sort children").font(.headline)
+                        ForEach(sortOrders, id: \.name) { order in
+                            Button(order.label) {
+                                state.sortChildrenOfSelected(order: order.name)
+                                showSortMenu = false
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.vertical, 3)
+                            .focusable(false)
+                            .focusEffectDisabled()
+                        }
+                    }
+                    .padding(12)
+                    .frame(width: 220)
+                }
                 barSeparator
                 Menu {
                     Toggle(isOn: Binding(
@@ -951,7 +981,7 @@ struct NestedListsWindowView: View {
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
                 .help(state.displayType == .all ? "Show all items" : "Show working items (priority, due date, open tasks, progress)")
-                barSeparator
+                
                 Menu {
                     Toggle(isOn: Binding(
                         get: { state.dateFilter == nil },
@@ -988,33 +1018,6 @@ struct NestedListsWindowView: View {
                 .help("Show items that live in a date window")
                 barSeparator
                 noteLinesMenu
-                barSeparator
-                Button {
-                    showSortMenu = true
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .imageScale(.medium)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Sort children")
-                .help("Sort children of selected item (S)")
-                .disabled(!(node?.hasChildren ?? false))
-                .popover(isPresented: $showSortMenu, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sort children").font(.headline)
-                        ForEach(sortOrders, id: \.name) { order in
-                            Button(order.label) {
-                                state.sortChildrenOfSelected(order: order.name)
-                                showSortMenu = false
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.vertical, 3)
-                        }
-                    }
-                    .padding(12)
-                    .frame(width: 220)
-                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
