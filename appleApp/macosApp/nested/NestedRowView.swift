@@ -159,9 +159,9 @@ let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA
 let nestedSelectedColor = Color(red: 0xF9 / 255.0, green: 0xEC / 255.0, blue: 0xC8 / 255.0)
 /// Editing tint: cool accent wash, distinct from the warm selection cream.
 let nestedEditingColor = Color.accentColor.opacity(0.18)
-/// Active-focus wash: a cool tint spanning the pinned working subtree, kept
-/// faint so the row cards and selection cream still read on top of it.
-let nestedActiveFocusColor = Color.accentColor.opacity(0.10)
+/// Today Focus wash: a cool tint spanning each marked subtree, kept faint so
+/// the row cards and selection cream still read on top of it.
+let nestedTodayFocusColor = Color.accentColor.opacity(0.10)
 let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 255.0)
 
 // Guides and dots are quiet by default: the depth hue is a hint, not a
@@ -768,7 +768,7 @@ struct NestedRowView: View, Equatable {
                 bottomTrailingRadius: isLast ? radius : 0,
                 topTrailingRadius: isFirst ? radius : 0
             )
-            .fill(nestedActiveFocusColor.opacity(focusOpacity))
+            .fill(nestedTodayFocusColor.opacity(focusOpacity))
             .padding(.horizontal, 3)
         }
     }

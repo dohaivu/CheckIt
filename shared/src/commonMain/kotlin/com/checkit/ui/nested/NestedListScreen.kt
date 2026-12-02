@@ -314,7 +314,7 @@ internal fun NestedListScreen(
                     if (todayFocusActive) {
                         addAll(focusRangesOf(effectiveVisibleRows, state.todayFocusIds))
                     }
-                }
+                }.distinct()
             }
             val focusAncestors = remember(
                 state.tree,

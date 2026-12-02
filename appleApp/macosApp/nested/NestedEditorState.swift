@@ -197,7 +197,13 @@ final class NestedEditorState: ObservableObject {
         didSet {
             guard !isLoadingTodayFocus else { return }
             persistTodayFocus()
-            recomputeVisibleRows()
+            // Working Mode's projection depends on the marks; All mode only
+            // changes the wash, so skip rebuilding the rows there.
+            if displayType == .working {
+                recomputeVisibleRows()
+            } else {
+                recomputeTodayFocusRanges()
+            }
         }
     }
     /// True while `loadTodayFocus()` is restoring stored ids in init.
@@ -596,6 +602,7 @@ final class NestedEditorState: ObservableObject {
         guard let tree else {
             visibleRows = []
             recomputeSelectionFocus()
+            recomputeTodayFocusRanges()
             return
         }
         let zoomRoots: [NestedItemNode]
@@ -679,14 +686,14 @@ final class NestedEditorState: ObservableObject {
         }
         visibleRows = out
         recomputeSelectionFocus()
+        recomputeTodayFocusRanges()
     }
 
-    /// Keep the selection branch and focus snapshots in sync. The branch also
-    /// drives the spine, so it updates even when focus mode is off.
+    /// Keep the selection branch and Focus Selection snapshot in sync. The
+    /// branch also drives the spine, so it updates even when focus mode is off.
     private func recomputeSelectionFocus() {
         recomputeSelectionBranch()
         recomputeFocusSnapshot()
-        recomputeTodayFocusRanges()
     }
 
     /// A selected parent is its own branch root; a leaf promotes to its

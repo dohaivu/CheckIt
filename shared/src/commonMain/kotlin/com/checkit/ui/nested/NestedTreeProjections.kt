@@ -27,19 +27,7 @@ internal data class VisibleNestedRow(
 /** How far a row sits from the focused subtree. */
 internal enum class NestedFocusTier { None, Focused, Path, Outside }
 
-internal fun focusTier(
-    index: Int,
-    itemId: String,
-    range: IntRange?,
-    ancestorIds: Set<String>
-): NestedFocusTier = when {
-    range == null -> NestedFocusTier.None
-    index in range -> NestedFocusTier.Focused
-    itemId in ancestorIds -> NestedFocusTier.Path
-    else -> NestedFocusTier.Outside
-}
-
-/** Multi-root Today Focus variant: any focused range keeps the row bright. */
+/** Focus tier from the union of every active Today Focus / selection range. */
 internal fun focusTier(
     index: Int,
     itemId: String,

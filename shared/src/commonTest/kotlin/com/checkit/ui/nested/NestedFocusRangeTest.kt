@@ -11,10 +11,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Focus selection is derived from the already-filtered pre-order rows, so a
+ * Focus ranges are derived from the already-filtered pre-order rows, so a
  * subtree is one contiguous index range. These tests pin that contract, the
  * leaf-to-parent promotion that keeps siblings in context, the selection
- * spine, and the ancestor path used for the medium-emphasis tier.
+ * spine, the Today Focus multi-root ranges, and the ancestor path used for the
+ * medium-emphasis tier.
  */
 class NestedFocusRangeTest {
 
@@ -220,12 +221,12 @@ class NestedFocusRangeTest {
 
     @Test
     fun tierClassifiesFocusedPathAndOutside() {
-        val range = 2..4
+        val ranges = listOf(2..4)
         val ancestors = setOf("root", "branch")
-        assertEquals(NestedFocusTier.Focused, focusTier(3, "leaf", range, ancestors))
-        assertEquals(NestedFocusTier.Path, focusTier(0, "root", range, ancestors))
-        assertEquals(NestedFocusTier.Outside, focusTier(1, "other", range, ancestors))
-        assertEquals(NestedFocusTier.None, focusTier(1, "other", null, emptySet()))
+        assertEquals(NestedFocusTier.Focused, focusTier(3, "leaf", ranges, ancestors))
+        assertEquals(NestedFocusTier.Path, focusTier(0, "root", ranges, ancestors))
+        assertEquals(NestedFocusTier.Outside, focusTier(1, "other", ranges, ancestors))
+        assertEquals(NestedFocusTier.None, focusTier(1, "other", emptyList(), emptySet()))
     }
 
     @Test

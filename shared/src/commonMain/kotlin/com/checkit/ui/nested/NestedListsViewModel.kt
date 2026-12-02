@@ -789,9 +789,7 @@ class NestedListsViewModel(
 
     /** Clears every Today Focus mark. */
     fun clearTodayFocus() {
-        if (latestTodayFocusIds.isEmpty() &&
-            (_uiState.value.editor as? NestedEditorState.Active)?.todayFocusIds.isNullOrEmpty()
-        ) return
+        if (latestTodayFocusIds.isEmpty()) return
         applyTodayFocus(emptySet())
     }
 
