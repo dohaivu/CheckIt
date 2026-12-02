@@ -162,9 +162,7 @@ internal fun NestedListScreen(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
                     notePreviewLines = state.notePreviewLines,
-                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
-                    rootNumberingStyle = tree.document.numberingStyle,
-                    onSelectRootNumberingStyle = { style -> viewModel.updateDocumentNumberingStyle(tree.document.id, style) }
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines
                 )
             }
 
@@ -199,6 +197,9 @@ internal fun NestedListScreen(
                     onToggleTodayFocus = viewModel::toggleTodayFocus,
                     onClearTodayFocus = viewModel::clearTodayFocus,
                     onJumpToTodayFocus = viewModel::jumpToTodayFocusItem,
+                    onSelectRootNumberingStyle = { style ->
+                        viewModel.updateDocumentNumberingStyle(tree.document.id, style)
+                    },
                     onAddToDailyPlan = {
                         state.selectedItemId?.let { id ->
                             state.tree.nodeById[id]?.item?.let { item ->

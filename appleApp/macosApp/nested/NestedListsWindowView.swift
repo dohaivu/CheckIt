@@ -51,6 +51,7 @@ struct NestedListsWindowView: View {
     @State private var showMoveSheet = false
     @State private var moveDestinationId: String? = nil
     @State private var showSortMenu = false
+    @State private var showRootNumbering = false
     @State private var showCheatsheet = false
     @State private var draftText = ""
     /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
@@ -949,6 +950,7 @@ struct NestedListsWindowView: View {
                     .padding(12)
                     .frame(width: 220)
                 }
+                rootNumberingButton
                 barSeparator
                 Menu {
                     Toggle(isOn: Binding(
@@ -979,15 +981,6 @@ struct NestedListsWindowView: View {
                         priorityFilterToggle(.medium, label: "Medium+")
                         priorityFilterToggle(.low, label: "Low+")
                     }
-                    Divider()
-                    Picker("Root Numbering", selection: Binding(
-                        get: { state.tree?.document.numberingStyle ?? NestedNumberingStyle.none },
-                        set: { state.setDocumentNumberingStyle($0.key) }
-                    )) {
-                        ForEach(NestedNumberingStyle.entries, id: \.self) { style in
-                            Text(style.label).tag(style)
-                        }
-                    }
                 } label: {
                     Image(systemName: state.displayType == .all ? "list.bullet" : "briefcase")
                         .imageScale(.medium)
@@ -997,7 +990,7 @@ struct NestedListsWindowView: View {
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
                 .help("Show all/working items, Today Focus, or a priority")
-                barSeparator
+                
                 Menu {
                     Toggle(isOn: Binding(
                         get: { state.dateFilter == nil },
@@ -1071,6 +1064,57 @@ struct NestedListsWindowView: View {
     }
 
     // MARK: - Display filters
+
+    /// Document-level root numbering. Opens a dialog that spells out the
+    /// document-wide scope, since the control lives in the item toolbar.
+    private var rootNumberingButton: some View {
+        let current = state.tree?.document.numberingStyle ?? NestedNumberingStyle.none
+        return Button {
+            showRootNumbering = true
+        } label: {
+            Image(systemName: "textformat.123")
+                .imageScale(.medium)
+                .tint(current == NestedNumberingStyle.none ? Color.secondary : Color.accentColor)
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(.borderless)
+        .focusable(false)
+        .focusEffectDisabled()
+        .accessibilityLabel("Document root numbering")
+        .help("Root numbering for this document")
+    }
+
+    private var rootNumberingSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Document root numbering")
+                .font(.headline)
+            Text("Applies to every top-level item in this document. Numbering for an item's children is set per item in Item details.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("Style", selection: Binding(
+                get: { state.tree?.document.numberingStyle ?? NestedNumberingStyle.none },
+                set: { state.setDocumentNumberingStyle($0.key) }
+            )) {
+                ForEach(NestedNumberingStyle.entries, id: \.self) { style in
+                    Text(rootNumberingLabel(style)).tag(style)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            HStack {
+                Spacer()
+                Button("Done") { showRootNumbering = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+    }
+
+    private func rootNumberingLabel(_ style: NestedNumberingStyle) -> String {
+        style == NestedNumberingStyle.none ? "Dots (no numbers)" : style.label
+    }
 
     /// The Display icon tints when any display scope/quick filter is active.
     private var displayFilterActive: Bool {
@@ -1639,6 +1683,9 @@ struct NestedListsWindowView: View {
             }
             .sheet(isPresented: $showMoveSheet) {
                 moveToSheet
+            }
+            .sheet(isPresented: $showRootNumbering) {
+                rootNumberingSheet
             }
             .sheet(isPresented: $showCheatsheet) {
                 cheatsheetView
