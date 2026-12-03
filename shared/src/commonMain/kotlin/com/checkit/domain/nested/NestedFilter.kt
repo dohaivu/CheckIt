@@ -233,7 +233,9 @@ private class FilterFrame(
  * filters still apply), their whole subtree is kept, and checked pruning is
  * bypassed along the path to them. With [todayFocusOnly] true the outline is
  * restricted to those roots: only a marked root that also satisfies the
- * explicit criteria matches, and checked pruning applies normally.
+ * explicit criteria matches, while the focus path and subtree still bypass
+ * checked pruning (an explicit Today Focus filter is stronger than Working's
+ * implicit Hide Checked).
  */
 private fun filterNestedTreePass(
     roots: List<NestedItemNode>,
@@ -253,14 +255,15 @@ private fun filterNestedTreePass(
     if (roots.isEmpty()) return emptyList()
     val results = HashMap<String, FilteredNestedNode>(roots.size * 2)
     val stack = ArrayDeque<FilterFrame>()
-    val focusPathIds = if (todayFocusOnly) emptySet() else focusAncestorIdsOf(roots, todayFocusIds)
+    val focusPathIds = focusAncestorIdsOf(roots, todayFocusIds)
 
     fun push(node: NestedItemNode, forceKeep: Boolean, inFocusSubtree: Boolean) {
         val isFocusRoot = node.item.id in todayFocusIds
         val focusBranch = inFocusSubtree || isFocusRoot
-        val keepChecked = !todayFocusOnly && (focusBranch || node.item.id in focusPathIds)
-        // Hide Checked prunes the item and its whole subtree, except on the
-        // Today Focus path/subtree when Working force-includes focus rows.
+        val keepChecked = focusBranch || node.item.id in focusPathIds
+        // Hide Checked prunes checked rows except on the Today Focus
+        // path/subtree: an explicit focus scope wins over Working's implicit
+        // hide-checked, and the editor shows marked checked rows too.
         if (hideChecked && node.item.checked && !keepChecked) return
         val criteriaMatch = matchesNestedFilter(
             node.item, start, end, query, selectedTagIds, includeNotesInQuery,

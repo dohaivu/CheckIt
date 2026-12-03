@@ -973,7 +973,6 @@ struct NestedListsWindowView: View {
                             set: { state.todayFocusOnly = $0 }
                         )
                     )
-                    .disabled(state.todayFocusIds.isEmpty && !state.todayFocusOnly)
                     Menu(priorityFilterMenuTitle) {
                         priorityFilterToggle(nil, label: "Any priority")
                         Divider()

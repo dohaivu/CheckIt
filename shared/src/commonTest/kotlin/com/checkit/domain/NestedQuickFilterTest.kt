@@ -72,7 +72,7 @@ class NestedQuickFilterTest {
     }
 
     @Test
-    fun focusOnlyRespectsHideChecked() {
+    fun focusOnlyKeepsCheckedMarks() {
         val roots = buildNestedTree(
             listOf(
                 item("focus", checked = true),
@@ -87,7 +87,9 @@ class NestedQuickFilterTest {
             todayFocusOnly = true
         )
 
-        assertTrue(projection.roots.isEmpty())
+        // An explicit Today Focus scope wins over Working's implicit
+        // Hide Checked: the marked checked subtree stays visible.
+        assertEquals(listOf("focus", "child"), ids(projection.roots))
     }
 
     @Test

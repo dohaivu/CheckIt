@@ -236,13 +236,10 @@ final class NestedEditorState: ObservableObject {
         didSet {
             guard !isLoadingTodayFocus else { return }
             persistTodayFocus()
-            // Working Mode's projection depends on the marks; so does the
-            // Today Focus filter. All mode otherwise only changes the wash.
-            if displayType == .working || todayFocusOnly {
-                recomputeVisibleRows()
-            } else {
-                recomputeTodayFocusRanges()
-            }
+            // Both the wash and the Today Focus filter read this set. Rebuild
+            // unconditionally so a clear + add cannot leave visibleRows (and
+            // therefore the first filter enable) on a stale projection.
+            recomputeVisibleRows()
         }
     }
     /// True while `loadTodayFocus()` is restoring stored ids in init.
@@ -263,7 +260,27 @@ final class NestedEditorState: ObservableObject {
     }
     /// Restricts the outline to Today Focus subtrees (plus ancestor context).
     @Published var todayFocusOnly: Bool = false {
-        didSet { recomputeVisibleRows() }
+        didSet {
+            // Defensive: if the in-memory set was lost while marks are still
+            // persisted for today, recover before building the projection.
+            if todayFocusOnly, todayFocusIds.isEmpty {
+                let stored = NestedTodayFocusStore.loadToday()
+                if !stored.isEmpty {
+                    isLoadingTodayFocus = true
+                    todayFocusIds = stored
+                    isLoadingTodayFocus = false
+                }
+            }
+            recomputeVisibleRows()
+            guard todayFocusOnly else { return }
+            // A Menu Toggle can commit while SwiftUI is still dismissing the
+            // menu. Re-run once on the next turn so the projection sees the
+            // final Today Focus set instead of a stale snapshot.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.todayFocusOnly else { return }
+                self.recomputeVisibleRows()
+            }
+        }
     }
     /// Inclusive priority floor stacked on top of the display scope; nil = any.
     @Published var priorityFilter: TaskPriority? = nil {
