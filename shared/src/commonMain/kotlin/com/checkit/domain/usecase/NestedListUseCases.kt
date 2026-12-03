@@ -537,6 +537,15 @@ class SetNestedItemsCollapsedUseCase(
         if (ids.isEmpty()) return
         repository.setNestedItemsCollapsed(ids, collapsed)
     }
+
+    /**
+     * Sets exactly [itemIds] without expanding a subtree. Used by search to
+     * reveal only the path to a match.
+     */
+    suspend fun setIds(itemIds: List<String>, collapsed: Boolean) {
+        if (itemIds.isEmpty()) return
+        repository.setNestedItemsCollapsed(itemIds, collapsed)
+    }
 }
 
 class MoveNestedItemsUseCase(

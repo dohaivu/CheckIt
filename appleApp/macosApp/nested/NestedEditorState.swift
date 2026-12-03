@@ -24,6 +24,20 @@ enum NestedDisplayFilter {
     case working
 }
 
+/// Search can keep the outline intact and highlight matches, or filter it
+/// down to the matching branches (the pre-existing behavior).
+enum NestedSearchMode: String {
+    case highlight
+    case filter
+}
+
+/// Search overlay for one row. `isCurrent` drives the stronger highlight for
+/// the match reached with Return / Shift+Return.
+struct NestedSearchHighlight: Equatable {
+    let query: String
+    var isCurrent: Bool
+}
+
 /// Tab shown in the trailing inspector pane. Persisted as its raw value.
 enum NestedInspectorTab: String {
     case details
@@ -95,6 +109,8 @@ struct NestedRow: Identifiable, Equatable {
     /// Ordinal to draw in the guide slot, or nil for a dot. An explicit guide
     /// emoji still wins, so the row resolves this once instead of per draw.
     let numberText: String?
+    /// Search overlay, nil for rows that do not contain the query.
+    var searchHighlight: NestedSearchHighlight? = nil
 
     static func == (lhs: NestedRow, rhs: NestedRow) -> Bool {
         lhs.id == rhs.id
@@ -105,6 +121,7 @@ struct NestedRow: Identifiable, Equatable {
             && lhs.isContext == rhs.isContext
             && lhs.summaryRenderKey == rhs.summaryRenderKey
             && lhs.numberText == rhs.numberText
+            && lhs.searchHighlight == rhs.searchHighlight
             && lhs.node.item.collapsed == rhs.node.item.collapsed
             && lhs.node.item.updatedAtMillis == rhs.node.item.updatedAtMillis
     }
@@ -296,11 +313,22 @@ final class NestedEditorState: ObservableObject {
     @Published var noteLineLimit: Int = 5 {
         didSet { UserDefaults.standard.set(noteLineLimit, forKey: "nested.noteLineLimit") }
     }
+    /// Search behavior: highlight matches in place (default) or filter the
+    /// outline. Persisted so the choice survives relaunches.
+    @Published var searchMode: NestedSearchMode = .highlight {
+        didSet {
+            guard oldValue != searchMode else { return }
+            UserDefaults.standard.set(searchMode.rawValue, forKey: "nested.searchMode")
+            currentSearchMatchIndex = -1
+            searchRevealId = nil
+            recomputeVisibleRows()
+        }
+    }
     @Published var searchQuery: String = "" {
         didSet {
             if searchQuery.isEmpty {
                 // Clearing restores the full outline immediately; typing
-                // debounces below so fast input doesn't re-filter per keystroke.
+                // debounces below so fast input doesn't re-search per keystroke.
                 searchTask?.cancel()
                 appliedQuery = ""
             } else {
@@ -308,10 +336,33 @@ final class NestedEditorState: ObservableObject {
             }
         }
     }
-    /// Debounced mirror of searchQuery; the outline filters on this.
+    /// Debounced mirror of searchQuery; the outline filters/highlights on this.
     @Published private(set) var appliedQuery: String = "" {
-        didSet { recomputeVisibleRows() }
+        didSet {
+            guard oldValue != appliedQuery else { return }
+            currentSearchMatchIndex = -1
+            searchRevealId = nil
+            if searchMode == .highlight {
+                refreshSearchHighlights()
+            } else {
+                recomputeVisibleRows()
+            }
+        }
     }
+    /// Matching row ids in document order, including collapsed descendants.
+    @Published private(set) var searchMatchIds: [String] = []
+    /// Index into `searchMatchIds`; -1 means the user has not jumped yet.
+    @Published private(set) var currentSearchMatchIndex: Int = -1
+    /// Row the next match jump should scroll to once it becomes visible.
+    @Published private(set) var searchRevealId: String? = nil
+    /// Bumped when a pending reveal becomes visible; the outline view scrolls.
+    @Published private(set) var searchRevealToken: Int = 0
+    /// Filtered tree roots used by the Highlight fast path, refreshed whenever
+    /// the visible rows are rebuilt.
+    private var currentFilteredRoots: [NestedItemNode] = []
+    /// Rendered title text per item, reused across queries. Keyed by the item
+    /// timestamp so a text edit invalidates its entry.
+    private var searchTextCache: [String: (updatedAt: Int64, text: String)] = [:]
     private var searchTask: Task<Void, Never>?
     @Published var editingId: String? = nil
     @Published var draft: NestedDraft? = nil
@@ -391,6 +442,10 @@ final class NestedEditorState: ObservableObject {
         hasStyleClipboard = helper.canPasteStyle()
         if UserDefaults.standard.string(forKey: "nested.displayType") == "working" {
             displayType = .working
+        }
+        if let raw = UserDefaults.standard.string(forKey: "nested.searchMode"),
+           let mode = NestedSearchMode(rawValue: raw) {
+            searchMode = mode
         }
         if let v = UserDefaults.standard.object(forKey: "nested.noteLineLimit") as? Int {
             noteLineLimit = max(-1, min(50, v))
@@ -665,6 +720,10 @@ final class NestedEditorState: ObservableObject {
     private func recomputeVisibleRows() {
         guard let tree else {
             visibleRows = []
+            currentFilteredRoots = []
+            if !searchMatchIds.isEmpty { searchMatchIds = [] }
+            if currentSearchMatchIndex != -1 { currentSearchMatchIndex = -1 }
+            if searchRevealId != nil { searchRevealId = nil }
             recomputeSelectionFocus()
             recomputeTodayFocusRanges()
             return
@@ -702,11 +761,14 @@ final class NestedEditorState: ObservableObject {
         }()
         let hasDateFilter = dateFilter != nil
         let hasQuickFilter = todayFocusOnly || priorityFilter != nil
+        // Highlight mode keeps the structure: only Filter mode feeds the query
+        // into the shared projection.
+        let filteringSearch = searchMode == .filter && !query.isEmpty
         let projection: NestedOutlineProjection? =
-            (displayType == .working || !query.isEmpty || hasDateFilter || hasQuickFilter)
+            (displayType == .working || filteringSearch || hasDateFilter || hasQuickFilter)
             ? NestedAppleBridge.shared.filterOutlineProjection(
                 roots: zoomRoots,
-                query: query,
+                query: filteringSearch ? query : "",
                 workingOnly: displayType == .working,
                 windowStartEpochDays: dateWindow?.startEpochDays ?? noDate,
                 windowEndEpochDays: dateWindow?.endEpochDays ?? noDate,
@@ -719,6 +781,26 @@ final class NestedEditorState: ObservableObject {
             : nil
         let contextIds = Set(projection?.contextIds ?? [])
         let roots: [NestedItemNode] = projection?.roots ?? zoomRoots
+        currentFilteredRoots = roots
+
+        // Matches are collected over the filtered tree (including collapsed
+        // descendants) so Return/Shift+Return can reveal hidden matches.
+        let matches = searchMatches(in: roots, query: query)
+        if searchMatchIds != matches {
+            searchMatchIds = matches
+        }
+        if matches.isEmpty {
+            if currentSearchMatchIndex != -1 { currentSearchMatchIndex = -1 }
+        } else if currentSearchMatchIndex >= matches.count {
+            currentSearchMatchIndex = matches.count - 1
+        }
+        let currentMatchId: String? = {
+            guard currentSearchMatchIndex >= 0, currentSearchMatchIndex < matches.count else { return nil }
+            return matches[currentSearchMatchIndex]
+        }()
+        let matchedIds = matches.isEmpty ? Set<String>() : Set(matches)
+        let highlightQuery = query.isEmpty ? nil : query
+
         var out: [NestedRow] = []
         var stack = roots.reversed().map { ($0, 0, false, [NestedColorToken?](), [NestedGuideStyle]()) }
         while let (node, depth, ancestorChecked, ancestorGuideColors, ancestorGuideStyles) = stack.popLast() {
@@ -729,6 +811,13 @@ final class NestedEditorState: ObservableObject {
             let numberText: String? = (node.item.guideDot == nil && numberingStyle != NestedNumberingStyle.none)
                 ? NestedModelsKt.formatNestedNumber(style: numberingStyle, ordinal: node.ordinal, ancestorOrdinals: tree.ancestorOrdinals(itemId: node.item.id))
                 : nil
+            let highlight: NestedSearchHighlight? = {
+                guard let highlightQuery, matchedIds.contains(node.item.id) else { return nil }
+                return NestedSearchHighlight(
+                    query: highlightQuery,
+                    isCurrent: node.item.id == currentMatchId
+                )
+            }()
             out.append(
                 NestedRow(
                     id: node.item.id,
@@ -742,7 +831,8 @@ final class NestedEditorState: ObservableObject {
                     summary: summary,
                     summaryRenderKey: "\(summary.doneTaskCount)|\(summary.totalTaskCount)|\(summary.trackedMinutes)",
                     visuals: node.item.resolveVisuals(),
-                    numberText: numberText
+                    numberText: numberText,
+                    searchHighlight: highlight
                 )
             )
             if !node.item.collapsed {
@@ -754,6 +844,133 @@ final class NestedEditorState: ObservableObject {
         visibleRows = out
         recomputeSelectionFocus()
         recomputeTodayFocusRanges()
+        markSearchRevealIfVisible()
+    }
+
+    // MARK: - Search matches
+
+    /// Fast path for typing in Highlight mode: the tree structure does not
+    /// change, so update highlight flags on the existing rows instead of
+    /// re-flattening the outline and rebuilding every summary.
+    private func refreshSearchHighlights() {
+        let query = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = searchMatches(in: currentFilteredRoots, query: query)
+        if searchMatchIds != matches {
+            searchMatchIds = matches
+        }
+        if matches.isEmpty {
+            if currentSearchMatchIndex != -1 { currentSearchMatchIndex = -1 }
+        } else if currentSearchMatchIndex >= matches.count {
+            currentSearchMatchIndex = matches.count - 1
+        }
+        let currentMatchId: String? = {
+            guard currentSearchMatchIndex >= 0, currentSearchMatchIndex < matches.count else { return nil }
+            return matches[currentSearchMatchIndex]
+        }()
+        let matchedIds = matches.isEmpty ? Set<String>() : Set(matches)
+        var rows = visibleRows
+        var changed = false
+        for index in rows.indices {
+            let newHighlight: NestedSearchHighlight? = {
+                guard !query.isEmpty, matchedIds.contains(rows[index].id) else { return nil }
+                return NestedSearchHighlight(
+                    query: query,
+                    isCurrent: rows[index].id == currentMatchId
+                )
+            }()
+            if rows[index].searchHighlight != newHighlight {
+                rows[index].searchHighlight = newHighlight
+                changed = true
+            }
+        }
+        if changed { visibleRows = rows }
+        markSearchRevealIfVisible()
+    }
+
+    /// Result rows for [query] in document order, including collapsed
+    /// descendants. Titles only; matches rendered inline text so highlighted
+    /// ranges line up with what the row shows.
+    private func searchMatches(in roots: [NestedItemNode], query: String) -> [String] {
+        guard !query.isEmpty else { return [] }
+        var matches: [String] = []
+        var stack: [NestedItemNode] = Array(roots.reversed())
+        while let node = stack.popLast() {
+            if itemMatchesSearch(node.item, query: query) {
+                matches.append(node.item.id)
+            }
+            stack.append(contentsOf: node.children.reversed())
+        }
+        return matches
+    }
+
+    private func itemMatchesSearch(_ item: NestedListItem, query: String) -> Bool {
+        guard !item.text.isEmpty else { return false }
+        let rendered: String
+        if let cached = searchTextCache[item.id], cached.updatedAt == item.updatedAtMillis {
+            rendered = cached.text
+        } else {
+            rendered = String(renderInlineMarkdown(item.text).characters)
+            searchTextCache[item.id] = (item.updatedAtMillis, rendered)
+        }
+        return rendered.range(of: query, options: [.caseInsensitive]) != nil
+    }
+
+    private func markSearchRevealIfVisible() {
+        guard let id = searchRevealId,
+              visibleRows.contains(where: { $0.id == id }) else { return }
+        searchRevealToken &+= 1
+    }
+
+    func consumeSearchReveal() {
+        searchRevealId = nil
+    }
+
+    /// Commit the debounced query immediately (Return in the search field).
+    func commitSearchQuery() {
+        searchTask?.cancel()
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if appliedQuery != trimmed {
+            appliedQuery = trimmed
+        }
+    }
+
+    /// Moves to the next/previous match, wrapping at the ends. The first jump
+    /// from -1 goes to the first match (forward) or last match (backward).
+    func advanceSearchMatch(forward: Bool) {
+        // Buttons (unlike Return) do not otherwise flush the debounce.
+        commitSearchQuery()
+        let count = searchMatchIds.count
+        guard count > 0 else { return }
+        let next: Int
+        if forward {
+            next = currentSearchMatchIndex < 0 ? 0 : (currentSearchMatchIndex + 1) % count
+        } else {
+            next = currentSearchMatchIndex < 0 ? count - 1 : (currentSearchMatchIndex - 1 + count) % count
+        }
+        currentSearchMatchIndex = next
+        let id = searchMatchIds[next]
+        updateCurrentSearchHighlight(newId: id)
+        helper.expandAncestors(documentId: selectedDocId, itemId: id)
+        searchRevealId = id
+        selectedId = id
+        markSearchRevealIfVisible()
+    }
+
+    /// Jumping only moves the stronger highlight; a full row rebuild would
+    /// rescan the tree for matches on every Return.
+    private func updateCurrentSearchHighlight(newId: String) {
+        var rows = visibleRows
+        var changed = false
+        for index in rows.indices {
+            guard var highlight = rows[index].searchHighlight else { continue }
+            let shouldBeCurrent = rows[index].id == newId
+            if highlight.isCurrent != shouldBeCurrent {
+                highlight.isCurrent = shouldBeCurrent
+                rows[index].searchHighlight = highlight
+                changed = true
+            }
+        }
+        if changed { visibleRows = rows }
     }
 
     /// Keep the selection branch and Focus Selection snapshot in sync. The
@@ -925,6 +1142,7 @@ final class NestedEditorState: ObservableObject {
         nodeIndex = [:]
         hasCollapsibleItems = false
         tree = nil
+        searchTextCache.removeAll()
         recomputeVisibleRows()
     }
 

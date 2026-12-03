@@ -282,6 +282,16 @@ struct NestedRowView: View, Equatable {
 
     private var item: NestedListItem { row.node.item }
 
+    /// Row title with the optional search overlay applied after the cached
+    /// markdown render, so markdown styling and search highlight coexist.
+    private var rowText: AttributedString {
+        let base: AttributedString = item.text.isEmpty
+            ? AttributedString("Untitled item")
+            : renderInlineMarkdown(item.text)
+        guard let highlight = row.searchHighlight else { return base }
+        return base.applyingSearchHighlight(query: highlight.query, isCurrent: highlight.isCurrent)
+    }
+
     var body: some View {
         // Ancestor guides stay quiet always: the emphasis is the selection
         // branch's dot/ring plus its spine running down through its children.
@@ -445,7 +455,7 @@ struct NestedRowView: View, Equatable {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .writingToolsBehavior(.complete)
                     } else {
-                        Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
+                        Text(rowText)
                             .font(nestedRowFont(item.textStyle.name))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough(item.checked)

@@ -684,6 +684,10 @@ struct NestedListsWindowView: View {
                             }
                             return .handled
                         }
+                        .onKeyPress(keys: [.return]) { press in
+                            state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                            return .handled
+                        }
                     if !state.searchQuery.isEmpty {
                         Button {
                             state.searchQuery = ""
@@ -701,6 +705,10 @@ struct NestedListsWindowView: View {
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)))
                 .accessibilityLabel("Search items")
                 .help("Search items (⌘F)")
+                searchModeButton
+                if !state.appliedQuery.isEmpty {
+                    searchMatchControls
+                }
                 barSeparator
                 editorBtn("Zoom In", system: "plus.magnifyingglass", help: "Zoom in (⌘=)") {
                     state.zoomInSelected()
@@ -1062,6 +1070,67 @@ struct NestedListsWindowView: View {
         Divider().frame(height: 18)
     }
 
+    // MARK: - Search controls
+
+    private var searchModeButton: some View {
+        Button {
+            state.searchMode = state.searchMode == .highlight ? .filter : .highlight
+        } label: {
+            Image(systemName: state.searchMode == .highlight
+                ? "highlighter"
+                : "line.3.horizontal.decrease.circle")
+                .imageScale(.small)
+                .foregroundStyle(state.searchMode == .highlight ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .accessibilityLabel("Search mode")
+        .accessibilityValue(state.searchMode == .highlight ? "Highlight" : "Filter")
+        .help(state.searchMode == .highlight
+            ? "Search highlights matches and keeps the outline"
+            : "Search filters the outline to matching branches")
+    }
+
+    private var searchMatchControls: some View {
+        HStack(spacing: 2) {
+            Text(searchMatchLabel)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minWidth: 54, alignment: .trailing)
+            Button {
+                state.advanceSearchMatch(forward: false)
+            } label: {
+                Image(systemName: "chevron.up")
+                    .imageScale(.small)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .focusEffectDisabled()
+            .disabled(state.searchMatchIds.isEmpty)
+            .help("Previous match (Shift+Return)")
+            Button {
+                state.advanceSearchMatch(forward: true)
+            } label: {
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .focusEffectDisabled()
+            .disabled(state.searchMatchIds.isEmpty)
+            .help("Next match (Return)")
+        }
+    }
+
+    private var searchMatchLabel: String {
+        let count = state.searchMatchIds.count
+        guard count > 0 else { return "No matches" }
+        guard state.currentSearchMatchIndex >= 0 else { return "\(count) matches" }
+        return "\(state.currentSearchMatchIndex + 1)/\(count)"
+    }
+
     // MARK: - Display filters
 
     /// Document-level root numbering. Opens a dialog that spells out the
@@ -1199,8 +1268,9 @@ struct NestedListsWindowView: View {
         ]
     }
 
-    private var hasSearchText: Bool {
-        !state.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var hasFilteringSearch: Bool {
+        state.searchMode == .filter &&
+            !state.appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var activeDatePresetLabel: String? {
@@ -1214,7 +1284,7 @@ struct NestedListsWindowView: View {
     }
 
     private var emptyTitle: String {
-        if hasSearchText { return "No matches" }
+        if hasFilteringSearch { return "No matches" }
         if state.todayFocusOnly { return "No today focus items" }
         if state.priorityFilter != nil { return "No matching priority" }
         if activeDatePresetLabel != nil { return "No items in this period" }
@@ -1222,7 +1292,7 @@ struct NestedListsWindowView: View {
     }
 
     private var emptySubtitle: String {
-        if hasSearchText { return "No items match the current search." }
+        if hasFilteringSearch { return "No items match the current search." }
         if state.todayFocusOnly { return "Mark items with Today Focus to see them here." }
         if state.priorityFilter != nil { return "Lower or clear the priority filter." }
         if let label = activeDatePresetLabel {
@@ -1478,7 +1548,7 @@ struct NestedListsWindowView: View {
                 // only one view can hold focus, last writer wins and typing
                 // or arrow keys end up in the wrong place.
                 DispatchQueue.main.async {
-                    if state.draft == nil && state.editingId == nil {
+                    if state.draft == nil && state.editingId == nil && !searchFocused {
                         focusedRow = id
                     }
                     // Minimal scroll: only moves if the row is out of view.
@@ -1502,6 +1572,17 @@ struct NestedListsWindowView: View {
                 // selectedId observer above won't fire to restore focus.
                 if editing == nil, state.draft == nil, let id = state.selectedId {
                     DispatchQueue.main.async { focusedRow = id }
+                }
+            }
+            .onChange(of: state.searchRevealToken) { _, _ in
+                guard let id = state.searchRevealId else { return }
+                // Let the expanded row reach the LazyVStack before scrolling.
+                DispatchQueue.main.async {
+                    guard state.visibleRows.contains(where: { $0.id == id }) else { return }
+                    withAnimation { proxy.scrollTo(id) }
+                    // Keep Return/Shift+Return working in the search field.
+                    if !searchFocused { focusedRow = id }
+                    state.consumeSearchReveal()
                 }
             }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in

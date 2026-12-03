@@ -563,6 +563,22 @@ class NestedAppleHelper(
         }
     }
 
+    /**
+     * Expands only the collapsed ancestors of [itemId] so a hidden search
+     * match can be revealed without expanding the whole branch.
+     */
+    fun expandAncestors(documentId: String, itemId: String) {
+        val tree = latestTrees[documentId] ?: return
+        val collapsed = ArrayList<String>()
+        var cursor = tree.itemById[itemId]?.parentId
+        while (!cursor.isNullOrEmpty()) {
+            if (tree.nodeById[cursor]?.item?.collapsed == true) collapsed += cursor
+            cursor = tree.itemById[cursor]?.parentId
+        }
+        if (collapsed.isEmpty()) return
+        scope.launch { runCatching { setItemsCollapsed.setIds(collapsed, false) } }
+    }
+
     fun indent(documentId: String, itemId: String) {
         applyMove(documentId) { items -> moveItems.indent(items, itemId) }
     }
