@@ -156,7 +156,7 @@ let nestedDepthSolids: [Color] = [
 ]
 let nestedDotColor = nestedDepthSolids[0]
 let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA / 255.0)
-let nestedSelectedColor = Color(red: 0xF9 / 255.0, green: 0xEC / 255.0, blue: 0xC8 / 255.0)
+let nestedSelectedColor = Color.accentColor.opacity(0.42)
 /// Editing tint: cool accent wash, distinct from the warm selection cream.
 let nestedEditingColor = Color.accentColor.opacity(0.18)
 /// Today Focus wash: a cool tint spanning each marked subtree, kept faint so

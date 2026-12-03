@@ -39,6 +39,13 @@ struct MenuBarPopoverView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(width: Self.defaultSize.width, height: Self.defaultSize.height)
+        // NSPopover draws a translucent vibrancy material behind its content.
+        // The note list and focus rows need a solid surface to stay readable,
+        // so paint the standard window background over the whole popover.
+        .background {
+            Color(nsColor: .windowBackgroundColor)
+                .ignoresSafeArea()
+        }
         .onAppear {
             focusState.start()
         }
