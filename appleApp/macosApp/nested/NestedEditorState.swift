@@ -38,6 +38,14 @@ struct NestedSearchHighlight: Equatable {
     var isCurrent: Bool
 }
 
+/// One row in the Go-to palette result list.
+struct NestedGoToResult: Identifiable, Equatable {
+    let id: String
+    let title: String
+    /// Ancestor breadcrumb, empty for a root.
+    let path: String
+}
+
 /// Tab shown in the trailing inspector pane. Persisted as its raw value.
 enum NestedInspectorTab: String {
     case details
@@ -357,6 +365,16 @@ final class NestedEditorState: ObservableObject {
     @Published private(set) var searchRevealId: String? = nil
     /// Bumped when a pending reveal becomes visible; the outline view scrolls.
     @Published private(set) var searchRevealToken: Int = 0
+    /// Command-palette state. `goToQuery` is public for the palette field.
+    @Published private(set) var isGoToOpen = false
+    @Published var goToQuery: String = "" {
+        didSet { if isGoToOpen { scheduleGoToSearch() } }
+    }
+    @Published private(set) var goToResults: [NestedGoToResult] = []
+    @Published private(set) var goToSelectedIndex: Int = -1
+    @Published private(set) var goToIsSearching = false
+    private var goToPreviousSelectionId: String?
+    private var goToResultsQuery: String = ""
     /// Filtered tree roots used by the Highlight fast path, refreshed whenever
     /// the visible rows are rebuilt.
     private var currentFilteredRoots: [NestedItemNode] = []
@@ -364,6 +382,7 @@ final class NestedEditorState: ObservableObject {
     /// timestamp so a text edit invalidates its entry.
     private var searchTextCache: [String: (updatedAt: Int64, text: String)] = [:]
     private var searchTask: Task<Void, Never>?
+    private var goToTask: Task<Void, Never>?
     @Published var editingId: String? = nil
     @Published var draft: NestedDraft? = nil
     @Published var showDeleteConfirm = false
@@ -904,15 +923,21 @@ final class NestedEditorState: ObservableObject {
     }
 
     private func itemMatchesSearch(_ item: NestedListItem, query: String) -> Bool {
-        guard !item.text.isEmpty else { return false }
-        let rendered: String
-        if let cached = searchTextCache[item.id], cached.updatedAt == item.updatedAtMillis {
-            rendered = cached.text
-        } else {
-            rendered = String(renderInlineMarkdown(item.text).characters)
-            searchTextCache[item.id] = (item.updatedAtMillis, rendered)
-        }
+        let rendered = searchableText(for: item)
+        guard !rendered.isEmpty else { return false }
         return rendered.range(of: query, options: [.caseInsensitive]) != nil
+    }
+
+    /// Rendered plain title, cached by item timestamp. Shared by search and
+    /// the Go-to palette so both match the same text.
+    private func searchableText(for item: NestedListItem) -> String {
+        guard !item.text.isEmpty else { return "" }
+        if let cached = searchTextCache[item.id], cached.updatedAt == item.updatedAtMillis {
+            return cached.text
+        }
+        let rendered = String(renderInlineMarkdown(item.text).characters)
+        searchTextCache[item.id] = (item.updatedAtMillis, rendered)
+        return rendered
     }
 
     private func markSearchRevealIfVisible() {
@@ -971,6 +996,170 @@ final class NestedEditorState: ObservableObject {
             }
         }
         if changed { visibleRows = rows }
+    }
+
+    // MARK: - Go to
+
+    func openGoTo() {
+        guard !isGoToOpen else { return }
+        // Commit an in-progress row edit/draft before taking focus.
+        if editingId != nil { commitEditing() }
+        if draft != nil { commitDraft(thenContinue: false) }
+        goToPreviousSelectionId = selectedId
+        goToTask?.cancel()
+        goToQuery = ""
+        goToResults = []
+        goToResultsQuery = ""
+        goToSelectedIndex = -1
+        goToIsSearching = false
+        isGoToOpen = true
+    }
+
+    func cancelGoTo() {
+        guard isGoToOpen else { return }
+        closeGoTo(commit: false)
+    }
+
+    func commitGoTo() {
+        guard isGoToOpen else { return }
+        flushGoToSearch()
+        // Only an explicit ↑/↓ (or click) previews a result; Enter without a
+        // selection does nothing.
+        guard goToSelectedIndex >= 0, goToResults.indices.contains(goToSelectedIndex) else { return }
+        closeGoTo(commit: true)
+    }
+
+    func moveGoToSelection(by delta: Int) {
+        guard isGoToOpen else { return }
+        flushGoToSearch()
+        guard !goToResults.isEmpty else { return }
+        let count = goToResults.count
+        let next: Int
+        if goToSelectedIndex < 0 {
+            next = delta > 0 ? 0 : count - 1
+        } else {
+            next = (goToSelectedIndex + delta + count) % count
+        }
+        selectGoToResult(at: next)
+    }
+
+    func selectGoToResult(at index: Int) {
+        guard goToResults.indices.contains(index) else { return }
+        goToSelectedIndex = index
+        previewGoToResult(goToResults[index])
+    }
+
+    private func closeGoTo(commit: Bool) {
+        goToTask?.cancel()
+        isGoToOpen = false
+        goToQuery = ""
+        goToResults = []
+        goToResultsQuery = ""
+        goToSelectedIndex = -1
+        goToIsSearching = false
+        if !commit {
+            searchRevealId = nil
+            selectedId = goToPreviousSelectionId
+        }
+        goToPreviousSelectionId = nil
+    }
+
+    /// Return/arrows can arrive before the debounce fires; resolve the current
+    /// query immediately when needed.
+    private func flushGoToSearch() {
+        let query = goToQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, query != goToResultsQuery else { return }
+        goToTask?.cancel()
+        computeGoToResults(query: query)
+    }
+
+    private func scheduleGoToSearch() {
+        goToTask?.cancel()
+        // Typing never jumps by itself: drop any previous arrow preview and
+        // return to the row selected before the palette opened.
+        goToSelectedIndex = -1
+        searchRevealId = nil
+        if selectedId != goToPreviousSelectionId {
+            selectedId = goToPreviousSelectionId
+        }
+        let query = goToQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            goToResults = []
+            goToResultsQuery = ""
+            goToIsSearching = false
+            return
+        }
+        goToIsSearching = true
+        goToTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, let self, self.isGoToOpen else { return }
+            self.computeGoToResults(query: query)
+        }
+    }
+
+    private func computeGoToResults(query: String) {
+        guard isGoToOpen else { return }
+        goToIsSearching = false
+        let queryLower = query.lowercased()
+        struct Candidate {
+            let result: NestedGoToResult
+            let score: Int
+            let order: Int
+        }
+        var candidates: [Candidate] = []
+        var order = 0
+        var stack: [(node: NestedItemNode, ancestors: [String])] =
+            currentFilteredRoots.reversed().map { ($0, [String]()) }
+        while let (node, ancestors) = stack.popLast() {
+            let title = searchableText(for: node.item)
+            if !title.isEmpty, let score = goToScore(title: title, queryLower: queryLower) {
+                candidates.append(
+                    Candidate(
+                        result: NestedGoToResult(
+                            id: node.item.id,
+                            title: title,
+                            path: ancestors.suffix(2).joined(separator: " › ")
+                        ),
+                        score: score,
+                        order: order
+                    )
+                )
+            }
+            order += 1
+            let path = ancestors + [title.isEmpty ? "Untitled item" : title]
+            for child in node.children.reversed() {
+                stack.append((child, path))
+            }
+        }
+        candidates.sort {
+            $0.score != $1.score ? $0.score < $1.score : $0.order < $1.order
+        }
+        let results = Array(candidates.prefix(50).map(\.result))
+        goToResultsQuery = query
+        if goToResults != results { goToResults = results }
+        goToSelectedIndex = -1
+        if results.isEmpty {
+            searchRevealId = nil
+        }
+    }
+
+    private func goToScore(title: String, queryLower: String) -> Int? {
+        let lower = title.lowercased()
+        if lower == queryLower { return 0 }
+        if lower.hasPrefix(queryLower) { return 1 }
+        let startsWord = lower
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .contains { $0.hasPrefix(queryLower) }
+        if startsWord { return 2 }
+        if lower.contains(queryLower) { return 3 }
+        return nil
+    }
+
+    private func previewGoToResult(_ result: NestedGoToResult) {
+        selectedId = result.id
+        helper.expandAncestors(documentId: selectedDocId, itemId: result.id)
+        searchRevealId = result.id
+        markSearchRevealIfVisible()
     }
 
     /// Keep the selection branch and Focus Selection snapshot in sync. The
@@ -1139,6 +1328,13 @@ final class NestedEditorState: ObservableObject {
         // Focus Selection is per open document; switching or closing clears
         // it. Today Focus is shared across documents and survives switching.
         focusSelectionEnabled = false
+        goToTask?.cancel()
+        isGoToOpen = false
+        goToQuery = ""
+        goToResults = []
+        goToResultsQuery = ""
+        goToSelectedIndex = -1
+        goToPreviousSelectionId = nil
         nodeIndex = [:]
         hasCollapsibleItems = false
         tree = nil

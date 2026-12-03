@@ -34,6 +34,7 @@ struct NestedListsWindowView: View {
     @FocusState private var focusedRow: String?
     @FocusState private var draftFocused: Bool
     @FocusState private var searchFocused: Bool
+    @FocusState private var goToFocused: Bool
 
     @State private var showNewDoc = false
     @State private var newDocTitle = ""
@@ -510,6 +511,36 @@ struct NestedListsWindowView: View {
                 Divider()
                 bottomBar
             }
+            .onChange(of: state.isGoToOpen) { _, open in
+                if open {
+                    DispatchQueue.main.async { goToFocused = true }
+                } else {
+                    goToFocused = false
+                    DispatchQueue.main.async {
+                        focusedRow = state.selectedId
+                    }
+                }
+            }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard press.modifiers.contains(.command) else { return .ignored }
+                if state.isGoToOpen {
+                    state.cancelGoTo()
+                } else {
+                    searchFocused = false
+                    state.openGoTo()
+                }
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("g"), KeyEquivalent("G")]) { press in
+                guard press.modifiers.contains(.command), !state.isGoToOpen else { return .ignored }
+                state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                return .handled
+            }
+            .overlay {
+                if state.isGoToOpen {
+                    goToOverlay
+                }
+            }
             .alert(
                 "Delete checked children?",
                 isPresented: Binding(
@@ -706,6 +737,7 @@ struct NestedListsWindowView: View {
                 .accessibilityLabel("Search items")
                 .help("Search items (⌘F)")
                 searchModeButton
+                goToButton
                 if !state.appliedQuery.isEmpty {
                     searchMatchControls
                 }
@@ -1124,11 +1156,177 @@ struct NestedListsWindowView: View {
         }
     }
 
+    private var goToButton: some View {
+        Button {
+            searchFocused = false
+            state.openGoTo()
+        } label: {
+            Image(systemName: "arrow.right.circle")
+                .imageScale(.small)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .accessibilityLabel("Go to item")
+        .help("Go to item (⌘K)")
+    }
+
     private var searchMatchLabel: String {
         let count = state.searchMatchIds.count
         guard count > 0 else { return "No matches" }
         guard state.currentSearchMatchIndex >= 0 else { return "\(count) matches" }
         return "\(state.currentSearchMatchIndex + 1)/\(count)"
+    }
+
+    // MARK: - Go to
+
+    private var goToOverlay: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.12)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { state.cancelGoTo() }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.right.circle")
+                        .foregroundStyle(.secondary)
+                    TextField("Go to item…", text: $state.goToQuery)
+                        .textFieldStyle(.plain)
+                        .font(.title3)
+                        .focused($goToFocused)
+                        .onKeyPress(.escape) {
+                            state.cancelGoTo()
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.return]) { _ in
+                            state.commitGoTo()
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                            state.moveGoToSelection(by: press.key == .upArrow ? -1 : 1)
+                            return .handled
+                        }
+                    if !state.goToResults.isEmpty {
+                        Text(state.goToSelectedIndex >= 0
+                            ? "\(state.goToSelectedIndex + 1)/\(state.goToResults.count)"
+                            : "\(state.goToResults.count) matches")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                Divider()
+                goToResultsView
+                Divider()
+                HStack(spacing: 12) {
+                    Text("↑↓ select")
+                    Text("↵ go")
+                    Text("esc cancel")
+                    Spacer()
+                    if state.goToResults.count > 1 {
+                        Text("\(state.goToResults.count) matches")
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .frame(width: 480)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.secondary.opacity(0.2))
+            )
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+            .padding(.top, 64)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onExitCommand { state.cancelGoTo() }
+        .onAppear {
+            DispatchQueue.main.async { goToFocused = true }
+        }
+    }
+
+    @ViewBuilder
+    private var goToResultsView: some View {
+        let query = state.goToQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
+            Text("Type to jump to an item")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+        } else if state.goToIsSearching && state.goToResults.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Searching…")
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 16)
+        } else if state.goToResults.isEmpty {
+            Text("No matches")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(state.goToResults.enumerated()), id: \.element.id) { index, result in
+                            Button {
+                                state.selectGoToResult(at: index)
+                                state.commitGoTo()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "arrow.turn.down.right")
+                                        .imageScale(.small)
+                                        .foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(result.title)
+                                            .lineLimit(1)
+                                        if !result.path.isEmpty {
+                                            Text(result.path)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                                .background(
+                                    index == state.goToSelectedIndex
+                                        ? Color.accentColor.opacity(0.15)
+                                        : Color.clear
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .id(result.id)
+                        }
+                    }
+                }
+                .frame(maxHeight: 300)
+                .onChange(of: state.goToSelectedIndex) { _, index in
+                    guard state.goToResults.indices.contains(index) else { return }
+                    withAnimation { proxy.scrollTo(state.goToResults[index].id) }
+                }
+            }
+        }
     }
 
     // MARK: - Display filters
@@ -1548,7 +1746,7 @@ struct NestedListsWindowView: View {
                 // only one view can hold focus, last writer wins and typing
                 // or arrow keys end up in the wrong place.
                 DispatchQueue.main.async {
-                    if state.draft == nil && state.editingId == nil && !searchFocused {
+                    if state.draft == nil && state.editingId == nil && !searchFocused && !state.isGoToOpen {
                         focusedRow = id
                     }
                     // Minimal scroll: only moves if the row is out of view.
@@ -1581,7 +1779,7 @@ struct NestedListsWindowView: View {
                     guard state.visibleRows.contains(where: { $0.id == id }) else { return }
                     withAnimation { proxy.scrollTo(id) }
                     // Keep Return/Shift+Return working in the search field.
-                    if !searchFocused { focusedRow = id }
+                    if !searchFocused && !state.isGoToOpen { focusedRow = id }
                     state.consumeSearchReveal()
                 }
             }
@@ -1681,18 +1879,36 @@ struct NestedListsWindowView: View {
                 state.moveToSibling(by: 1)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard press.modifiers.contains(.command) else { return .ignored }
+                if state.isGoToOpen {
+                    state.cancelGoTo()
+                } else {
+                    searchFocused = false
+                    state.openGoTo()
+                }
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("g"), KeyEquivalent("G")]) { press in
+                guard press.modifiers.contains(.command), !state.isGoToOpen else { return .ignored }
+                state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSibling(by: -1)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("g")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("g")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSiblingEnd(first: true)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("G")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("G")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSiblingEnd(first: false)
                 return .handled
             }
@@ -1845,6 +2061,8 @@ struct NestedListsWindowView: View {
                     ])
                     cheatSection("View & actions", rows: [
                         (["⌘F"], "Search"),
+                        (["⌘K"], "Go to item"),
+                        (["⌘G", "⇧⌘G"], "Find next / previous"),
                         (["Esc"], "Blur search"),
                         (["N"], "Note"),
                         (["⌃N"], "Note preview"),
