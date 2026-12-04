@@ -351,7 +351,7 @@ struct NestedRowView: View, Equatable {
                         focusOpacity: focusOpacity
                     )
                 }
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     if item.checkboxEnabled {
                         Button {
                             state.toggleCheck(id: item.id, checked: !item.checked)
@@ -361,6 +361,7 @@ struct NestedRowView: View, Equatable {
                                 .opacity(focusOpacity)
                         }
                         .buttonStyle(.plain)
+                        .padding(.top, 2)
                         .help(item.checked ? "Uncheck" : "Check off")
                     }
                     if let hex = item.priority.priorityHex(),
@@ -369,7 +370,7 @@ struct NestedRowView: View, Equatable {
                             .imageScale(.small)
                             .foregroundStyle(color)
                             .opacity(focusOpacity)
-                            .padding(.top, 1)
+                            .padding(.top, 3)
                             .help("Priority: \(item.priority.name)")
                     }
                     if let label = item.label, !label.isEmpty {
