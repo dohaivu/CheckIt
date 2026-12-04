@@ -49,6 +49,7 @@ import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.ListItem
 import com.checkit.domain.MetricItem
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.task.label
 import com.checkit.domain.TagItem
@@ -76,6 +77,7 @@ import com.checkit.ui.components.TimeRangePicker
 import com.checkit.ui.isOverdue
 import com.checkit.ui.priorityColor
 import com.checkit.ui.tasks.views.ContentContainerAlpha
+import com.checkit.ui.toDurationLabel
 import com.checkit.ui.today
 import kotlinx.datetime.LocalDate
 
@@ -156,6 +158,15 @@ internal fun TaskEditorSheet(
                             enabled = editor.isFormEditable() && !isScheduledTask,
                             actionsEnabled = editor.isFormEditable()
                         )
+                    }
+
+                    editor.sessionSummary?.let { summary ->
+                        item {
+                            AppHorizontalDivider()
+                        }
+                        item {
+                            TaskSessionSummarySection(summary = summary)
+                        }
                     }
                 }
 
@@ -696,6 +707,24 @@ private fun DailyPlanSection(
             }
         }
     }
+}
+
+@Composable
+private fun TaskSessionSummarySection(
+    summary: TaskSessionSummary,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = buildString {
+            append(summary.doneSessions)
+            append(if (summary.doneSessions == 1) " session done" else " sessions done")
+            append(" · ")
+            append(summary.totalMinutes.toDurationLabel())
+        },
+        modifier = modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

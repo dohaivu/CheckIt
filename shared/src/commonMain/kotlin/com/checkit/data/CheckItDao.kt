@@ -14,6 +14,11 @@ import com.checkit.domain.reflect.Period
 import kotlinx.coroutines.flow.Flow
 import kotlin.uuid.Uuid
 
+data class TaskSessionSummaryRow(
+    val doneSessions: Int,
+    val totalMinutes: Int
+)
+
 @Dao
 interface CheckItDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -274,6 +279,26 @@ interface CheckItDao {
 
     @Query("SELECT COUNT(*) FROM daily_plan_items WHERE deleted = 0 AND taskId = :taskId AND dateEpochDays = :dateEpochDays AND status = 'Done' AND id != :excludeItemId")
     suspend fun countDoneDailyPlanItemsForTaskOnDate(taskId: String, dateEpochDays: Int, excludeItemId: String): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) AS doneSessions,
+               COALESCE(SUM(
+                   CASE
+                       WHEN startTimeMinutes IS NOT NULL
+                            AND endTimeMinutes IS NOT NULL
+                            AND endTimeMinutes > startTimeMinutes
+                       THEN endTimeMinutes - startTimeMinutes
+                       ELSE 0
+                   END
+               ), 0) AS totalMinutes
+        FROM daily_plan_items
+        WHERE deleted = 0
+          AND taskId = :taskId
+          AND status = 'Done'
+        """
+    )
+    fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummaryRow>
 
     @Query("SELECT tagId FROM daily_plan_item_tags WHERE itemId = :itemId")
     suspend fun tagIdsForItem(itemId: String): List<String>

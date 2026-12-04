@@ -7,6 +7,7 @@ import com.checkit.domain.ListItem
 import com.checkit.domain.ListSection
 import com.checkit.domain.MetricItem
 import com.checkit.domain.NoteItem
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.SubTaskItem
 import com.checkit.domain.TaskBoard
@@ -151,6 +152,8 @@ sealed interface TaskEditorState {
         val metrics: List<MetricItem> = emptyList(),
         val addToMyDayOnSave: Boolean = false,
         val dailyPlanItem: DailyPlanItem? = null,
+        /** All-time done sessions for [taskId]; null until the async summary arrives. */
+        val sessionSummary: TaskSessionSummary? = null,
         val upgradeDailyPlanItemId: String? = null,
         val trashedAtMillis: Long? = null,
         val error: String? = null

@@ -15,6 +15,7 @@ import com.checkit.domain.usecase.LinkDailyPlanItemToTaskUseCase
 import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.RestoreNoteUseCase
 import com.checkit.domain.usecase.RestoreTaskUseCase
 import com.checkit.domain.usecase.SelectTaskBoardItemsUseCase
@@ -73,6 +74,7 @@ class TaskUpgradeDailyPlanToTaskTest {
             updateDailyPlanItemTag = UpdateDailyPlanItemTagUseCase(repository),
             updateDailyPlanItem = UpdateDailyPlanItemUseCase(repository),
             linkDailyPlanItemToTask = LinkDailyPlanItemToTaskUseCase(repository),
+            observeTaskSessionSummary = ObserveTaskSessionSummaryUseCase(repository),
             settingsRepository = FakeSettingsRepository()
         )
         dispatcher.scheduler.advanceUntilIdle()

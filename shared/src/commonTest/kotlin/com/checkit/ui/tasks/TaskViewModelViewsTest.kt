@@ -32,6 +32,7 @@ import com.checkit.domain.usecase.DeleteTaskUseCase
 import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.SelectTaskBoardItemsUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemStatusUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTagUseCase
@@ -51,6 +52,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -99,6 +101,7 @@ class TaskViewModelViewsTest {
             updateDailyPlanItemTag = UpdateDailyPlanItemTagUseCase(repository),
             updateDailyPlanItem = UpdateDailyPlanItemUseCase(repository),
             linkDailyPlanItemToTask = LinkDailyPlanItemToTaskUseCase(repository),
+            observeTaskSessionSummary = ObserveTaskSessionSummaryUseCase(repository),
             settingsRepository = FakeSettingsRepository()
         )
         dispatcher.scheduler.advanceUntilIdle()
@@ -373,6 +376,97 @@ class TaskViewModelViewsTest {
         assertEquals(setOf(workTag.id, homeTag.id), updatedItem?.tags?.map { it.id }?.toSet())
     }
 
+    @Test
+    fun editorSummaryCountsDoneSessionsAcrossAllDatesForTask() = runTest(dispatcher) {
+        val inbox = ListItem(id = "1", title = "Inbox", color = "#2563EB", icon = "Inbox", sortOrder = 0)
+        viewModel = createViewModel(
+            TaskBoard(
+                lists = listOf(inbox),
+                tasks = listOf(task(id = "1", list = inbox, name = "Write report"))
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val older = LocalDate(2026, 6, 1)
+        val newer = LocalDate(2026, 6, 2)
+        repository.setDailyPlans(
+            listOf(
+                DailyPlan(
+                    date = older,
+                    items = listOf(
+                        planItem("1", older, "1", DailyPlanItemStatus.Done, 600, 660),
+                        planItem("2", older, "1", DailyPlanItemStatus.Planned, 700, 760)
+                    )
+                ),
+                DailyPlan(
+                    date = newer,
+                    items = listOf(
+                        planItem("3", newer, "1", DailyPlanItemStatus.Done, 300, 345),
+                        planItem("4", newer, "2", DailyPlanItemStatus.Done, 0, 60),
+                        planItem("5", newer, null, DailyPlanItemStatus.Done, 0, 60)
+                    )
+                )
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.openTask("1")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val form = viewModel.uiState.value.editor as TaskEditorState.TaskForm
+        val summary = assertNotNull(form.sessionSummary)
+        assertEquals(2, summary.doneSessions)
+        assertEquals(105, summary.totalMinutes)
+    }
+
+    @Test
+    fun editorSummaryCountsUntimedSessionsAndUpdatesWhenTimesChange() = runTest(dispatcher) {
+        val inbox = ListItem(id = "1", title = "Inbox", color = "#2563EB", icon = "Inbox", sortOrder = 0)
+        viewModel = createViewModel(
+            TaskBoard(
+                lists = listOf(inbox),
+                tasks = listOf(task(id = "1", list = inbox, name = "Write report"))
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val date = LocalDate(2026, 6, 3)
+        repository.setDailyPlans(
+            listOf(
+                DailyPlan(
+                    date = date,
+                    items = listOf(
+                        planItem("1", date, "1", DailyPlanItemStatus.Done, null, null)
+                    )
+                )
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.openTask("1")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val initial = assertNotNull((viewModel.uiState.value.editor as TaskEditorState.TaskForm).sessionSummary)
+        assertEquals(1, initial.doneSessions)
+        assertEquals(0, initial.totalMinutes)
+
+        repository.setDailyPlans(
+            listOf(
+                DailyPlan(
+                    date = date,
+                    items = listOf(
+                        planItem("1", date, "1", DailyPlanItemStatus.Done, 600, 630)
+                    )
+                )
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val updated = assertNotNull((viewModel.uiState.value.editor as TaskEditorState.TaskForm).sessionSummary)
+        assertEquals(1, updated.doneSessions)
+        assertEquals(30, updated.totalMinutes)
+    }
+
     private fun createViewModel(
         board: TaskBoard,
         settingsRepository: SettingsRepository = FakeSettingsRepository()
@@ -403,9 +497,30 @@ class TaskViewModelViewsTest {
             updateDailyPlanItemTag = UpdateDailyPlanItemTagUseCase(repository),
             updateDailyPlanItem = UpdateDailyPlanItemUseCase(repository),
             linkDailyPlanItemToTask = LinkDailyPlanItemToTaskUseCase(repository),
+            observeTaskSessionSummary = ObserveTaskSessionSummaryUseCase(repository),
             settingsRepository = settingsRepository
         )
     }
+
+    private fun planItem(
+        id: String,
+        date: LocalDate,
+        taskId: String?,
+        status: DailyPlanItemStatus,
+        startTimeMinutes: Int? = null,
+        endTimeMinutes: Int? = null
+    ) = DailyPlanItem(
+        id = id,
+        dateEpochDays = date.toEpochDays().toInt(),
+        taskId = taskId,
+        title = "Session $id",
+        source = if (taskId == null) DailyPlanItemSource.MyDayNote else DailyPlanItemSource.MyDayTask,
+        status = status,
+        sortOrder = id.toIntOrNull() ?: 0,
+        startTimeMinutes = startTimeMinutes,
+        endTimeMinutes = endTimeMinutes,
+        addedAtMillis = 0L
+    )
 
     private fun task(
         id: String,

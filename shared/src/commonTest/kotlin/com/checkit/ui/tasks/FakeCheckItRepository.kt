@@ -18,6 +18,7 @@ import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.reflect.DailyReflectStat
 import com.checkit.domain.reflect.DailyTagRollup
 import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.reflect.DoneItemSummary
 import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.JournalEntry
@@ -179,6 +180,17 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
             } else {
                 plans
             }
+        }
+
+    override fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary> =
+        dailyPlansFlow.map { plans ->
+            val doneItems = plans
+                .flatMap { it.items }
+                .filter { it.taskId == taskId && it.status == DailyPlanItemStatus.Done }
+            TaskSessionSummary(
+                doneSessions = doneItems.size,
+                totalMinutes = doneItems.sumOf { it.workMinutes() }
+            )
         }
 
     override fun observeJournalEntries(): Flow<List<JournalEntry>> = journalEntriesFlow

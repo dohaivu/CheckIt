@@ -14,6 +14,7 @@ import com.checkit.domain.NoteItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem
 import com.checkit.domain.TaskPriority
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.TaskType
@@ -30,6 +31,7 @@ import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.UpdateNoteStatusUseCase
 import com.checkit.domain.usecase.UpdateTaskStatusUseCase
 import com.checkit.domain.usecase.RestoreNoteUseCase
@@ -54,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -89,6 +92,7 @@ class TaskViewModel(
     private val updateDailyPlanItemTag: UpdateDailyPlanItemTagUseCase,
     private val updateDailyPlanItem: UpdateDailyPlanItemUseCase,
     private val linkDailyPlanItemToTask: LinkDailyPlanItemToTaskUseCase,
+    private val observeTaskSessionSummary: ObserveTaskSessionSummaryUseCase,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TaskUiState())
@@ -150,6 +154,32 @@ class TaskViewModel(
                     nextState.copy(recentLabels = settings.recentLabels)
                 }
             }
+        }
+        viewModelScope.launch {
+            _uiState
+                .map { (it.editor as? TaskEditorState.TaskForm)?.taskId }
+                .distinctUntilChanged()
+                .flatMapLatest { taskId ->
+                    if (taskId == null) {
+                        emptyFlow<Pair<String, TaskSessionSummary?>>()
+                    } else {
+                        val id = taskId
+                        observeTaskSessionSummary(id)
+                            .map { summary -> id to (summary as TaskSessionSummary?) }
+                            .catch { emit(id to null) }
+                    }
+                }
+                .collect { (taskId, summary) ->
+                    _uiState.update { state ->
+                        val form = state.editor as? TaskEditorState.TaskForm
+                            ?: return@update state
+                        if (form.taskId != taskId || form.sessionSummary == summary) {
+                            state
+                        } else {
+                            state.copy(editor = form.copy(sessionSummary = summary))
+                        }
+                    }
+                }
         }
     }
 

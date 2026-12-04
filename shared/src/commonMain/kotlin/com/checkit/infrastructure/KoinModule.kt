@@ -71,6 +71,7 @@ import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
 import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.ObserveHabitDailyRollupsForHabitUseCase
 import com.checkit.domain.usecase.ObserveJournalEntriesUseCase
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
@@ -226,6 +227,7 @@ val provideInteractorModule = module {
     single { ObserveWorkingTasksUseCase(get()) }
     single { ObserveTagsUseCase(get()) }
     single { ObserveDailyPlansUseCase(get()) }
+    single { ObserveTaskSessionSummaryUseCase(get()) }
     single { ObserveJournalEntriesUseCase(get()) }
     single { AddJournalEntryUseCase(get()) }
     single { UpdateJournalEntryUseCase(get()) }
@@ -441,6 +443,7 @@ val provideViewModelModule = module {
             updateDailyPlanItemTag = get(),
             updateDailyPlanItem = get(),
             linkDailyPlanItemToTask = get(),
+            observeTaskSessionSummary = get(),
             settingsRepository = get()
         )
     }

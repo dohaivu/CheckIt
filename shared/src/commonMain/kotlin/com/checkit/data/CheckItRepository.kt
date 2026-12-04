@@ -8,6 +8,7 @@ import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.domain.reflect.Period
@@ -85,6 +86,8 @@ interface CheckItRepository {
     fun observeNotesForDate(date: LocalDate): Flow<List<NoteItem>>
     fun observeNotesInRange(startDate: LocalDate, endDateInclusive: LocalDate): Flow<List<NoteItem>>
     fun observeDailyPlans(startDate: LocalDate? = null, endDate: LocalDate? = null): Flow<List<DailyPlan>>
+    /** All-time done session totals for one task across every daily plan. */
+    fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary>
     fun observeJournalEntries(): Flow<List<JournalEntry>>
     suspend fun addJournalEntry(input: JournalEntryWriteInput): String
     suspend fun updateJournalEntry(entryId: String, input: JournalEntryWriteInput)
@@ -573,6 +576,14 @@ class RoomCheckItRepository(
                 .sortedByDescending { it.date }
         }
     }
+
+    override fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary> =
+        dao.observeTaskSessionSummary(taskId).map { row ->
+            TaskSessionSummary(
+                doneSessions = row.doneSessions,
+                totalMinutes = row.totalMinutes
+            )
+        }
 
     override fun observeJournalEntries(): Flow<List<JournalEntry>> =
         combine(
