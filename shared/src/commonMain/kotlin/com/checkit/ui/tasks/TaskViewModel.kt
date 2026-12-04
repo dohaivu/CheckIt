@@ -511,6 +511,8 @@ class TaskViewModel(
                     selectedTagIds = task.tags.map { it.id }.toSet(),
                     metrics = task.metrics,
                     dailyPlanItem = dailyPlan,
+                    createdAtMillis = task.createdAtMillis,
+                    updatedAtMillis = task.updatedAtMillis,
                     trashedAtMillis = task.trashedAtMillis
                 )
             )
@@ -1034,8 +1036,23 @@ class TaskViewModel(
         val nextFilterId = options.selectedFilterId?.takeIf { selectedId -> board.filters.any { it.id == selectedId } }
         val nextTagId = selectedTagId?.takeIf { selectedId -> board.tags.any { it.id == selectedId } }
         val nextSelectedTagIds = options.selectedTagIds.filter { tagId -> board.tags.any { it.id == tagId } }.toSet()
+        val syncedEditor = when (val current = editor) {
+            is TaskEditorState.TaskForm -> {
+                val task = current.taskId?.let { board.tasksById[it] }
+                if (task != null) {
+                    current.copy(
+                        createdAtMillis = task.createdAtMillis,
+                        updatedAtMillis = task.updatedAtMillis
+                    )
+                } else {
+                    current
+                }
+            }
+            else -> current
+        }
         return copy(
             board = board,
+            editor = syncedEditor,
             selection = TaskSelectionState(
                 selectedListId = nextListId,
                 selectedTagId = nextTagId

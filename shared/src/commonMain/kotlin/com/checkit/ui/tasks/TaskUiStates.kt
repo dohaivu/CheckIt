@@ -154,6 +154,8 @@ sealed interface TaskEditorState {
         val dailyPlanItem: DailyPlanItem? = null,
         /** All-time done sessions for [taskId]; null until the async summary arrives. */
         val sessionSummary: TaskSessionSummary? = null,
+        val createdAtMillis: Long? = null,
+        val updatedAtMillis: Long? = null,
         val upgradeDailyPlanItemId: String? = null,
         val trashedAtMillis: Long? = null,
         val error: String? = null

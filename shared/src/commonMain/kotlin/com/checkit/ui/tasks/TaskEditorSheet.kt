@@ -77,6 +77,7 @@ import com.checkit.ui.components.TimeRangePicker
 import com.checkit.ui.isOverdue
 import com.checkit.ui.priorityColor
 import com.checkit.ui.tasks.views.ContentContainerAlpha
+import com.checkit.ui.toDateTimeLabel
 import com.checkit.ui.toDurationLabel
 import com.checkit.ui.today
 import kotlinx.datetime.LocalDate
@@ -166,6 +167,15 @@ internal fun TaskEditorSheet(
                         }
                         item {
                             TaskSessionSummarySection(summary = summary)
+                        }
+                    }
+
+                    if (editor.createdAtMillis != null || editor.updatedAtMillis != null) {
+                        item {
+                            TaskMetadataSection(
+                                createdAtMillis = editor.createdAtMillis,
+                                updatedAtMillis = editor.updatedAtMillis
+                            )
                         }
                     }
                 }
@@ -725,6 +735,45 @@ private fun TaskSessionSummarySection(
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+@Composable
+private fun TaskMetadataSection(
+    createdAtMillis: Long?,
+    updatedAtMillis: Long?,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        createdAtMillis?.let { millis ->
+            MetadataRow(label = "Created", value = millis.toDateTimeLabel())
+        }
+        updatedAtMillis?.let { millis ->
+            MetadataRow(label = "Last updated", value = millis.toDateTimeLabel())
+        }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
 }
 
 @Composable
