@@ -15,7 +15,7 @@
       "kind": "remote",
       "repository": "https://github.com/firebase/firebase-ios-sdk",
       "version": {
-        "up-to-next-major-version": "13.1.1",
+        "up-to-next-major-version": "13.2.0",
       },
     }, {
       "kind": "remote",

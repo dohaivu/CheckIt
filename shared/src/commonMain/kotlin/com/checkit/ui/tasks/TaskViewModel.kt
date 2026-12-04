@@ -456,7 +456,9 @@ class TaskViewModel(
             val task = getTask(taskId) ?: return@launch
             openTask(task, dailyPlan)
         }
-    }    fun openTask(task: TaskItem, dailyPlan: DailyPlanItem? = null) {
+    }
+
+    fun openTask(task: TaskItem, dailyPlan: DailyPlanItem? = null) {
         cancelPendingTaskTextSave()
         _uiState.update {
             it.copy(

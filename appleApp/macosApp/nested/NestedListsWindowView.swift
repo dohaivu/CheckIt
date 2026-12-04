@@ -2151,7 +2151,7 @@ struct NestedListsWindowView: View {
                                 Text(template.preview)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
                             }
                         }
                         .tag(template.id as String?)
