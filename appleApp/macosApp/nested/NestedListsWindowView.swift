@@ -54,6 +54,11 @@ struct NestedListsWindowView: View {
     @State private var showSortMenu = false
     @State private var showRootNumbering = false
     @State private var showCheatsheet = false
+    @State private var showSaveTemplate = false
+    @State private var showTemplates = false
+    @State private var templateName = ""
+    @State private var selectedTemplateId: String? = nil
+    @State private var deleteTemplateId: String? = nil
     @State private var draftText = ""
     /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
     @State private var noteStartsInPreview = false
@@ -1066,6 +1071,25 @@ struct NestedListsWindowView: View {
                 .help("Show items that live in a date window")
                 barSeparator
                 noteLinesMenu
+                Menu {
+                    Button("Save as Template…") {
+                        templateName = state.defaultTemplateName
+                        showSaveTemplate = true
+                    }
+                    .disabled(sel == nil)
+                    Button("Manage Templates…") {
+                        selectedTemplateId = state.templates.first?.id
+                        showTemplates = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .imageScale(.medium)
+                        .frame(width: 28, height: 28)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Templates")
+                .help("Save or manage templates")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -1986,6 +2010,12 @@ struct NestedListsWindowView: View {
             .sheet(isPresented: $showCheatsheet) {
                 cheatsheetView
             }
+            .sheet(isPresented: $showSaveTemplate) {
+                saveTemplateSheet
+            }
+            .sheet(isPresented: $showTemplates) {
+                templateManagerSheet
+            }
         }
     }
 
@@ -2083,6 +2113,109 @@ struct NestedListsWindowView: View {
         }
         .padding()
         .frame(width: 380)
+    }
+
+    private var saveTemplateSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Save as Template").font(.headline)
+            if let item = state.selectedItem {
+                Text(item.text.isEmpty
+                    ? AttributedString("Untitled item")
+                    : renderInlineMarkdown(item.text))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            TextField("Template name", text: $templateName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { saveTemplate() }
+            HStack {
+                Spacer()
+                Button("Cancel") { showSaveTemplate = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { saveTemplate() }
+                    .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 360)
+    }
+
+    private func saveTemplate() {
+        guard state.saveSelectedAsTemplate(name: templateName) else { return }
+        showSaveTemplate = false
+    }
+
+    private var templateManagerSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Templates").font(.headline)
+            if state.templates.isEmpty {
+                Text("No templates yet")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 220)
+            } else {
+                List(selection: $selectedTemplateId) {
+                    ForEach(state.templates) { template in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(template.name)
+                            if !template.preview.isEmpty {
+                                Text(template.preview)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .tag(template.id as String?)
+                    }
+                }
+                .frame(height: 240)
+            }
+            HStack {
+                Button("Delete", role: .destructive) {
+                    deleteTemplateId = selectedTemplateId
+                }
+                .disabled(selectedTemplateId == nil)
+                Spacer()
+                Button("Close") { showTemplates = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Insert") {
+                    guard let id = selectedTemplateId else { return }
+                    showTemplates = false
+                    state.insertTemplate(id: id)
+                }
+                .disabled(selectedTemplateId == nil || state.selectedDocId.isEmpty)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 420)
+        .onAppear {
+            if selectedTemplateId == nil {
+                selectedTemplateId = state.templates.first?.id
+            }
+        }
+        .alert(
+            "Delete template?",
+            isPresented: Binding(
+                get: { deleteTemplateId != nil },
+                set: { if !$0 { deleteTemplateId = nil } }
+            )
+        ) {
+            Button("Delete", role: .destructive) {
+                if let id = deleteTemplateId {
+                    state.deleteTemplate(id: id)
+                    if selectedTemplateId == id { selectedTemplateId = nil }
+                }
+                deleteTemplateId = nil
+            }
+            Button("Cancel", role: .cancel) { deleteTemplateId = nil }
+        } message: {
+            Text("Existing inserted lists are not affected.")
+        }
+        .onDisappear {
+            deleteTemplateId = nil
+        }
     }
 
     private var moveToSheet: some View {

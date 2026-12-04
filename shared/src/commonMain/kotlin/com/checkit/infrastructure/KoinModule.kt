@@ -53,6 +53,7 @@ import com.checkit.domain.usecase.ExportNestedListToMarkdownUseCase
 import com.checkit.domain.usecase.ExportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.ImportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.InsertNestedOutlineUseCase
+import com.checkit.domain.usecase.InsertNestedSubtreeUseCase
 import com.checkit.domain.usecase.ImportBackupUseCase
 import com.checkit.domain.usecase.DeleteSectionUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
@@ -319,6 +320,7 @@ val provideInteractorModule = module {
     single { CopyNestedSubtreeUseCase(get()) }
     single { CutNestedSubtreeUseCase(get(), get()) }
     single { PasteNestedSubtreeUseCase(get(), get()) }
+    single { InsertNestedSubtreeUseCase(get()) }
     single { DuplicateNestedItemUseCase(get()) }
     single { ExportNestedListToMarkdownUseCase() }
     single { ExportNestedDocumentJsonUseCase(get()) }
@@ -334,6 +336,7 @@ val provideInteractorModule = module {
             reorderDocumentsUseCase = get(),
             addItem = get(),
             insertOutline = get(),
+            insertNestedSubtreeUseCase = get(),
             updateItemText = get(),
             updateItemNote = get(),
             updateItemLabel = get(),

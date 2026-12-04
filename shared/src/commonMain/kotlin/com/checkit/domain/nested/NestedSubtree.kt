@@ -68,7 +68,8 @@ fun planNestedSubtreePaste(
     startPosition: Int,
     nowMillis: Long,
     newId: () -> String,
-    dateOffsetDays: Int = 0
+    dateOffsetDays: Int = 0,
+    resetExecutionState: Boolean = false
 ): List<NestedListItem> {
     if (clip.isEmpty) return emptyList()
 
@@ -96,8 +97,25 @@ fun planNestedSubtreePaste(
         val pending = stack.removeLast()
         val source = pending.node.item
         val newItemId = newId()
+        val shifted = source.shiftedDatesBy(dateOffsetDays)
+        val prepared = if (resetExecutionState) {
+            shifted.copy(
+                checked = false,
+                completedAtMillis = null,
+                actualMinutes = 0,
+                progressPercent = null,
+                manualMetrics = shifted.manualMetrics.map { metric ->
+                    metric.copy(
+                        dueDateEpochDays = metric.dueDateEpochDays?.plus(dateOffsetDays),
+                        isCompleted = false
+                    )
+                }
+            )
+        } else {
+            shifted
+        }
         result.add(
-            source.shiftedDatesBy(dateOffsetDays).copy(
+            prepared.copy(
                 id = newItemId,
                 documentId = documentId,
                 parentId = pending.newParentId,
@@ -119,4 +137,28 @@ fun planNestedSubtreePaste(
         }
     }
     return result
+}
+
+/**
+ * Earliest date bound anywhere in this subtree, or null when no item has a
+ * date. Template insertion uses it as the anchor so the first dated item lands
+ * on the insertion day while relative offsets stay intact.
+ */
+fun NestedItemNode.earliestDateEpochDay(): Int? {
+    var earliest: Int? = null
+    val stack = ArrayDeque<NestedItemNode>()
+    stack.addLast(this)
+    while (stack.isNotEmpty()) {
+        val node = stack.removeLast()
+        node.item.startDate?.let { date ->
+            val day = date.toEpochDays().toInt()
+            earliest = if (earliest == null) day else minOf(earliest!!, day)
+        }
+        node.item.endDate?.let { date ->
+            val day = date.toEpochDays().toInt()
+            earliest = if (earliest == null) day else minOf(earliest!!, day)
+        }
+        node.children.asReversed().forEach(stack::addLast)
+    }
+    return earliest
 }

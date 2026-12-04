@@ -15,6 +15,7 @@ import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.FocusRow
 import com.checkit.domain.nested.NestedDatePreset
@@ -43,6 +44,8 @@ import com.checkit.domain.usecase.DuplicateNestedItemUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.InsertNestedOutlineUseCase
+import com.checkit.domain.usecase.InsertNestedSubtreeUseCase
+import com.checkit.domain.usecase.NestedSubtreeSnapshot
 import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
 import com.checkit.domain.usecase.NestedStyleClipboard
@@ -77,7 +80,9 @@ import com.checkit.domain.usecase.UpdateNestedItemProgressUseCase
 import com.checkit.domain.usecase.UpdateNestedItemTagsUseCase
 import com.checkit.domain.usecase.UpdateNestedItemTextUseCase
 import com.checkit.domain.usecase.NestedMarkdownExportOptions
+import com.checkit.domain.usecase.toExportData
 import com.checkit.domain.usecase.toMarkdown
+import com.checkit.domain.usecase.toNestedItemNode
 import com.checkit.domain.usecase.ExportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.ImportNestedDocumentJsonUseCase
 import com.checkit.infrastructure.initKoin
@@ -160,6 +165,7 @@ class NestedAppleHelper(
     private val copySubtreeUseCase: CopyNestedSubtreeUseCase,
     private val cutSubtreeUseCase: CutNestedSubtreeUseCase,
     private val pasteSubtreeUseCase: PasteNestedSubtreeUseCase,
+    private val insertNestedSubtreeUseCase: InsertNestedSubtreeUseCase,
     private val duplicateItemUseCase: DuplicateNestedItemUseCase,
     private val subtreeClipboard: NestedSubtreeClipboard,
     private val styleClipboard: NestedStyleClipboard,
@@ -174,6 +180,9 @@ class NestedAppleHelper(
     /** Latest tree snapshot per observed document, for draft/move planning. */
     private val latestTrees = mutableMapOf<String, NestedDocumentTree>()
 
+    /** Latest tags seen by the editor, so template inserts can resolve names. */
+    private var latestTags: List<TagItem> = emptyList()
+
     fun observeDocumentList(onUpdate: (List<NestedDocument>) -> Unit): NestedAppleSubscription {
         val job = scope.launch {
             observeDocuments().collect { onUpdate(it) }
@@ -183,7 +192,10 @@ class NestedAppleHelper(
 
     fun observeTagList(onUpdate: (List<TagItem>) -> Unit): NestedAppleSubscription {
         val job = scope.launch {
-            observeTags().collect { onUpdate(it) }
+            observeTags().collect { tags ->
+                latestTags = tags
+                onUpdate(tags)
+            }
         }
         return NestedAppleSubscription(job)
     }
@@ -643,6 +655,68 @@ class NestedAppleHelper(
         val tree = latestTrees[documentId]
         val clip = tree?.let { copySubtreeUseCase(it, itemId) }
         onDone(clip?.itemCount ?: 0)
+    }
+
+    /**
+     * Serializes [itemId]'s full subtree for the macOS-local template store.
+     * Returns a blank string when the tree or item is unavailable. Nothing is
+     * written to the database or sync here; Swift owns the template file.
+     */
+    fun captureSubtreeSnapshot(documentId: String, itemId: String): String {
+        val node = latestTrees[documentId]?.nodeById?.get(itemId) ?: return ""
+        return runCatching {
+            NestedSubtreeSnapshot(root = node.toExportData()).toJson()
+        }.getOrDefault("")
+    }
+
+    /**
+     * Inserts a locally-stored template snapshot as the last child of
+     * [parentId], or at the document root when blank. The snapshot's earliest
+     * date is shifted to [targetDateEpochDays] and execution state is reset.
+     * [onDone] receives the new root id, or blank on failure.
+     */
+    fun insertTemplate(
+        snapshotJson: String,
+        documentId: String,
+        parentId: String,
+        targetDateEpochDays: Int,
+        onDone: (String) -> Unit
+    ) {
+        val parent = parentId.takeIf { it.isNotEmpty() }
+        scope.launch {
+            val snapshot = runCatching { NestedSubtreeSnapshot.fromJson(snapshotJson) }.getOrNull()
+            if (snapshot == null) {
+                onDone("")
+                return@launch
+            }
+            val tagsByName = latestTags.associateBy { it.name.trim().lowercase() }
+            val rootNode = runCatching { snapshot.root.toNestedItemNode(tagsByName) }.getOrNull()
+            if (rootNode == null) {
+                onDone("")
+                return@launch
+            }
+            val tree = latestTrees[documentId]
+            val clip = NestedSubtreeClip(
+                roots = listOf(rootNode),
+                sourceDocumentId = ""
+            )
+            val items = runCatching {
+                insertNestedSubtreeUseCase(
+                    clip = clip,
+                    documentId = documentId,
+                    parentId = parent,
+                    currentItems = tree?.flatItems.orEmpty(),
+                    targetDateEpochDay = targetDateEpochDays
+                )
+            }.getOrDefault(emptyList())
+            val newId = items.firstOrNull()?.id.orEmpty()
+            if (newId.isNotEmpty() && parent != null &&
+                tree?.nodeById?.get(parent)?.item?.collapsed == true
+            ) {
+                runCatching { toggleCollapsedUseCase(parent) }
+            }
+            onDone(newId)
+        }
     }
 
     /**

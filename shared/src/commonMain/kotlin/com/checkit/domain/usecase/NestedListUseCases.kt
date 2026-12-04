@@ -23,6 +23,7 @@ import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.captureNestedSubtree
+import com.checkit.domain.nested.earliestDateEpochDay
 import com.checkit.domain.nested.planNestedItemDuplicate
 import com.checkit.domain.nested.planNestedPastedItems
 import com.checkit.domain.nested.planNestedSubtreePaste
@@ -179,6 +180,50 @@ class PasteNestedSubtreeUseCase(
         if (items.isEmpty()) return 0
         repository.addNestedSubtree(documentId, items)
         return items.size
+    }
+}
+
+/**
+ * Inserts a saved subtree snapshot as the last child of [parentId], or at the
+ * document root when [parentId] is null.
+ *
+ * Template insertion resets execution state and shifts the subtree's earliest
+ * date to [targetDateEpochDay], preserving relative date spacing. The inserted
+ * rows are ordinary nested items and follow the document's normal sync rules.
+ * Returns the inserted rows in pre-order (the first item is the new root).
+ */
+class InsertNestedSubtreeUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(
+        clip: NestedSubtreeClip,
+        documentId: String,
+        parentId: String?,
+        currentItems: List<NestedListItem>,
+        targetDateEpochDay: Int
+    ): List<NestedListItem> {
+        if (clip.isEmpty) return emptyList()
+        val anchor = clip.roots.mapNotNull { it.earliestDateEpochDay() }.minOrNull()
+        val dateOffsetDays = anchor?.let { targetDateEpochDay - it } ?: 0
+        val startPosition = currentItems
+            .filter { it.parentId == parentId }
+            .maxOfOrNull { it.position }
+            ?.plus(1)
+            ?: 0
+        val items = planNestedSubtreePaste(
+            clip = clip,
+            documentId = documentId,
+            parentId = parentId,
+            startPosition = startPosition,
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+            newId = { Uuid.random().toString() },
+            dateOffsetDays = dateOffsetDays,
+            resetExecutionState = true
+        )
+        if (items.isNotEmpty()) {
+            repository.addNestedSubtree(documentId, items)
+        }
+        return items
     }
 }
 
