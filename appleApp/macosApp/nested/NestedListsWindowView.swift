@@ -995,7 +995,6 @@ struct NestedListsWindowView: View {
                     .padding(12)
                     .frame(width: 220)
                 }
-                rootNumberingButton
                 barSeparator
                 Menu {
                     Toggle(isOn: Binding(
@@ -1072,6 +1071,12 @@ struct NestedListsWindowView: View {
                 barSeparator
                 noteLinesMenu
                 Menu {
+                    Button {
+                        showRootNumbering = true
+                    } label: {
+                        Label("Root Numbering…", systemImage: "textformat.123")
+                    }
+                    Divider()
                     Button("Save as Template…") {
                         templateName = state.defaultTemplateName
                         showSaveTemplate = true
@@ -1082,14 +1087,14 @@ struct NestedListsWindowView: View {
                         showTemplates = true
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .imageScale(.medium)
+                    Image(systemName: "ellipsis")
+                        .rotationEffect(.degrees(90))
                         .frame(width: 28, height: 28)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel("Templates")
-                .help("Save or manage templates")
+                .accessibilityLabel("More options")
+                .help("More options: root numbering and templates")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -1354,25 +1359,6 @@ struct NestedListsWindowView: View {
     }
 
     // MARK: - Display filters
-
-    /// Document-level root numbering. Opens a dialog that spells out the
-    /// document-wide scope, since the control lives in the item toolbar.
-    private var rootNumberingButton: some View {
-        let current = state.tree?.document.numberingStyle ?? NestedNumberingStyle.none
-        return Button {
-            showRootNumbering = true
-        } label: {
-            Image(systemName: "textformat.123")
-                .imageScale(.medium)
-                .tint(current == NestedNumberingStyle.none ? Color.secondary : Color.accentColor)
-                .frame(width: 28, height: 28)
-        }
-        .buttonStyle(.borderless)
-        .focusable(false)
-        .focusEffectDisabled()
-        .accessibilityLabel("Document root numbering")
-        .help("Root numbering for this document")
-    }
 
     private var rootNumberingSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1999,7 +1985,9 @@ struct NestedListsWindowView: View {
             }
             .alert("Delete item?", isPresented: $state.showDeleteConfirm) {
                 Button("Delete", role: .destructive) { state.confirmDeleteSelected() }
+                    .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.cancelAction)
             }
             .sheet(isPresented: $showMoveSheet) {
                 moveToSheet
