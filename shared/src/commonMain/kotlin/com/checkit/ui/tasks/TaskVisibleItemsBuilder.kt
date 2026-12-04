@@ -216,6 +216,7 @@ private fun List<TaskListEntry>.sortedFor(sortOption: TaskSortOption): List<Task
 
 private val TaskListEntryCustomComparator: Comparator<TaskListEntry> =
     compareBy<TaskListEntry> { it.sortOrder }
+        .thenByDescending { it.createdAtMillis }
         .thenBy { it.typeRank }
         .thenBy { it.id }
 
@@ -224,18 +225,21 @@ private val TaskListEntryPriorityComparator: Comparator<TaskListEntry> =
         .thenBy { it.dateForSort ?: LocalDate.fromEpochDays(Int.MAX_VALUE) }
         .thenBy { it.startTimeForSort ?: Int.MAX_VALUE }
         .thenBy { it.sortOrder }
+        .thenByDescending { it.createdAtMillis }
         .thenBy { it.typeRank }
         .thenBy { it.id }
 
 private val TaskListEntryTitleComparator: Comparator<TaskListEntry> =
     compareBy<TaskListEntry> { it.titleForSort }
         .thenBy { it.sortOrder }
+        .thenByDescending { it.createdAtMillis }
         .thenBy { it.typeRank }
         .thenBy { it.id }
 
 private val TaskListEntryDateComparator: Comparator<TaskListEntry> =
     compareBy<TaskListEntry> { it.dateForSort ?: LocalDate.fromEpochDays(Int.MAX_VALUE) }
         .thenBy { it.startTimeForSort ?: Int.MAX_VALUE }
+        .thenByDescending { it.createdAtMillis }
         .thenBy { it.sortOrder }
         .thenBy { it.typeRank }
         .thenBy { it.id }
@@ -262,6 +266,14 @@ private val TaskListEntry.typeRank: Int
         is TaskListEntry.Note -> 1
         is TaskListEntry.SectionHeader -> -1
         is TaskListEntry.PinnedHeader -> -2
+    }
+
+private val TaskListEntry.createdAtMillis: Long
+    get() = when (this) {
+        is TaskListEntry.Task -> item.createdAtMillis
+        is TaskListEntry.Note -> item.createdAtMillis
+        is TaskListEntry.SectionHeader -> 0L
+        is TaskListEntry.PinnedHeader -> 0L
     }
 
 private val TaskListEntry.priorityRank: Int

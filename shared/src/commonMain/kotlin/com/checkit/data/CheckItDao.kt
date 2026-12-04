@@ -253,10 +253,10 @@ interface CheckItDao {
     @Query("SELECT isPinned FROM note_list WHERE noteId = :noteId AND listId = :listId LIMIT 1")
     suspend fun noteIsPinnedInList(noteId: String, listId: String): Boolean
 
-    @Query("SELECT COALESCE(MAX(tl.sortOrder), -1) + 1 FROM task_list tl WHERE tl.listId = :listId")
+    @Query("SELECT COALESCE(MIN(tl.sortOrder), 0) - 1 FROM task_list tl WHERE tl.listId = :listId")
     suspend fun nextTaskSortOrder(listId: String): Int
 
-    @Query("SELECT COALESCE(MAX(nl.sortOrder), -1) + 1 FROM note_list nl WHERE nl.listId = :listId")
+    @Query("SELECT COALESCE(MIN(nl.sortOrder), 0) - 1 FROM note_list nl WHERE nl.listId = :listId")
     suspend fun nextNoteSortOrder(listId: String): Int
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM daily_plan_items WHERE dateEpochDays = :dateEpochDays")
