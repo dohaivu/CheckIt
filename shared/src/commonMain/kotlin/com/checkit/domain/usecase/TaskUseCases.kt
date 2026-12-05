@@ -209,6 +209,12 @@ class DeleteTaskUseCase(
     suspend operator fun invoke(taskId: String) = repository.trashTask(taskId)
 }
 
+class PermanentlyDeleteTaskUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(taskId: String) = repository.permanentlyDeleteTask(taskId)
+}
+
 class RestoreTaskUseCase(
     private val repository: CheckItRepository
 ) {
@@ -255,6 +261,12 @@ class DeleteNoteUseCase(
     private val repository: CheckItRepository
 ) {
     suspend operator fun invoke(noteId: String) = repository.trashNote(noteId)
+}
+
+class PermanentlyDeleteNoteUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(noteId: String) = repository.permanentlyDeleteNote(noteId)
 }
 
 class RestoreNoteUseCase(

@@ -30,6 +30,8 @@ import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
 import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.UpdateNoteStatusUseCase
@@ -77,6 +79,7 @@ class TaskViewModel(
     private val updateTask: UpdateTaskUseCase,
     private val deleteTask: DeleteTaskUseCase,
     private val restoreTask: RestoreTaskUseCase,
+    private val permanentlyDeleteTask: PermanentlyDeleteTaskUseCase,
     private val completeTask: CompleteTaskUseCase,
     private val completeNote: CompleteNoteUseCase,
     private val updateTaskStatus: UpdateTaskStatusUseCase,
@@ -85,6 +88,7 @@ class TaskViewModel(
     private val updateNote: UpdateNoteUseCase,
     private val deleteNote: DeleteNoteUseCase,
     private val restoreNote: RestoreNoteUseCase,
+    private val permanentlyDeleteNote: PermanentlyDeleteNoteUseCase,
     private val moveTask: MoveTaskUseCase,
     private val moveNote: MoveNoteUseCase,
     private val updateDailyPlanItemTime: UpdateDailyPlanItemTimeUseCase,
@@ -672,6 +676,24 @@ class TaskViewModel(
             }
             _uiState.update { it.copy(editor = null) }
             sendEvent(UiEvent.ShowSnackbar("Moved to trash"))
+        }
+    }
+
+    fun permanentlyDeleteCurrentItem() {
+        cancelPendingTaskTextSave()
+        val editor = _uiState.value.editor ?: return
+        val isTrashed = when (editor) {
+            is TaskEditorState.TaskForm -> editor.trashedAtMillis != null
+            is TaskEditorState.NoteForm -> editor.trashedAtMillis != null
+        }
+        if (!isTrashed) return
+        viewModelScope.launch {
+            when (editor) {
+                is TaskEditorState.TaskForm -> editor.taskId?.let { permanentlyDeleteTask(it) }
+                is TaskEditorState.NoteForm -> editor.noteId?.let { permanentlyDeleteNote(it) }
+            }
+            _uiState.update { it.copy(editor = null) }
+            sendEvent(UiEvent.ShowSnackbar("Deleted permanently"))
         }
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.Button
@@ -215,6 +216,7 @@ internal fun TaskEditorSheet(
             onSave = actions.common.onSave,
             onAddToMyDay = actions.common.onAddToMyDay,
             onDelete = actions.common.onDelete,
+            onDeletePermanently = actions.common.onDeletePermanently,
             onComplete = actions.common.onComplete,
             onReopen = actions.common.onReopen,
             onPinToggle = actions.common.onPinToggle,
@@ -277,6 +279,7 @@ private fun SheetFooter(
     onSave: () -> Unit,
     onAddToMyDay: () -> Unit,
     onDelete: () -> Unit,
+    onDeletePermanently: () -> Unit,
     onComplete: () -> Unit,
     onReopen: () -> Unit,
     onPinToggle: () -> Unit,
@@ -284,7 +287,8 @@ private fun SheetFooter(
     enabled: Boolean = true,
     actionsEnabled: Boolean = true
 ) {
-    val showOptionsMenu = enabled && (canDelete || isCompletable || isOpenable) && !isTrashed
+    val showPermanentDelete = isTrashed && canDelete
+    val showOptionsMenu = enabled && (showPermanentDelete || (!isTrashed && (canDelete || isCompletable || isOpenable)))
     if (!showOptionsMenu && !isAddMode && !showAddToMyDay) return
 
     Row(
@@ -341,13 +345,34 @@ private fun SheetFooter(
                         }
                     )
                 }
-                if (canDelete) {
+                if (!isTrashed && canDelete) {
                     DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                         onClick = {
                             onDismiss()
                             onDelete()
+                        }
+                    )
+                }
+                if (showPermanentDelete) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Delete permanently",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            onDeletePermanently()
                         }
                     )
                 }

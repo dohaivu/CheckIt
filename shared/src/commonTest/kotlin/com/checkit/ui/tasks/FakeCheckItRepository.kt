@@ -68,6 +68,8 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     val updatedTasks = mutableListOf<Pair<String, TaskWriteInput>>()
     val deletedTasks = mutableListOf<String>()
     val trashedTasks = mutableListOf<String>()
+    val permanentlyDeletedTasks = mutableListOf<String>()
+    val permanentlyDeletedNotes = mutableListOf<String>()
     val addedDailyPlanTasks = mutableListOf<Pair<LocalDate, TaskItem>>()
     val addedManualDailyPlanItems = mutableListOf<DailyPlanItemWriteInput>()
     val updatedDailyPlanItems = mutableListOf<Pair<String, DailyPlanItemWriteInput>>()
@@ -370,6 +372,15 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun restoreTask(taskId: String) {
         boardFlow.update { board ->
             board.copy(tasks = board.tasks.map { if (it.id == taskId) it.copy(trashedAtMillis = null) else it })
+        }
+    }
+
+    override suspend fun permanentlyDeleteTask(taskId: String) {
+        permanentlyDeletedTasks.add(taskId)
+        boardFlow.update { board ->
+            board.copy(
+                tasks = board.tasks.filterNot { it.id == taskId && it.isTrashed }
+            )
         }
     }
 
@@ -941,6 +952,15 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun restoreNote(noteId: String) {
         boardFlow.update { board ->
             board.copy(notes = board.notes.map { if (it.id == noteId) it.copy(trashedAtMillis = null) else it })
+        }
+    }
+
+    override suspend fun permanentlyDeleteNote(noteId: String) {
+        permanentlyDeletedNotes.add(noteId)
+        boardFlow.update { board ->
+            board.copy(
+                notes = board.notes.filterNot { it.id == noteId && it.isTrashed }
+            )
         }
     }
 

@@ -29,6 +29,8 @@ import com.checkit.domain.usecase.RestoreNoteUseCase
 import com.checkit.domain.usecase.RestoreTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
@@ -86,6 +88,7 @@ class TaskViewModelViewsTest {
             updateTask = UpdateTaskUseCase(repository),
             deleteTask = DeleteTaskUseCase(repository),
             restoreTask = RestoreTaskUseCase(repository),
+            permanentlyDeleteTask = PermanentlyDeleteTaskUseCase(repository),
             completeTask = CompleteTaskUseCase(repository),
             completeNote = CompleteNoteUseCase(repository),
             updateTaskStatus = UpdateTaskStatusUseCase(repository),
@@ -94,6 +97,7 @@ class TaskViewModelViewsTest {
             updateNote = UpdateNoteUseCase(repository),
             deleteNote = DeleteNoteUseCase(repository),
             restoreNote = RestoreNoteUseCase(repository),
+            permanentlyDeleteNote = PermanentlyDeleteNoteUseCase(repository),
             moveTask = MoveTaskUseCase(repository),
             moveNote = MoveNoteUseCase(repository),
             updateDailyPlanItemTime = UpdateDailyPlanItemTimeUseCase(repository),
@@ -467,6 +471,51 @@ class TaskViewModelViewsTest {
         assertEquals(30, updated.totalMinutes)
     }
 
+    @Test
+    fun permanentlyDeleteCurrentItemRemovesOnlyTrashedTask() = runTest(dispatcher) {
+        val inbox = ListItem(id = "1", title = "Inbox", color = "#2563EB", icon = "Inbox", sortOrder = 0)
+        viewModel = createViewModel(
+            TaskBoard(
+                lists = listOf(inbox),
+                tasks = listOf(
+                    task(id = "1", list = inbox, name = "Trashed").copy(trashedAtMillis = 1L),
+                    task(id = "2", list = inbox, name = "Active")
+                )
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.openTask("1")
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.permanentlyDeleteCurrentItem()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf("1"), repository.permanentlyDeletedTasks)
+        assertNull(viewModel.uiState.value.editor)
+        assertEquals(listOf("2"), repository.currentBoard.tasks.map { it.id })
+    }
+
+    @Test
+    fun permanentlyDeleteCurrentItemIgnoresActiveTask() = runTest(dispatcher) {
+        val inbox = ListItem(id = "1", title = "Inbox", color = "#2563EB", icon = "Inbox", sortOrder = 0)
+        viewModel = createViewModel(
+            TaskBoard(
+                lists = listOf(inbox),
+                tasks = listOf(task(id = "1", list = inbox, name = "Active"))
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.openTask("1")
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.permanentlyDeleteCurrentItem()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(repository.permanentlyDeletedTasks.isEmpty())
+        assertNotNull(viewModel.uiState.value.editor)
+        assertEquals(listOf("1"), repository.currentBoard.tasks.map { it.id })
+    }
+
     private fun createViewModel(
         board: TaskBoard,
         settingsRepository: SettingsRepository = FakeSettingsRepository()
@@ -482,6 +531,7 @@ class TaskViewModelViewsTest {
             updateTask = UpdateTaskUseCase(repository),
             deleteTask = DeleteTaskUseCase(repository),
             restoreTask = RestoreTaskUseCase(repository),
+            permanentlyDeleteTask = PermanentlyDeleteTaskUseCase(repository),
             completeTask = CompleteTaskUseCase(repository),
             completeNote = CompleteNoteUseCase(repository),
             updateTaskStatus = UpdateTaskStatusUseCase(repository),
@@ -490,6 +540,7 @@ class TaskViewModelViewsTest {
             updateNote = UpdateNoteUseCase(repository),
             deleteNote = DeleteNoteUseCase(repository),
             restoreNote = RestoreNoteUseCase(repository),
+            permanentlyDeleteNote = PermanentlyDeleteNoteUseCase(repository),
             moveTask = MoveTaskUseCase(repository),
             moveNote = MoveNoteUseCase(repository),
             updateDailyPlanItemTime = UpdateDailyPlanItemTimeUseCase(repository),

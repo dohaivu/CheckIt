@@ -445,6 +445,9 @@ interface CheckItDao {
     @Query("UPDATE tasks SET trashedAtMillis = NULL, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :taskId")
     suspend fun restoreTask(taskId: String, updatedAtMillis: Long)
 
+    @Query("DELETE FROM tasks WHERE id = :taskId AND trashedAtMillis IS NOT NULL")
+    suspend fun permanentlyDeleteTask(taskId: String)
+
     @Transaction
     suspend fun replaceTaskSubTasks(taskId: String, subtasks: List<SubTaskWriteInput>) {
         deleteSubTasks(taskId)
@@ -1135,6 +1138,9 @@ interface CheckItDao {
 
     @Query("UPDATE notes SET trashedAtMillis = NULL, editedAtMillis = :editedAtMillis, dirty = 1 WHERE id = :noteId")
     suspend fun restoreNote(noteId: String, editedAtMillis: Long)
+
+    @Query("DELETE FROM notes WHERE id = :noteId AND trashedAtMillis IS NOT NULL")
+    suspend fun permanentlyDeleteNote(noteId: String)
 
     // ---------------- Nested Documents ----------------
 

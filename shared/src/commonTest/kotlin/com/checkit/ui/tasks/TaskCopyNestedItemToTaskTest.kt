@@ -7,6 +7,8 @@ import com.checkit.domain.usecase.CompleteNoteUseCase
 import com.checkit.domain.usecase.CompleteTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.GetNoteUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
 import com.checkit.domain.usecase.LinkDailyPlanItemToTaskUseCase
@@ -56,6 +58,7 @@ class TaskCopyNestedItemToTaskTest {
             updateTask = UpdateTaskUseCase(repository),
             deleteTask = DeleteTaskUseCase(repository),
             restoreTask = RestoreTaskUseCase(repository),
+            permanentlyDeleteTask = PermanentlyDeleteTaskUseCase(repository),
             completeTask = CompleteTaskUseCase(repository),
             completeNote = CompleteNoteUseCase(repository),
             updateTaskStatus = UpdateTaskStatusUseCase(repository),
@@ -64,6 +67,7 @@ class TaskCopyNestedItemToTaskTest {
             updateNote = UpdateNoteUseCase(repository),
             deleteNote = DeleteNoteUseCase(repository),
             restoreNote = RestoreNoteUseCase(repository),
+            permanentlyDeleteNote = PermanentlyDeleteNoteUseCase(repository),
             moveTask = MoveTaskUseCase(repository),
             moveNote = MoveNoteUseCase(repository),
             updateDailyPlanItemTime = UpdateDailyPlanItemTimeUseCase(repository),

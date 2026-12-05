@@ -59,6 +59,8 @@ import com.checkit.domain.usecase.DeleteSectionUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.DeleteTagUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
 import com.checkit.domain.usecase.GetDailyPlanItemUseCase
@@ -248,6 +250,7 @@ val provideInteractorModule = module {
     single { AddTaskUseCase(get()) }
     single { UpdateTaskUseCase(get()) }
     single { DeleteTaskUseCase(get()) }
+    single { PermanentlyDeleteTaskUseCase(get()) }
     single { RestoreTaskUseCase(get()) }
     single { MoveTaskUseCase(get()) }
     single { MoveNoteUseCase(get()) }
@@ -275,6 +278,7 @@ val provideInteractorModule = module {
     single { AddNoteUseCase(get()) }
     single { UpdateNoteUseCase(get()) }
     single { DeleteNoteUseCase(get()) }
+    single { PermanentlyDeleteNoteUseCase(get()) }
     single { RestoreNoteUseCase(get()) }
     single { SelectTaskBoardItemsUseCase() }
     single { ExportBackupUseCase(get()) }
@@ -429,6 +433,7 @@ val provideViewModelModule = module {
             updateTask = get(),
             deleteTask = get(),
             restoreTask = get(),
+            permanentlyDeleteTask = get(),
             completeTask = get(),
             completeNote = get(),
             updateTaskStatus = get(),
@@ -437,6 +442,7 @@ val provideViewModelModule = module {
             updateNote = get(),
             deleteNote = get(),
             restoreNote = get(),
+            permanentlyDeleteNote = get(),
             moveTask = get(),
             moveNote = get(),
             updateDailyPlanItemTime = get(),

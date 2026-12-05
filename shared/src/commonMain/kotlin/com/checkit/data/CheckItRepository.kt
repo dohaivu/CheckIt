@@ -104,6 +104,7 @@ interface CheckItRepository {
     suspend fun updateTask(taskId: String, input: TaskWriteInput)
     suspend fun trashTask(taskId: String)
     suspend fun restoreTask(taskId: String)
+    suspend fun permanentlyDeleteTask(taskId: String)
     suspend fun completeTask(taskId: String)
     suspend fun updateTaskStatus(taskId: String, status: TaskStatus)
     suspend fun addTaskToDailyPlan(date: LocalDate, task: TaskItem): String
@@ -180,6 +181,7 @@ interface CheckItRepository {
     suspend fun updateNoteStatus(noteId: String, status: TaskStatus)
     suspend fun trashNote(noteId: String)
     suspend fun restoreNote(noteId: String)
+    suspend fun permanentlyDeleteNote(noteId: String)
     suspend fun moveTask(taskId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean)
     suspend fun moveNote(noteId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean)
     suspend fun addSection(listId: String, title: String, color: String): String
@@ -768,6 +770,10 @@ class RoomCheckItRepository(
 
     override suspend fun restoreTask(taskId: String) {
         dao.restoreTask(taskId, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun permanentlyDeleteTask(taskId: String) {
+        dao.permanentlyDeleteTask(taskId)
     }
 
     override suspend fun completeTask(taskId: String) {
@@ -1449,6 +1455,10 @@ class RoomCheckItRepository(
 
     override suspend fun restoreNote(noteId: String) {
         dao.restoreNote(noteId, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun permanentlyDeleteNote(noteId: String) {
+        dao.permanentlyDeleteNote(noteId)
     }
 
     override suspend fun moveTask(taskId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean) {

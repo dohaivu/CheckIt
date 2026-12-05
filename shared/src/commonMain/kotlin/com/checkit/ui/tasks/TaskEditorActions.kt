@@ -18,6 +18,7 @@ data class TaskEditorActions(
         val onDismiss: () -> Unit,
         val onSave: () -> Unit,
         val onDelete: () -> Unit,
+        val onDeletePermanently: () -> Unit,
         val onRestore: () -> Unit,
         val onComplete: () -> Unit,
         val onReopen: () -> Unit,
