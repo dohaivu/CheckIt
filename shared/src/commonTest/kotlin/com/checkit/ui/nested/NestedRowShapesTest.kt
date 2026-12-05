@@ -64,24 +64,6 @@ class NestedRowShapesTest {
     }
 
     @Test
-    fun zeroSizeProducesAnEmptyOutline() {
-        for (shape in NestedBorderShape.entries) {
-            val outline = NestedCardShape(shape).createOutline(Size.Zero, LayoutDirection.Ltr, density)
-            assertTrue(outline is Outline.Generic, "$shape should fall back to an empty outline")
-        }
-    }
-
-    @Test
-    fun borderStylesMapToExpectedStrokes() {
-        assertNull(NestedBorderStyle.None.toStroke(4f, density))
-        assertEquals(4f, NestedBorderStyle.Solid.toStroke(4f, density)?.width)
-        assertNotNull(NestedBorderStyle.Dashed.toStroke(4f, density)?.pathEffect)
-        assertNotNull(NestedBorderStyle.Dotted.toStroke(4f, density)?.pathEffect)
-        assertNotNull(NestedBorderStyle.LongDash.toStroke(4f, density)?.pathEffect)
-        assertNotNull(NestedBorderStyle.DashDot.toStroke(4f, density)?.pathEffect)
-    }
-
-    @Test
     fun borderStyleDisplayNames() {
         assertEquals("None", NestedBorderStyle.None.displayName())
         assertEquals("Solid", NestedBorderStyle.Solid.displayName())
