@@ -549,6 +549,7 @@ struct NestedFormattingBar: View {
 
     @State private var showDates = false
     @State private var showLabel = false
+    @State private var showTags = false
     @State private var showCalloutTitle = false
     @State private var showEmojiPicker = false
     @State private var showBorderPicker = false
@@ -792,6 +793,28 @@ struct NestedFormattingBar: View {
                 help: "Label"
             ) {
                 showLabel = true
+            }
+            // Tags: multi-select popover; toggles stay open like Android's
+            // TagOptionMenu so several tags can be applied in one pass.
+            barBtn(
+                item.tags.isEmpty ? "tag" : "tag.fill",
+                tint: item.tags.isEmpty ? .secondary : Color.accentColor,
+                help: "Tags"
+            ) {
+                showTags = true
+            }
+            .popover(isPresented: $showTags, arrowEdge: .bottom) {
+                NestedTagPickerView(
+                    tags: state.availableTags,
+                    selectedTagIds: Set(item.tags.map(\.id)),
+                    onToggle: { tagId in
+                        var next = Set(item.tags.map(\.id))
+                        if !next.insert(tagId).inserted {
+                            next.remove(tagId)
+                        }
+                        state.setTags(id: item.id, tagIds: Array(next))
+                    }
+                )
             }
             // Dates
             barBtn(
@@ -1365,6 +1388,71 @@ struct NestedColorPickerView: View {
             NestedPickerColumn(title: "Background") {
                 NestedColorSwatchGrid(selected: item.backgroundColor) { t in
                     onBackgroundColor(t)
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+// MARK: - Tag picker (multi-select popover)
+
+/// Tag chip grid for the selected row. Mirrors Android's `TagOptionMenu`:
+/// tapping a chip toggles it and leaves the popover open so several tags can
+/// be applied in one pass.
+struct NestedTagPickerView: View {
+    let tags: [TagItem]
+    let selectedTagIds: Set<String>
+    let onToggle: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NestedPickerHeader(title: "Tags")
+            if tags.isEmpty {
+                Text("No tags yet. Tags sync from Android.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(tags, id: \.id) { tag in
+                        let selected = selectedTagIds.contains(tag.id)
+                        let tagColor = Color(nestedHex: tag.color) ?? .accentColor
+                        Button {
+                            onToggle(tag.id)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "tag.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(tagColor)
+                                Text(tag.name)
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(tagColor)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(
+                                selected ? tagColor.opacity(0.15) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(
+                                        selected ? tagColor.opacity(0.55) : Color.secondary.opacity(0.25),
+                                        lineWidth: 1
+                                    )
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .help(tag.name)
+                        .accessibilityLabel(tag.name)
+                    }
                 }
             }
         }

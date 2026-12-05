@@ -991,7 +991,7 @@ struct NestedRowView: View, Equatable {
                         // icon plus name instead of a filled pill.
                         HStack(spacing: 2) {
                             Image(systemName: "tag.fill")
-                                .font(.caption2)
+                                .font(.system(size: 8))
                                 .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
                             Text(tag.name)
                                 .font(.caption)

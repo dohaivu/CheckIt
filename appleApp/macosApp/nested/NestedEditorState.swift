@@ -1919,6 +1919,12 @@ final class NestedEditorState: ObservableObject {
         helper.setTagEnabled(itemId: id, tagId: tagId, enabled: enabled)
     }
 
+    /// Replaces the item's full tag list, so a multi-select popover can apply
+    /// several toggles without depending on a stale tree snapshot.
+    func setTags(id: String, tagIds: [String]) {
+        helper.updateTags(itemId: id, tagIds: tagIds)
+    }
+
     func setCheckboxEnabled(id: String, enabled: Bool) {
         helper.toggleCheckboxEnabled(itemId: id, enabled: enabled)
     }
