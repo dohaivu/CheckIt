@@ -550,6 +550,8 @@ struct NestedFormattingBar: View {
     @State private var showDates = false
     @State private var showLabel = false
     @State private var showTags = false
+    @State private var showTextStyle = false
+    @State private var showPriority = false
     @State private var showCalloutTitle = false
     @State private var showEmojiPicker = false
     @State private var showBorderPicker = false
@@ -598,30 +600,39 @@ struct NestedFormattingBar: View {
     var body: some View {
         let hasChildren = !(state.indexById[item.id]?.children.isEmpty ?? true)
         HStack(spacing: 6) {
-            // Text style (flat rows; Toggle renders a native checkmark on
-            // the current value — custom row views don't paint in Menus).
-            Menu {
-                ForEach(textStyles, id: \.self) { s in
-                    Toggle(s.name, isOn: Binding(
-                        get: { s == item.textStyle },
-                        set: { if $0 { state.updateFormatting(id: item.id, style: s, textColor: item.textColor, background: item.backgroundColor) } }
-                    ))
-                }
-                Divider()
-                Button(item.checkboxEnabled ? "Hide checkbox" : "Show checkbox") {
-                    state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
-                }
-                Button("Add checkbox for children") {
-                    state.enableCheckboxForChildren(id: item.id)
-                }
-                .disabled(!hasChildren)
+            // Text style popover: style rows plus checkbox actions.
+            Button {
+                showTextStyle.toggle()
             } label: {
-                Image(systemName: "textformat.size")
+                NestedMenuTrigger(
+                    symbol: "textformat.size",
+                    tint: item.textStyle == NestedTextStyle.body ? .secondary : .accentColor
+                )
             }
-            .menuStyle(.borderlessButton)
-            .frame(width: 28, height: 28)
+            .buttonStyle(.borderless)
             .accessibilityLabel("Text style")
             .help("Text style")
+            .popover(isPresented: $showTextStyle, arrowEdge: .bottom) {
+                NestedTextStylePickerView(
+                    item: item,
+                    hasChildren: hasChildren,
+                    textStyles: textStyles,
+                    onStyle: { style in
+                        state.updateFormatting(
+                            id: item.id,
+                            style: style,
+                            textColor: item.textColor,
+                            background: item.backgroundColor
+                        )
+                    },
+                    onToggleCheckbox: {
+                        state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
+                    },
+                    onAddChildCheckboxes: {
+                        state.enableCheckboxForChildren(id: item.id)
+                    }
+                )
+            }
             // Text + background color in one popover (Text | Background side
             // by side). The popover stays open while picking so both colors
             // can be tuned in one pass; clicking outside dismisses.
@@ -767,25 +778,23 @@ struct NestedFormattingBar: View {
                 }
                 .frame(width: 300, height: 420)
             }
-            // Priority
-            NestedMenuButton(rows: {
-                TaskPriority.entries.map { p in
-                    NestedMenuRow.item(
-                        title: p.name,
-                        icon: nestedPriorityFlag(p),
-                        selected: p == item.priority
-                    ) {
-                        state.updatePriority(id: item.id, priority: p)
-                    }
-                }
-            }, label: {
+            // Priority popover.
+            Button {
+                showPriority.toggle()
+            } label: {
                 NestedMenuTrigger(
                     symbol: item.priority == TaskPriority.none ? "flag" : "flag.fill",
                     tint: priorityTint(item.priority)
                 )
-            })
+            }
+            .buttonStyle(.borderless)
             .accessibilityLabel("Priority")
             .help("Priority")
+            .popover(isPresented: $showPriority, arrowEdge: .bottom) {
+                NestedPriorityPickerView(item: item) { priority in
+                    state.updatePriority(id: item.id, priority: priority)
+                }
+            }
             // Label
             barBtn(
                 item.label?.isEmpty == false ? "bookmark.fill" : "bookmark",
@@ -1388,6 +1397,68 @@ struct NestedColorPickerView: View {
             NestedPickerColumn(title: "Background") {
                 NestedColorSwatchGrid(selected: item.backgroundColor) { t in
                     onBackgroundColor(t)
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+// MARK: - Text style and priority pickers
+
+/// Text style rows plus checkbox actions for the selected row. Replaces the
+/// former `Menu` so the popover can use the same checkmark rows as the other
+/// formatting pickers.
+struct NestedTextStylePickerView: View {
+    let item: NestedListItem
+    let hasChildren: Bool
+    let textStyles: [NestedTextStyle]
+    let onStyle: (NestedTextStyle) -> Void
+    let onToggleCheckbox: () -> Void
+    let onAddChildCheckboxes: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            NestedPickerHeader(title: "Text style")
+            ForEach(textStyles, id: \.self) { style in
+                NestedPickerRow(title: style.name, selected: style == item.textStyle) {
+                    onStyle(style)
+                }
+            }
+            Divider()
+                .padding(.vertical, 4)
+            NestedPickerHeader(title: "Checkbox")
+            NestedPickerRow(
+                title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
+                selected: item.checkboxEnabled
+            ) {
+                onToggleCheckbox()
+            }
+            NestedPickerRow(title: "Add checkbox for children", selected: false) {
+                onAddChildCheckboxes()
+            }
+            .disabled(!hasChildren)
+            .opacity(hasChildren ? 1 : 0.4)
+        }
+        .padding(10)
+    }
+}
+
+/// Priority rows with the same tinted flags as the toolbar trigger.
+struct NestedPriorityPickerView: View {
+    let item: NestedListItem
+    let onPriority: (TaskPriority) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            NestedPickerHeader(title: "Priority")
+            ForEach(TaskPriority.entries, id: \.self) { priority in
+                NestedPickerRow(
+                    title: priority.name,
+                    icon: nestedPriorityFlag(priority),
+                    selected: priority == item.priority
+                ) {
+                    onPriority(priority)
                 }
             }
         }
