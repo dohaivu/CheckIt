@@ -616,6 +616,8 @@ struct NestedListsWindowView: View {
                 }
             }
             Spacer()
+            tagSyncStatus
+            barSeparator
             nestedSyncStatus
             barSeparator
             paneToggle(
@@ -649,6 +651,45 @@ struct NestedListsWindowView: View {
     }
 
     // MARK: - Editor bar
+
+    /// Manual tag force-pull + status. Tags sync independently of documents.
+    @ViewBuilder
+    private var tagSyncStatus: some View {
+        let tagSync = sync.tagUiState
+        let isSyncing = tagSync.status == .syncing
+        Group {
+            Text("Tags:")
+            switch tagSync.status {
+            case .syncing:
+                Text("Syncing…")
+            case .synced:
+                if let message = tagSync.message {
+                    Text(message)
+                } else if let at = tagSync.lastSyncedAt {
+                    Text(at.formatted(date: .omitted, time: .shortened))
+                } else {
+                    Text("Synced")
+                }
+            case .offline:
+                Text("Offline")
+            case .error:
+                Text(tagSync.message ?? "Sync failed.")
+            case .idle:
+                EmptyView()
+            }
+            Button {
+                NestedFirestoreSync.shared.syncTagsNow()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Sync tags from cloud")
+            .disabled(isSyncing)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
 
     /// Manual sync button + status for the open document (no auto-sync).
     @ViewBuilder

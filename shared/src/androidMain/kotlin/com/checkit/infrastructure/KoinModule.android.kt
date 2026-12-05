@@ -7,8 +7,10 @@ import com.checkit.data.GuidelinesStorage
 import com.checkit.data.AndroidBackupStorage
 import com.checkit.data.FirestoreNestedSyncManager
 import com.checkit.data.FirestoreQuickNoteSyncManager
+import com.checkit.data.FirestoreTagSyncManager
 import com.checkit.data.NestedSyncManager
 import com.checkit.data.QuickNoteSyncManager
+import com.checkit.data.TagSyncManager
 import com.checkit.notifications.AlarmManagerQuickNoteReminderScheduler
 import com.checkit.notifications.AndroidCheckInReminderForceRunner
 import com.checkit.notifications.AndroidDailyPlanScheduleReminderScheduler
@@ -41,7 +43,8 @@ actual fun platformModule() = module {
     single<QuickNoteReminderScheduler> { AlarmManagerQuickNoteReminderScheduler(androidContext()) }
     single<RoutineReminderScheduler> { AndroidRoutineReminderScheduler(androidContext()) }
     single<QuickNoteSyncManager> { FirestoreQuickNoteSyncManager(androidContext(), get(), get()) }
-    single<NestedSyncManager> { FirestoreNestedSyncManager(androidContext(), get(), get()) }
+    single<NestedSyncManager> { FirestoreNestedSyncManager(androidContext(), get()) }
+    single<TagSyncManager> { FirestoreTagSyncManager(androidContext(), get()) }
     single<QuickNoteCameraCapture> { AndroidQuickNoteCameraCapture() }
     single<GoogleAccountManager> { AndroidGoogleAccountManager(androidContext(), get(), get()) }
     single<BackupScheduler> { AndroidBackupScheduler(androidContext()) }

@@ -2,7 +2,7 @@ package com.checkit.data
 
 /**
  * Swift-friendly Room access for tag sync, shared by Android
- * (`FirestoreNestedSyncManager`) and macOS (Swift `NestedFirestoreSync`).
+ * (`FirestoreTagSyncManager`) and macOS (Swift `NestedFirestoreSync`).
  *
  * Android uses [liveTagJsons]/[markTagsClean]/[purgeTagTombstones] to mirror
  * its local tag set to Firestore. macOS uses [replaceTagsFromRemote] to make

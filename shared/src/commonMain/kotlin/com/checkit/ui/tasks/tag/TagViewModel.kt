@@ -2,6 +2,9 @@ package com.checkit.ui.tasks.tag
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.checkit.data.NoOpTagSyncManager
+import com.checkit.data.TagSyncManager
+import com.checkit.data.TagSyncState
 import com.checkit.data.TagWriteInput
 import com.checkit.domain.TagItem
 import com.checkit.domain.usecase.AddTagUseCase
@@ -23,7 +26,8 @@ import kotlinx.coroutines.launch
 
 data class TagUiState(
     val editor: TagEditorState? = null,
-    val tagUsageCounts: Map<String, Int> = emptyMap()
+    val tagUsageCounts: Map<String, Int> = emptyMap(),
+    val tagSync: TagSyncState = TagSyncState()
 )
 
 class TagViewModel(
@@ -32,8 +36,12 @@ class TagViewModel(
     private val updateTaskTag: UpdateTagUseCase,
     private val deleteTaskTag: DeleteTagUseCase,
     private val isTagNameTaken: IsTagNameTakenUseCase,
-    private val updateTagSortOrder: UpdateTagSortOrderUseCase? = null
+    private val updateTagSortOrder: UpdateTagSortOrderUseCase? = null,
+    private val tagSyncManager: TagSyncManager = NoOpTagSyncManager()
 ) : ViewModel() {
+    /** False on platforms where tags are not pushed from this screen. */
+    val canSyncTags: Boolean = tagSyncManager !is NoOpTagSyncManager
+
     private val _uiState = MutableStateFlow(TagUiState())
     val uiState: StateFlow<TagUiState> = _uiState.asStateFlow()
 
@@ -41,6 +49,11 @@ class TagViewModel(
     val events = _events.receiveAsFlow()
 
     init {
+        viewModelScope.launch {
+            tagSyncManager.syncState.collect { sync ->
+                _uiState.update { it.copy(tagSync = sync) }
+            }
+        }
         observeTagUsageCounts?.let { observe ->
             viewModelScope.launch {
                 observe().collect { counts ->
@@ -118,6 +131,20 @@ class TagViewModel(
             tags.forEachIndexed { index, tag ->
                 if (tag.sortOrder != index) updater(tag.id, index)
             }
+        }
+    }
+
+    /** Force-pushes the local tag set to Firestore (Android only). */
+    fun forcePushTags() {
+        if (!canSyncTags) return
+        viewModelScope.launch {
+            val success = tagSyncManager.forcePush()
+            val sync = tagSyncManager.syncState.value
+            sendEvent(
+                UiEvent.ShowSnackbar(
+                    sync.message ?: if (success) "Tags synced" else "Tag sync failed"
+                )
+            )
         }
     }
 
