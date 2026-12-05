@@ -59,7 +59,7 @@ internal fun TaskRow(
     BaseTaskRow(
         color = task.cardColor(),
         modifier = modifier,
-        isCompleted = task.status == TaskStatus.Completed,
+        isCompleted = (task.status == TaskStatus.Completed) || task.isTrashed,
         onClick = onClick,
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -83,7 +83,7 @@ internal fun NoteRow(
     BaseTaskRow(
         color = note.cardColor(),
         modifier = modifier,
-        isCompleted = note.status == TaskStatus.Completed,
+        isCompleted = (note.status == TaskStatus.Completed) || note.isTrashed,
         onClick = onClick,
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {

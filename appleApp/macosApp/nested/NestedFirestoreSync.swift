@@ -21,6 +21,10 @@
 //  (NestedSyncDocument), sync topology (NestedSyncConfig), and merge rules
 //  stay single-sourced in shared Kotlin.
 //
+//  Tags are one-way Android -> macOS: every sync force-pulls the cloud tag
+//  set through TagSyncBridge before items, and never pushes tags. Android is
+//  the only tag writer.
+//
 
 import Foundation
 import Combine
@@ -70,6 +74,11 @@ final class NestedFirestoreSync: ObservableObject {
         return NestedAppleBridge.shared.syncBridge()
     }
 
+    private func tagBridge() -> TagSyncBridge {
+        NestedAppleBridge.shared.ensureKoin()
+        return NestedAppleBridge.shared.tagSyncBridge()
+    }
+
     // MARK: - Lifecycle
 
     func start() {
@@ -112,6 +121,10 @@ final class NestedFirestoreSync: ObservableObject {
             let docRef = db.collection(Self.config.USERS_COLLECTION).document(userId)
                 .collection(Self.config.DOCUMENTS_COLLECTION).document(documentId)
             let itemsRef = docRef.collection(Self.config.ITEMS_COLLECTION)
+
+            // TAGS FIRST: macOS is read-only for tags and force-pulls the
+            // cloud set before items, so incoming item tag ids can resolve.
+            let tagsPulled = try await pullTags(db: db, userId: userId)
 
             // PULL & MERGE FIRST:
             // Pull document header plus item updates (watermarked if incremental, full if initial/manual).
@@ -178,7 +191,7 @@ final class NestedFirestoreSync: ObservableObject {
                 lastSyncedAt: Date(timeIntervalSince1970: Double(pullStart) / 1000.0),
                 operation: operation
             )
-            print("[NestedSync] doc=\(documentId) pulled=\(itemJsons.count) applied=\(applied) reconciled=\(reconciled) pushed=\(pushed) purged=\(purged)")
+            print("[NestedSync] doc=\(documentId) tagsPulled=\(tagsPulled) pulled=\(itemJsons.count) applied=\(applied) reconciled=\(reconciled) pushed=\(pushed) purged=\(purged)")
         } catch {
             recordSyncFailure(documentId: documentId, error: error, operation: operation)
         }
@@ -336,6 +349,10 @@ final class NestedFirestoreSync: ObservableObject {
             let docsRef = db.collection(Self.config.USERS_COLLECTION).document(userId)
                 .collection(Self.config.DOCUMENTS_COLLECTION)
 
+            // TAGS FIRST: list sync also refreshes the read-only tag mirror so
+            // tag names/colors stay current between document syncs.
+            let tagsPulled = try await pullTags(db: db, userId: userId)
+
             // PULL & MERGE FIRST:
             // Pull full documents. Manual sync converges: LWW applies
             // remote wins, delete detection tombstones clean rows missing remotely.
@@ -387,13 +404,29 @@ final class NestedFirestoreSync: ObservableObject {
                 lastSyncedAt: Date(timeIntervalSince1970: Double(pullStart) / 1000.0),
                 operation: .listSync
             )
-            print("[NestedSync] docs pulled=\(docJsons.count) applied=\(applied) reconciled=\(reconciled) pushed=\(pushed) purged=\(purged)")
+            print("[NestedSync] docs tagsPulled=\(tagsPulled) pulled=\(docJsons.count) applied=\(applied) reconciled=\(reconciled) pushed=\(pushed) purged=\(purged)")
         } catch {
             recordSyncFailure(documentId: nil, error: error, operation: .listSync)
         }
     }
 
     // MARK: - Steps
+
+    /// Force-pulls the cloud tag set into Room. macOS is read-only for tags:
+    /// local-only tags are hard-deleted, remote rows replace name/color/sort
+    /// order, and device-local usage recency is preserved by the shared
+    /// bridge. Runs before items so their tag ids can resolve.
+    private func pullTags(db: Firestore, userId: String) async throws -> Int {
+        let tagsRef = db.collection(Self.config.USERS_COLLECTION).document(userId)
+            .collection(Self.config.TAGS_COLLECTION)
+        let snapshot = try await tagsRef.getDocuments()
+        var jsons: [String] = []
+        for doc in snapshot.documents {
+            guard let json = Self.jsonString(for: doc.data(), documentId: doc.documentID) else { continue }
+            jsons.append(json)
+        }
+        return try await bridgeReplaceTagsFromRemote(jsons: jsons)
+    }
 
     /// Pre-sync safety snapshot (full nested JSON, last 3 kept). Never
     /// throws: a snapshot must never break a sync.
@@ -777,6 +810,15 @@ final class NestedFirestoreSync: ObservableObject {
     private func bridgeApplyRemoteItems(jsons: [String]) async throws -> Int {
         try await withCheckedThrowingContinuation { cont in
             bridge().applyRemoteItemJsons(jsons: jsons) { applied, error in
+                if let error { cont.resume(throwing: error) }
+                else { cont.resume(returning: Int(truncating: applied ?? 0)) }
+            }
+        }
+    }
+
+    private func bridgeReplaceTagsFromRemote(jsons: [String]) async throws -> Int {
+        try await withCheckedThrowingContinuation { cont in
+            tagBridge().replaceTagsFromRemote(tagJsons: jsons) { applied, error in
                 if let error { cont.resume(throwing: error) }
                 else { cont.resume(returning: Int(truncating: applied ?? 0)) }
             }

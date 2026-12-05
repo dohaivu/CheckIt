@@ -1623,6 +1623,34 @@ interface CheckItDao {
     @Query("UPDATE tags SET dirty = 0 WHERE id IN (:ids) AND updatedAtMillis <= :maxUpdatedAt")
     suspend fun markTagsClean(ids: List<String>, maxUpdatedAt: Long)
 
+    /**
+     * Update-or-insert for a tag force pull. Upsert must be used instead of
+     * the REPLACE inserts above: REPLACE is DELETE + INSERT and would cascade
+     * away every tag link (nested items, tasks, notes, …).
+     */
+    @Upsert
+    suspend fun upsertTags(rows: List<TagEntity>)
+
+    /**
+     * Parks every remaining tag name on a unique placeholder so a force pull
+     * can swap names without tripping the unique name index mid-update.
+     */
+    @Query("UPDATE tags SET name = '__tag_sync__' || id")
+    suspend fun tempTagNames()
+
+    /**
+     * Replaces the local tag set with the cloud copy (macOS force pull):
+     * delete local tags absent remotely, park remaining names, then upsert
+     * the remote rows. Runs in one transaction so observers never see a
+     * half-applied set.
+     */
+    @Transaction
+    suspend fun replaceTagsFromRemote(rows: List<TagEntity>, deleteIds: List<String>) {
+        if (deleteIds.isNotEmpty()) hardDeleteTags(deleteIds)
+        tempTagNames()
+        if (rows.isNotEmpty()) upsertTags(rows)
+    }
+
     @Query("SELECT * FROM tags WHERE deleted = 1 AND dirty = 0 AND updatedAtMillis <= :cutoff ORDER BY updatedAtMillis ASC")
     suspend fun getPurgeableTagTombstones(cutoff: Long): List<TagEntity>
 

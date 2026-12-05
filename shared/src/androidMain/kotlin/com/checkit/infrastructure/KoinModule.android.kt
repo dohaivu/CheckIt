@@ -41,7 +41,7 @@ actual fun platformModule() = module {
     single<QuickNoteReminderScheduler> { AlarmManagerQuickNoteReminderScheduler(androidContext()) }
     single<RoutineReminderScheduler> { AndroidRoutineReminderScheduler(androidContext()) }
     single<QuickNoteSyncManager> { FirestoreQuickNoteSyncManager(androidContext(), get(), get()) }
-    single<NestedSyncManager> { FirestoreNestedSyncManager(androidContext(), get()) }
+    single<NestedSyncManager> { FirestoreNestedSyncManager(androidContext(), get(), get()) }
     single<QuickNoteCameraCapture> { AndroidQuickNoteCameraCapture() }
     single<GoogleAccountManager> { AndroidGoogleAccountManager(androidContext(), get(), get()) }
     single<BackupScheduler> { AndroidBackupScheduler(androidContext()) }

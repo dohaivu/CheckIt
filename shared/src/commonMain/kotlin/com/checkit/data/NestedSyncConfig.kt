@@ -12,6 +12,7 @@ object NestedSyncConfig {
     const val USERS_COLLECTION = QuickNoteSyncConfig.USERS_COLLECTION
     const val DOCUMENTS_COLLECTION = "nestedDocuments"
     const val ITEMS_COLLECTION = "nestedItems"
+    const val TAGS_COLLECTION = "tags"
     const val PUSH_BATCH_SIZE = 400
     const val PULL_OVERLAP_MILLIS = 60_000L
 }

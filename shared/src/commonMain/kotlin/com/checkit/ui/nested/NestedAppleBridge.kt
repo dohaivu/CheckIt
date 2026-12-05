@@ -1010,4 +1010,7 @@ object NestedAppleBridge {
 
     fun syncBridge(): com.checkit.data.NestedSyncBridge =
         koinApp?.koin?.get() ?: KoinPlatform.getKoin().get()
+
+    fun tagSyncBridge(): com.checkit.data.TagSyncBridge =
+        koinApp?.koin?.get() ?: KoinPlatform.getKoin().get()
 }

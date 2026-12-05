@@ -47,6 +47,7 @@ private val Context.nestedSyncDataStore by preferencesDataStore(name = "nested_s
 class FirestoreNestedSyncManager(
     context: Context,
     private val bridge: NestedSyncBridge,
+    private val tagBridge: TagSyncBridge,
 ) : NestedSyncManager {
     private val appContext = context.applicationContext
     private val dataStore = appContext.nestedSyncDataStore
@@ -119,6 +120,11 @@ class FirestoreNestedSyncManager(
                     reconciled += bridge.reconcileMissingItems(documentId, remoteIds(itemJsons), pullStart)
                 }
 
+                // TAGS FIRST:
+                // macOS pulls tags before items, so new tag ids must exist
+                // remotely before any item referencing them is uploaded.
+                val tagsPushed = mirrorTagsToCloud(firestore, userId)
+
                 // PUSH REMAINING DIRTY SECOND:
                 // Pushes the open document row (if still dirty) plus dirty items (batched).
                 var pushed = 0
@@ -144,7 +150,8 @@ class FirestoreNestedSyncManager(
                 Log.i(
                     TAG,
                     "Nested sync succeeded doc=$documentId pulled=${itemJsons.size} " +
-                        "applied=$applied reconciled=$reconciled pushed=$pushed purged=$purged",
+                        "applied=$applied reconciled=$reconciled tagsPushed=$tagsPushed " +
+                        "pushed=$pushed purged=$purged",
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -305,6 +312,11 @@ class FirestoreNestedSyncManager(
                 }
                 val reconciled = bridge.reconcileMissingDocuments(remoteIds(docJsons), pullStart)
 
+                // TAGS FIRST:
+                // macOS pulls tags before documents/items, so new tag ids must
+                // exist remotely before any item referencing them is uploaded.
+                val tagsPushed = mirrorTagsToCloud(firestore, userId)
+
                 // PUSH REMAINING DIRTY SECOND:
                 // Push all dirty document rows (batched) plus all dirty items anywhere.
                 val pushed = pushMaps(
@@ -336,13 +348,43 @@ class FirestoreNestedSyncManager(
                 Log.i(
                     TAG,
                     "Nested docs sync succeeded pulled=${docJsons.size} " +
-                        "applied=$applied reconciled=$reconciled pushed=$pushed purged=$purged",
+                        "applied=$applied reconciled=$reconciled tagsPushed=$tagsPushed " +
+                        "pushed=$pushed purged=$purged",
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 recordSyncFailure(null, e, NestedSyncOperation.LIST_SYNC)
             }
         }
+    }
+
+    /**
+     * Force-pushes this device's tag set to `users/{userId}/tags` and mirrors
+     * the cloud collection to match: every live local tag is overwritten,
+     * remote-only tags are deleted, and uploaded tombstones are purged.
+     *
+     * macOS is read-only for tags, so this is the only writer. Runs before
+     * item upload so tags exist remotely when macOS pulls item tag ids.
+     */
+    private suspend fun mirrorTagsToCloud(firestore: FirebaseFirestore, userId: String): Int {
+        val tagsRef = firestore
+            .collection(NestedSyncConfig.USERS_COLLECTION)
+            .document(userId)
+            .collection(NestedSyncConfig.TAGS_COLLECTION)
+        val tagMaps = tagBridge.liveTagJsons().mapNotNull { TagSyncDocument.mapFromJson(it) }
+        val pushed = pushMaps(firestore, tagsRef, tagMaps) { ids, max ->
+            tagBridge.markTagsClean(ids, max)
+        }
+
+        // Mirror: anything in the cloud collection that is not local is removed.
+        val localIds = tagMaps.mapNotNull { it[TagSyncDocument.FIELD_ID] as? String }
+        val remoteIds = tagsRef.get().awaitTask().documents.map { it.id }
+        val extras = NestedForceSync.remoteExtrasToDelete(localIds, remoteIds)
+        deleteRemoteDocuments(firestore, tagsRef, extras)
+        tagBridge.purgeTagTombstones()
+
+        Log.i(TAG, "Tag mirror pushed=$pushed removedRemote=${extras.size}")
+        return pushed
     }
 
     /**

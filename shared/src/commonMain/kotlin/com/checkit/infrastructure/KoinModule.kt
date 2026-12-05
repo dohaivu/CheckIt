@@ -409,6 +409,7 @@ val provideDatabaseModule = module {
     single { get<CheckItDatabase>().quickNoteDao() }
     single { com.checkit.data.QuickNoteSyncBridge(get()) }
     single { com.checkit.data.NestedSyncBridge(get()) }
+    single { com.checkit.data.TagSyncBridge(get()) }
 }
 
 val provideLocalServiceModule = module {
