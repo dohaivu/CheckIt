@@ -795,13 +795,27 @@ struct NestedFormattingBar: View {
                     state.updatePriority(id: item.id, priority: priority)
                 }
             }
-            // Label
+            // Label popover.
             barBtn(
                 item.label?.isEmpty == false ? "bookmark.fill" : "bookmark",
                 tint: item.label?.isEmpty == false ? Color.accentColor : .secondary,
                 help: "Label"
             ) {
                 showLabel = true
+            }
+            .popover(isPresented: $showLabel, arrowEdge: .bottom) {
+                NestedLabelEditor(
+                    initialLabel: item.label,
+                    predefined: state.predefinedLabels,
+                    onSave: { label in
+                        state.updateLabel(id: item.id, label: label)
+                        showLabel = false
+                    },
+                    onClear: {
+                        state.updateLabel(id: item.id, label: nil)
+                        showLabel = false
+                    }
+                )
             }
             // Tags: multi-select popover; toggles stay open like Android's
             // TagOptionMenu so several tags can be applied in one pass.
@@ -874,21 +888,6 @@ struct NestedFormattingBar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(Color(nsColor: .windowBackgroundColor))
-        .sheet(isPresented: $showLabel) {
-            NestedLabelSheet(
-                initialLabel: item.label,
-                predefined: state.predefinedLabels,
-                onSave: { label in
-                    state.updateLabel(id: item.id, label: label)
-                    showLabel = false
-                },
-                onClear: {
-                    state.updateLabel(id: item.id, label: nil)
-                    showLabel = false
-                },
-                onCancel: { showLabel = false }
-            )
-        }
         .sheet(isPresented: $showCalloutTitle) {
             NestedCalloutTitleSheet(
                 initialTitle: item.calloutTitle,
@@ -1531,13 +1530,12 @@ struct NestedTagPickerView: View {
     }
 }
 
-// MARK: - Label sheet
+// MARK: - Label editor (popover)
 
-struct NestedLabelSheet: View {
+struct NestedLabelEditor: View {
     let predefined: [String]
     let onSave: (String?) -> Void
     let onClear: () -> Void
-    let onCancel: () -> Void
 
     @State private var text: String
 
@@ -1545,13 +1543,11 @@ struct NestedLabelSheet: View {
         initialLabel: String?,
         predefined: [String],
         onSave: @escaping (String?) -> Void,
-        onClear: @escaping () -> Void,
-        onCancel: @escaping () -> Void
+        onClear: @escaping () -> Void
     ) {
         self.predefined = predefined
         self.onSave = onSave
         self.onClear = onClear
-        self.onCancel = onCancel
         _text = State(initialValue: initialLabel ?? "")
     }
 
@@ -1594,14 +1590,12 @@ struct NestedLabelSheet: View {
                 Button("Clear") { onClear() }
                     .foregroundStyle(.red)
                 Spacer()
-                Button("Cancel") { onCancel() }
-                    .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .padding(10)
+        .frame(minWidth: 260)
     }
 
     private func save() {
