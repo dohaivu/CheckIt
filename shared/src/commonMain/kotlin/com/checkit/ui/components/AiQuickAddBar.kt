@@ -10,6 +10,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,19 +115,31 @@ fun AiQuickAddBar(
                 .border(width = 1.dp, color = outlineColor, shape = surfaceShape)
                 .onFocusChanged { isFocused = it.isFocused }
         ) {
+            val state = rememberTextFieldState(value)
+            LaunchedEffect(value) {
+                if (state.text.toString() != value) {
+                    state.setTextAndPlaceCursorAtEnd(value)
+                }
+            }
+            LaunchedEffect(state) {
+                snapshotFlow { state.text.toString() }
+                    .collect { newText ->
+                        if (newText != value) {
+                            onValueChange(newText)
+                        }
+                    }
+            }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface
                 ),
                 cursorBrush = SolidColor(GeminiBlue),
                 keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                decorationBox = { innerField ->
+                decorator = TextFieldDecorator { innerField ->
                     Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        if (value.isEmpty()) {
+                        if (state.text.isEmpty()) {
                             Text(
                                 text = placeholder,
                                 style = MaterialTheme.typography.bodyLarge,

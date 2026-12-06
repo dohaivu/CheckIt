@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -324,19 +326,31 @@ private fun SubtaskRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val state = rememberTextFieldState(subtask.name)
+                LaunchedEffect(subtask.name) {
+                    if (state.text.toString() != subtask.name) {
+                        state.setTextAndPlaceCursorAtEnd(subtask.name)
+                    }
+                }
+                LaunchedEffect(state) {
+                    androidx.compose.runtime.snapshotFlow { state.text.toString() }
+                        .collect { newName ->
+                            if (newName != subtask.name) {
+                                onNameChange(newName)
+                            }
+                        }
+                }
                 BasicTextField(
-                    value = subtask.name,
-                    onValueChange = onNameChange,
+                    state = state,
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(focusRequester),
                     textStyle = textStyle,
-                    singleLine = false,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { onAdd() }),
-                    decorationBox = { innerTextField ->
-                        if (subtask.name.isEmpty()) {
+                    onKeyboardAction = { onAdd() },
+                    decorator = TextFieldDecorator { innerTextField ->
+                        if (state.text.isEmpty()) {
                             Text(
                                 "Subtask",
                                 style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = ContentAlpha))

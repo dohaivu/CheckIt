@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
@@ -1026,25 +1028,35 @@ private fun RoutineStepsEditor(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                     modifier = Modifier.size(16.dp)
                                 )
-                                BasicTextField(
-                                    value = step.title,
-                                    onValueChange = { value ->
-                                        onStepsChange(
-                                            steps.map { row ->
-                                                if (row.id == step.id) row.copy(title = value) else row
+                                val titleState = rememberTextFieldState(step.title)
+                                LaunchedEffect(step.title) {
+                                    if (titleState.text.toString() != step.title) {
+                                        titleState.setTextAndPlaceCursorAtEnd(step.title)
+                                    }
+                                }
+                                LaunchedEffect(titleState) {
+                                    androidx.compose.runtime.snapshotFlow { titleState.text.toString() }
+                                        .collect { value ->
+                                            if (value != step.title) {
+                                                onStepsChange(
+                                                    steps.map { row ->
+                                                        if (row.id == step.id) row.copy(title = value) else row
+                                                    }
+                                                )
                                             }
-                                        )
-                                    },
+                                        }
+                                }
+                                BasicTextField(
+                                    state = titleState,
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(focusRequester),
                                     textStyle = textStyle,
-                                    singleLine = false,
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                    keyboardActions = KeyboardActions(onNext = { addStep() }),
-                                    decorationBox = { innerTextField ->
-                                        if (step.title.isEmpty()) {
+                                    onKeyboardAction = { addStep() },
+                                    decorator = TextFieldDecorator { innerTextField ->
+                                        if (titleState.text.isEmpty()) {
                                             Text(
                                                 "Step title",
                                                 style = textStyle.copy(
@@ -1072,23 +1084,33 @@ private fun RoutineStepsEditor(
                                     )
                                 }
                             }
-                            BasicTextField(
-                                value = step.description,
-                                onValueChange = { value ->
-                                    onStepsChange(
-                                        steps.map { row ->
-                                            if (row.id == step.id) row.copy(description = value) else row
+                            val descriptionState = rememberTextFieldState(step.description)
+                            LaunchedEffect(step.description) {
+                                if (descriptionState.text.toString() != step.description) {
+                                    descriptionState.setTextAndPlaceCursorAtEnd(step.description)
+                                }
+                            }
+                            LaunchedEffect(descriptionState) {
+                                androidx.compose.runtime.snapshotFlow { descriptionState.text.toString() }
+                                    .collect { value ->
+                                        if (value != step.description) {
+                                            onStepsChange(
+                                                steps.map { row ->
+                                                    if (row.id == step.id) row.copy(description = value) else row
+                                                }
+                                            )
                                         }
-                                    )
-                                },
+                                    }
+                            }
+                            BasicTextField(
+                                state = descriptionState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 22.dp),
                                 textStyle = detailStyle,
-                                singleLine = false,
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                decorationBox = { innerTextField ->
-                                    if (step.description.isEmpty()) {
+                                decorator = TextFieldDecorator { innerTextField ->
+                                    if (descriptionState.text.isEmpty()) {
                                         Text(
                                             "Add details (optional)",
                                             style = detailStyle.copy(
@@ -1097,8 +1119,7 @@ private fun RoutineStepsEditor(
                                         )
                                     }
                                     innerTextField()
-                                },
-                                visualTransformation = remember { MarkdownVisualTransformation() }
+                                }
                             )
                         }
                     }

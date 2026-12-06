@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -804,10 +806,22 @@ internal fun NestedItemRow(
                                         }
                                     }
                                 }
+                                val state = rememberTextFieldState(text)
+                                LaunchedEffect(text) {
+                                    if (state.text.toString() != text) {
+                                        state.setTextAndPlaceCursorAtEnd(text)
+                                    }
+                                }
+                                LaunchedEffect(state) {
+                                    androidx.compose.runtime.snapshotFlow { state.text.toString() }
+                                        .collect { newText ->
+                                            if (newText != text) {
+                                                text = newText
+                                            }
+                                        }
+                                }
                                 BasicTextField(
-                                    value = text,
-                                    onValueChange = { text = it },
-                                    singleLine = false,
+                                    state = state,
                                     textStyle = nestedTextStyle(item.textStyle).copy(
                                         color = nestedTextColor(item.textColor).copy(
                                             alpha = minOf(1f, focusAlpha)
@@ -1154,10 +1168,22 @@ internal fun NewItemRow(
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
+                val state = rememberTextFieldState(text)
+                LaunchedEffect(text) {
+                    if (state.text.toString() != text) {
+                        state.setTextAndPlaceCursorAtEnd(text)
+                    }
+                }
+                LaunchedEffect(state) {
+                    androidx.compose.runtime.snapshotFlow { state.text.toString() }
+                        .collect { newText ->
+                            if (newText != text) {
+                                onTextChange(newText)
+                            }
+                        }
+                }
                 BasicTextField(
-                    value = text,
-                    onValueChange = onTextChange,
-                    singleLine = false,
+                    state = state,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
