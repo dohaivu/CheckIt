@@ -774,7 +774,7 @@ internal fun NestedItemRow(
                             Checkbox(
                                 checked = item.checked,
                                 onCheckedChange = { actions.toggleChecked(item.id) },
-                                modifier = Modifier.size(28.dp).scale(0.7f).align(Alignment.Top),
+                                modifier = Modifier.size(20.dp).scale(0.7f).align(Alignment.Top),
                                 colors = CheckboxDefaults.colors(uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
                             )
                         } else {
@@ -869,7 +869,7 @@ internal fun NestedItemRow(
                                 imageVector = Icons.Default.Flag,
                                 contentDescription = null,
                                 tint = priorityColor(item.priority),
-                                modifier = Modifier.size(18.dp).alpha(focusAlpha)
+                                modifier = Modifier.size(18.dp).alpha(focusAlpha).align(Alignment.Top)
                             )
                         }
 
@@ -885,6 +885,7 @@ internal fun NestedItemRow(
                                             alpha = 0.85f * focusAlpha
                                         )
                                     )
+                                    .align(Alignment.Top)
                             ) {
                                 Text(
                                     text = item.label,
