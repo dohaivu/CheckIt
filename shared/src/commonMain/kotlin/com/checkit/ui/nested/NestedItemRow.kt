@@ -707,7 +707,7 @@ internal fun NestedItemRow(
                         .weight(1f)
                         .offset(x = (-8).dp)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             // Reserve the badge's top half above the card so
@@ -767,22 +767,13 @@ internal fun NestedItemRow(
                             )
                             .then(
                                 if (isRailCallout) Modifier.padding(start = railWidth + 6.dp) else Modifier
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (item.checkboxEnabled) {
-                            Checkbox(
-                                checked = item.checked,
-                                onCheckedChange = { actions.toggleChecked(item.id) },
-                                modifier = Modifier.size(20.dp).scale(0.7f).align(Alignment.Top),
-                                colors = CheckboxDefaults.colors(uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
                             )
-                        } else {
-                            Spacer(Modifier.width(4.dp))
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            if (calloutSpec != null && frameAccent != null && !isTabCallout) {
+                    ) {
+                        if (calloutSpec != null && frameAccent != null && !isTabCallout) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 NestedCalloutHeader(
                                     iconKey = item.effectiveCalloutIconKey(),
                                     title = item.calloutTitle ?: item.callout.displayName(),
@@ -790,121 +781,140 @@ internal fun NestedItemRow(
                                     focusAlpha = focusAlpha,
                                     placement = visuals.titlePlacementOrDefault
                                 )
-                                Spacer(Modifier.height(tabHeaderGap))
                             }
-                            if (isEditing) {
-                                var text by remember(item.id) { mutableStateOf(item.text) }
-                                val focusRequester = remember(item.id) { FocusRequester() }
-                                LaunchedEffect(item.id) {
-                                    text = item.text
-                                    focusRequester.requestFocus()
-                                }
-                                DisposableEffect(item.id) {
-                                    onDispose {
-                                        if (text != item.text) {
-                                            actions.saveItemText(item.id, text)
-                                        }
+                            Spacer(Modifier.height(tabHeaderGap))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.checkboxEnabled) {
+                                Checkbox(
+                                    checked = item.checked,
+                                    onCheckedChange = { actions.toggleChecked(item.id) },
+                                    modifier = Modifier.size(20.dp).scale(0.7f).align(Alignment.Top),
+                                    colors = CheckboxDefaults.colors(uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+                                )
+                            } else {
+                                Spacer(Modifier.width(4.dp))
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (isEditing) {
+                                    var text by remember(item.id) { mutableStateOf(item.text) }
+                                    val focusRequester = remember(item.id) { FocusRequester() }
+                                    LaunchedEffect(item.id) {
+                                        text = item.text
+                                        focusRequester.requestFocus()
                                     }
-                                }
-                                val state = rememberTextFieldState(text)
-                                LaunchedEffect(text) {
-                                    if (state.text.toString() != text) {
-                                        state.setTextAndPlaceCursorAtEnd(text)
-                                    }
-                                }
-                                LaunchedEffect(state) {
-                                    androidx.compose.runtime.snapshotFlow { state.text.toString() }
-                                        .collect { newText ->
-                                            if (newText != text) {
-                                                text = newText
-                                            }
-                                        }
-                                }
-                                BasicTextField(
-                                    state = state,
-                                    textStyle = nestedTextStyle(item.textStyle).copy(
-                                        color = nestedTextColor(item.textColor).copy(
-                                            alpha = minOf(1f, focusAlpha)
-                                        )
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                                    modifier = Modifier.fillMaxWidth()
-                                        .focusRequester(focusRequester)
-                                        .onFocusChanged { focusState ->
-                                            if (!focusState.isFocused && isEditing && text != item.text) {
+                                    DisposableEffect(item.id) {
+                                        onDispose {
+                                            if (text != item.text) {
                                                 actions.saveItemText(item.id, text)
                                             }
                                         }
-                                )
-                            } else {
-                                Text(
-                                    text = remember(item.text) {
-                                        renderInlineMarkdown(item.text)
-                                    },
-                                    style = nestedTextStyle(item.textStyle),
-                                    textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                                    color = itemTextColor,
-                                    fontWeight = if (depth == 0 && !hasChildren) FontWeight.Bold else null
-                                )
-                            }
-                            Box(
-                                modifier = if (focusAlpha < 1f) {
-                                    Modifier.alpha(focusAlpha)
-                                } else {
-                                    Modifier
-                                }
-                            ) {
-                                NestedItemMetadataPreview(
-                                    item = item,
-                                    summary = snapshot.summary,
-                                    isLeaf = !hasChildren,
-                                    notePreviewLines = notePreviewLines
-                                )
-                            }
-                        }
-
-                        if (item.priority != TaskPriority.None) {
-                            Icon(
-                                imageVector = Icons.Default.Flag,
-                                contentDescription = null,
-                                tint = priorityColor(item.priority),
-                                modifier = Modifier.size(18.dp).alpha(focusAlpha).align(Alignment.Top)
-                            )
-                        }
-
-                        if (!item.label.isNullOrBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 4.dp)
-                                    .widthIn(max = 140.dp)
-                                    .heightIn(max = 22.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        MaterialTheme.colorScheme.secondaryContainer.copy(
-                                            alpha = 0.85f * focusAlpha
-                                        )
+                                    }
+                                    val state = rememberTextFieldState(text)
+                                    LaunchedEffect(text) {
+                                        if (state.text.toString() != text) {
+                                            state.setTextAndPlaceCursorAtEnd(text)
+                                        }
+                                    }
+                                    LaunchedEffect(state) {
+                                        androidx.compose.runtime.snapshotFlow { state.text.toString() }
+                                            .collect { newText ->
+                                                if (newText != text) {
+                                                    text = newText
+                                                }
+                                            }
+                                    }
+                                    BasicTextField(
+                                        state = state,
+                                        textStyle = nestedTextStyle(item.textStyle).copy(
+                                            color = nestedTextColor(item.textColor).copy(
+                                                alpha = minOf(1f, focusAlpha)
+                                            )
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                                        modifier = Modifier.fillMaxWidth()
+                                            .focusRequester(focusRequester)
+                                            .onFocusChanged { focusState ->
+                                                if (!focusState.isFocused && isEditing && text != item.text) {
+                                                    actions.saveItemText(item.id, text)
+                                                }
+                                            }
                                     )
-                                    .align(Alignment.Top)
-                            ) {
-                                Text(
-                                    text = item.label,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                } else {
+                                    Text(
+                                        text = remember(item.text) {
+                                            renderInlineMarkdown(item.text)
+                                        },
+                                        style = nestedTextStyle(item.textStyle),
+                                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                                        color = itemTextColor,
+                                        fontWeight = if (depth == 0 && !hasChildren) FontWeight.Bold else null
+                                    )
+                                }
+                                Box(
+                                    modifier = if (focusAlpha < 1f) {
+                                        Modifier.alpha(focusAlpha)
+                                    } else {
+                                        Modifier
+                                    }
+                                ) {
+                                    NestedItemMetadataPreview(
+                                        item = item,
+                                        summary = snapshot.summary,
+                                        isLeaf = !hasChildren,
+                                        notePreviewLines = notePreviewLines
+                                    )
+                                }
+                            }
+
+                            if (item.priority != TaskPriority.None) {
+                                Icon(
+                                    imageVector = Icons.Default.Flag,
+                                    contentDescription = null,
+                                    tint = priorityColor(item.priority),
+                                    modifier = Modifier.size(18.dp).alpha(focusAlpha).align(Alignment.Top)
                                 )
                             }
-                        }
 
-                        if (snapshot.isSelectionActive) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { actions.toggleSelect(item.id) },
-                                modifier = Modifier.size(28.dp).scale(0.7f).align(Alignment.Top)
-                            )
+                            if (!item.label.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 4.dp)
+                                        .widthIn(max = 140.dp)
+                                        .heightIn(max = 22.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(
+                                                alpha = 0.85f * focusAlpha
+                                            )
+                                        )
+                                        .align(Alignment.Top)
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (snapshot.isSelectionActive) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { actions.toggleSelect(item.id) },
+                                    modifier = Modifier.size(28.dp).scale(0.7f).align(Alignment.Top)
+                                )
+                            }
                         }
                     }
 
