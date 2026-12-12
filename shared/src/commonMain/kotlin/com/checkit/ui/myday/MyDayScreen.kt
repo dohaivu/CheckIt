@@ -331,7 +331,7 @@ internal fun MyDayScreen(
                             val monthBannerType = state.monthBannerType
 
                             // Period banners - use cached goals/banners to avoid repeated goalFor() scans
-                            if (!state.isLoading) {
+                            if (!state.isLoading && state.showReminderBanners) {
                                 val dayGoal = state.dayGoal
                                 val weekGoal = state.weekGoal
                                 val monthGoal = state.monthGoal

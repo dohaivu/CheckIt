@@ -83,6 +83,10 @@ class FakeSettingsRepository(initialSettings: UserSettings = UserSettings()) : S
         settingsFlow.update { it.copy(scheduleReminderEnabled = enabled) }
     }
 
+    override suspend fun setMyDayRemindersEnabled(enabled: Boolean) {
+        settingsFlow.update { it.copy(myDayRemindersEnabled = enabled) }
+    }
+
     override suspend fun setCheckInReminderLastShownAtMillis(millis: Long) {
         settingsFlow.update { it.copy(checkInReminderLastShownAtMillis = millis) }
     }

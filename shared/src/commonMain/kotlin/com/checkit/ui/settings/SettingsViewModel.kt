@@ -151,6 +151,13 @@ class SettingsViewModel(
         }
     }
 
+    fun setMyDayRemindersEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(reminders = it.reminders.copy(myDayRemindersEnabled = enabled)) }
+        viewModelScope.launch {
+            settingsRepository.setMyDayRemindersEnabled(enabled)
+        }
+    }
+
     fun signInWithGoogle() {
         viewModelScope.launch { accountManager.signIn() }
     }
@@ -221,5 +228,6 @@ private fun UserSettings.toReminderSettingsUiState() = ReminderSettingsUiState(
     checkInEnabled = checkInReminderEnabled,
     idleThresholdMinutes = idleCheckInThresholdMinutes,
     scheduleEnabled = scheduleReminderEnabled,
+    myDayRemindersEnabled = myDayRemindersEnabled,
     checkInLastShownAtMillis = checkInReminderLastShownAtMillis
 )

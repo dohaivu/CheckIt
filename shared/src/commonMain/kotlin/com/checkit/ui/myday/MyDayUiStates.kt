@@ -62,6 +62,7 @@ data class MyDayUiState(
     /** Routine templates and today's transient checks. */
     val routines: List<Routine> = emptyList(),
     val routineToday: RoutineTodayState = RoutineTodayState(epochDay = null),
+    val showReminderBanners: Boolean = true,
     val isLoading: Boolean = true
 ) {
     /** Always read live: a construction-time snapshot would go stale after midnight. */

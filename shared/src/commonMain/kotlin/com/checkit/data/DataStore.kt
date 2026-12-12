@@ -46,6 +46,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
                 checkInReminderEnabled = prefs[KEY_CHECK_IN_REMINDER_ENABLED] ?: UserSettings().checkInReminderEnabled,
                 idleCheckInThresholdMinutes = prefs[KEY_IDLE_CHECK_IN_THRESHOLD] ?: UserSettings().idleCheckInThresholdMinutes,
                 scheduleReminderEnabled = prefs[KEY_SCHEDULE_REMINDER_ENABLED] ?: UserSettings().scheduleReminderEnabled,
+                myDayRemindersEnabled = prefs[KEY_MY_DAY_REMINDERS_ENABLED] ?: UserSettings().myDayRemindersEnabled,
                 checkInReminderLastShownAtMillis = prefs[KEY_CHECK_IN_REMINDER_LAST_SHOWN],
                 autoMyDayLastRunEpochDay = prefs[KEY_AUTO_MY_DAY_LAST_RUN_EPOCH_DAY],
                 lastFabActionType = prefs[KEY_LAST_FAB_ACTION_TYPE] ?: UserSettings().lastFabActionType,
@@ -143,6 +144,10 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setScheduleReminderEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_SCHEDULE_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setMyDayRemindersEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_MY_DAY_REMINDERS_ENABLED] = enabled }
     }
 
     suspend fun setCheckInReminderLastShownAtMillis(millis: Long) {
@@ -264,6 +269,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
         val KEY_CHECK_IN_REMINDER_ENABLED = booleanPreferencesKey("check_in_reminder_enabled")
         val KEY_IDLE_CHECK_IN_THRESHOLD = intPreferencesKey("idle_check_in_threshold_minutes")
         val KEY_SCHEDULE_REMINDER_ENABLED = booleanPreferencesKey("schedule_reminder_enabled")
+        val KEY_MY_DAY_REMINDERS_ENABLED = booleanPreferencesKey("my_day_reminders_enabled")
         val KEY_CHECK_IN_REMINDER_LAST_SHOWN = longPreferencesKey("check_in_reminder_last_shown_at_millis")
         val KEY_AUTO_MY_DAY_LAST_RUN_EPOCH_DAY = intPreferencesKey("auto_my_day_last_run_epoch_day")
         val KEY_LAST_FAB_ACTION_TYPE = stringPreferencesKey("last_fab_action_type")
