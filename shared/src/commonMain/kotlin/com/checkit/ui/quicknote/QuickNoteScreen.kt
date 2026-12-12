@@ -1070,8 +1070,8 @@ private fun QuickCaptureBar(
                 onValueChange = onInputChange,
                 placeholder = "Capture a thought...",
                 modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
                     onSubmit()
                     focusManager.clearFocus()
                 }),

@@ -125,6 +125,31 @@ fun AppOutlinedTextField(
 }
 
 @Composable
+private fun rememberKeyboardActionHandler(keyboardActions: KeyboardActions): KeyboardActionHandler? {
+    val scope = remember {
+        object : androidx.compose.foundation.text.KeyboardActionScope {
+            override fun defaultKeyboardAction(imeAction: androidx.compose.ui.text.input.ImeAction) {}
+        }
+    }
+    return remember(keyboardActions) {
+        if (keyboardActions == KeyboardActions.Default) null
+        else KeyboardActionHandler { performDefault ->
+            val handler = keyboardActions.onDone
+                ?: keyboardActions.onSend
+                ?: keyboardActions.onGo
+                ?: keyboardActions.onNext
+                ?: keyboardActions.onPrevious
+                ?: keyboardActions.onSearch
+            if (handler != null) {
+                scope.handler()
+            } else {
+                performDefault()
+            }
+        }
+    }
+}
+
+@Composable
 fun AppOutlinedTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -161,6 +186,7 @@ fun AppOutlinedTextField(
                 }
             }
     }
+    val onKeyboardAction = rememberKeyboardActionHandler(keyboardActions)
     AppOutlinedTextField(
         state = state,
         textStyle = textStyle,
@@ -169,6 +195,7 @@ fun AppOutlinedTextField(
         minLines = minLines,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
         modifier = modifier,
         enabled = enabled,
         clearEnabled = clearEnabled,
@@ -218,6 +245,7 @@ fun AppOutlinedTextField(
                 }
             }
     }
+    val onKeyboardAction = rememberKeyboardActionHandler(keyboardActions)
     AppOutlinedTextField(
         state = state,
         textStyle = textStyle,
@@ -226,6 +254,7 @@ fun AppOutlinedTextField(
         minLines = minLines,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
         modifier = modifier,
         enabled = enabled,
         readOnly = readOnly,

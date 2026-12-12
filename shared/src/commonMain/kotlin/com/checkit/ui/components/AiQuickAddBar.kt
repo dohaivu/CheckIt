@@ -129,6 +129,27 @@ fun AiQuickAddBar(
                         }
                     }
             }
+            val keyboardActionScope = remember {
+                object : androidx.compose.foundation.text.KeyboardActionScope {
+                    override fun defaultKeyboardAction(imeAction: androidx.compose.ui.text.input.ImeAction) {}
+                }
+            }
+            val onKeyboardActionHandler = remember(keyboardActions) {
+                if (keyboardActions == KeyboardActions.Default) null
+                else androidx.compose.foundation.text.input.KeyboardActionHandler { performDefault ->
+                    val handler = keyboardActions.onDone
+                        ?: keyboardActions.onSend
+                        ?: keyboardActions.onGo
+                        ?: keyboardActions.onNext
+                        ?: keyboardActions.onPrevious
+                        ?: keyboardActions.onSearch
+                    if (handler != null) {
+                        keyboardActionScope.handler()
+                    } else {
+                        performDefault()
+                    }
+                }
+            }
             BasicTextField(
                 state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
@@ -137,6 +158,7 @@ fun AiQuickAddBar(
                 ),
                 cursorBrush = SolidColor(GeminiBlue),
                 keyboardOptions = keyboardOptions,
+                onKeyboardAction = onKeyboardActionHandler,
                 decorator = TextFieldDecorator { innerField ->
                     Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                         if (state.text.isEmpty()) {
