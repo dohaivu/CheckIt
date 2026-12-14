@@ -955,14 +955,12 @@ struct NestedRowView: View, Equatable {
                             .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
                     }
                     if let s = summary, s.totalTaskCount > 0 {
-                        Text("\(s.doneTaskCount)/\(s.totalTaskCount) done")
-                            .font(.caption)
+                        Text(taskCountLabel(s))
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                     }
                     if let s = summary, showTracked && s.trackedMinutes > 0 {
-                        Text("\(s.trackedMinutes) min")
-                            .font(.caption)
+                        Text(trackedMinutesLabel(s))
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                     }
@@ -1009,6 +1007,41 @@ struct NestedRowView: View, Equatable {
         }
     }
 
+    private func taskCountLabel(_ s: NestedMetricSummary) -> AttributedString {
+        var result = AttributedString("")
+        var value = AttributedString("\(s.doneTaskCount)")
+        value.font = .callout.bold()
+        value.foregroundColor = .accentColor
+        result += value
+        
+        var slash = AttributedString("/")
+        slash.foregroundColor = .secondary
+        result += slash
+        var target = AttributedString("\(s.totalTaskCount)")
+        target.font = .callout.bold()
+        target.foregroundColor = .secondary
+        result += target
+        
+        var suffix = AttributedString(" done")
+        suffix.font = .caption
+        suffix.foregroundColor = .secondary
+        result += suffix
+        return result
+    }
+
+    private func trackedMinutesLabel(_ s: NestedMetricSummary) -> AttributedString {
+        var result = AttributedString("")
+        var value = AttributedString("\(s.trackedMinutes)")
+        value.font = .callout.bold()
+        value.foregroundColor = .accentColor
+        result += value
+        var suffix = AttributedString(" min")
+        suffix.font = .caption
+        suffix.foregroundColor = .secondary
+        result += suffix
+        return result
+    }
+
     private func metricLabel(_ m: MetricItem) -> AttributedString {
         // Mirrors shared toAnnotatedString: name/unit small and secondary,
         // value and target bigger, bold and highlighted (red when overdue).
@@ -1035,12 +1068,11 @@ struct NestedRowView: View, Equatable {
             }
             if let t = m.targetValue, !t.isEmpty {
                 var slash = AttributedString("/")
-                slash.font = .caption
                 slash.foregroundColor = .secondary
                 result += slash
                 var target = AttributedString(t)
                 target.font = .callout.bold()
-                target.foregroundColor = .primary
+                target.foregroundColor = .secondary
                 result += target
             }
             if let u = m.displayUnit() {
