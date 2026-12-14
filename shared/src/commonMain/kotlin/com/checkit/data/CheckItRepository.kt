@@ -8,6 +8,7 @@ import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.reflect.PeriodGoal
 import com.checkit.domain.reflect.PeriodGoalHistoryItem
 import com.checkit.domain.reflect.Period
@@ -85,6 +86,8 @@ interface CheckItRepository {
     fun observeNotesForDate(date: LocalDate): Flow<List<NoteItem>>
     fun observeNotesInRange(startDate: LocalDate, endDateInclusive: LocalDate): Flow<List<NoteItem>>
     fun observeDailyPlans(startDate: LocalDate? = null, endDate: LocalDate? = null): Flow<List<DailyPlan>>
+    /** All-time done session totals for one task across every daily plan. */
+    fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary>
     fun observeJournalEntries(): Flow<List<JournalEntry>>
     suspend fun addJournalEntry(input: JournalEntryWriteInput): String
     suspend fun updateJournalEntry(entryId: String, input: JournalEntryWriteInput)
@@ -101,6 +104,7 @@ interface CheckItRepository {
     suspend fun updateTask(taskId: String, input: TaskWriteInput)
     suspend fun trashTask(taskId: String)
     suspend fun restoreTask(taskId: String)
+    suspend fun permanentlyDeleteTask(taskId: String)
     suspend fun completeTask(taskId: String)
     suspend fun updateTaskStatus(taskId: String, status: TaskStatus)
     suspend fun addTaskToDailyPlan(date: LocalDate, task: TaskItem): String
@@ -177,6 +181,7 @@ interface CheckItRepository {
     suspend fun updateNoteStatus(noteId: String, status: TaskStatus)
     suspend fun trashNote(noteId: String)
     suspend fun restoreNote(noteId: String)
+    suspend fun permanentlyDeleteNote(noteId: String)
     suspend fun moveTask(taskId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean)
     suspend fun moveNote(noteId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean)
     suspend fun addSection(listId: String, title: String, color: String): String
@@ -574,6 +579,14 @@ class RoomCheckItRepository(
         }
     }
 
+    override fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary> =
+        dao.observeTaskSessionSummary(taskId).map { row ->
+            TaskSessionSummary(
+                doneSessions = row.doneSessions,
+                totalMinutes = row.totalMinutes
+            )
+        }
+
     override fun observeJournalEntries(): Flow<List<JournalEntry>> =
         combine(
             dao.observeJournalEntries(),
@@ -757,6 +770,10 @@ class RoomCheckItRepository(
 
     override suspend fun restoreTask(taskId: String) {
         dao.restoreTask(taskId, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun permanentlyDeleteTask(taskId: String) {
+        dao.permanentlyDeleteTask(taskId)
     }
 
     override suspend fun completeTask(taskId: String) {
@@ -1438,6 +1455,10 @@ class RoomCheckItRepository(
 
     override suspend fun restoreNote(noteId: String) {
         dao.restoreNote(noteId, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun permanentlyDeleteNote(noteId: String) {
+        dao.permanentlyDeleteNote(noteId)
     }
 
     override suspend fun moveTask(taskId: String, listId: String, sectionId: String?, sortOrder: Int, isPinned: Boolean) {

@@ -18,6 +18,7 @@ import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.reflect.DailyReflectStat
 import com.checkit.domain.reflect.DailyTagRollup
 import com.checkit.domain.dailyplan.DayCloseCommitResult
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.reflect.DoneItemSummary
 import com.checkit.domain.reflect.HabitDailyRollup
 import com.checkit.domain.JournalEntry
@@ -67,6 +68,8 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     val updatedTasks = mutableListOf<Pair<String, TaskWriteInput>>()
     val deletedTasks = mutableListOf<String>()
     val trashedTasks = mutableListOf<String>()
+    val permanentlyDeletedTasks = mutableListOf<String>()
+    val permanentlyDeletedNotes = mutableListOf<String>()
     val addedDailyPlanTasks = mutableListOf<Pair<LocalDate, TaskItem>>()
     val addedManualDailyPlanItems = mutableListOf<DailyPlanItemWriteInput>()
     val updatedDailyPlanItems = mutableListOf<Pair<String, DailyPlanItemWriteInput>>()
@@ -179,6 +182,17 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
             } else {
                 plans
             }
+        }
+
+    override fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummary> =
+        dailyPlansFlow.map { plans ->
+            val doneItems = plans
+                .flatMap { it.items }
+                .filter { it.taskId == taskId && it.status == DailyPlanItemStatus.Done }
+            TaskSessionSummary(
+                doneSessions = doneItems.size,
+                totalMinutes = doneItems.sumOf { it.workMinutes() }
+            )
         }
 
     override fun observeJournalEntries(): Flow<List<JournalEntry>> = journalEntriesFlow
@@ -358,6 +372,15 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun restoreTask(taskId: String) {
         boardFlow.update { board ->
             board.copy(tasks = board.tasks.map { if (it.id == taskId) it.copy(trashedAtMillis = null) else it })
+        }
+    }
+
+    override suspend fun permanentlyDeleteTask(taskId: String) {
+        permanentlyDeletedTasks.add(taskId)
+        boardFlow.update { board ->
+            board.copy(
+                tasks = board.tasks.filterNot { it.id == taskId && it.isTrashed }
+            )
         }
     }
 
@@ -929,6 +952,15 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun restoreNote(noteId: String) {
         boardFlow.update { board ->
             board.copy(notes = board.notes.map { if (it.id == noteId) it.copy(trashedAtMillis = null) else it })
+        }
+    }
+
+    override suspend fun permanentlyDeleteNote(noteId: String) {
+        permanentlyDeletedNotes.add(noteId)
+        boardFlow.update { board ->
+            board.copy(
+                notes = board.notes.filterNot { it.id == noteId && it.isTrashed }
+            )
         }
     }
 

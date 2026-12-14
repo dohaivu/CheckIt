@@ -2,17 +2,26 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
+import com.checkit.domain.TagItem
 import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBorderShape
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBorderWidth
+import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
+import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.nested.normalizedIcon
 import com.checkit.domain.nested.normalizedTitle
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,6 +56,33 @@ data class NestedDocumentExportData(
     val updatedAtMillis: Long = 0L,
     val numberingStyle: String = "none"
 )
+
+/**
+ * Local-only snapshot of one reusable nested subtree.
+ *
+ * This is deliberately not a [NestedDocumentExport]: a template carries one
+ * root and no document metadata. It reuses [NestedItemExportData] so every
+ * item field, including children, styles, tags and dates, round-trips without
+ * a second serialization format.
+ */
+@Serializable
+data class NestedSubtreeSnapshot(
+    val version: Int = CURRENT_VERSION,
+    val root: NestedItemExportData
+) {
+    companion object {
+        const val CURRENT_VERSION = 1
+        private val jsonFormat = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        fun fromJson(json: String): NestedSubtreeSnapshot =
+            jsonFormat.decodeFromString(serializer(), json)
+    }
+
+    fun toJson(): String = jsonFormat.encodeToString(serializer(), this)
+}
 
 @Serializable
 data class NestedItemExportData(
@@ -145,6 +181,80 @@ fun NestedItemNode.toExportData(): NestedItemExportData =
         updatedAtMillis = item.updatedAtMillis,
         children = children.map { it.toExportData() }
     )
+
+/**
+ * Rebuilds a node from a template snapshot.
+ *
+ * Tags are matched by display name because snapshots intentionally remain
+ * usable after a tag id changes. Unknown tag names are dropped rather than
+ * recreating tags as a side effect of inserting a template.
+ */
+fun NestedItemExportData.toNestedItemNode(
+    tagsByName: Map<String, TagItem>
+): NestedItemNode {
+    val parsedStart = startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val parsedEnd = endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    return NestedItemNode(
+        item = NestedListItem(
+            id = id,
+            documentId = "",
+            parentId = parentId,
+            position = position,
+            text = text,
+            note = note,
+            label = label,
+            checkboxEnabled = checkboxEnabled,
+            checked = checked,
+            completedAtMillis = completedAtMillis,
+            collapsed = collapsed,
+            textStyle = runCatching { NestedTextStyle.valueOf(textStyle) }
+                .getOrDefault(NestedTextStyle.Body),
+            textColor = runCatching { NestedColorToken.valueOf(textColor) }
+                .getOrDefault(NestedColorToken.Default),
+            backgroundColor = runCatching { NestedColorToken.valueOf(backgroundColor) }
+                .getOrDefault(NestedColorToken.Default),
+            borderShape = runCatching { NestedBorderShape.valueOf(borderShape) }
+                .getOrDefault(NestedBorderShape.Rounded),
+            borderStyle = runCatching { NestedBorderStyle.valueOf(borderStyle) }
+                .getOrDefault(NestedBorderStyle.None),
+            borderColor = runCatching { NestedColorToken.valueOf(borderColor) }
+                .getOrDefault(NestedColorToken.Default),
+            borderWidth = borderWidth?.let {
+                runCatching { NestedBorderWidth.valueOf(it) }.getOrNull()
+            },
+            callout = runCatching { NestedCalloutStyle.valueOf(callout) }
+                .getOrDefault(NestedCalloutStyle.None),
+            calloutTitle = calloutTitle,
+            calloutIcon = calloutIcon,
+            calloutLayout = calloutLayout?.let {
+                runCatching { NestedCalloutLayout.valueOf(it) }.getOrNull()
+            },
+            guideDotColor = guideDotColor?.let {
+                runCatching { NestedColorToken.valueOf(it) }.getOrNull()
+            },
+            guideStyle = runCatching { NestedGuideStyle.valueOf(guideStyle) }
+                .getOrDefault(NestedGuideStyle.Solid),
+            guideDot = guideDot,
+            numberingStyle = NestedNumberingStyle.fromKey(numberingStyle),
+            startDate = parsedStart,
+            endDate = parsedEnd,
+            priority = runCatching { TaskPriority.valueOf(priority) }
+                .getOrDefault(TaskPriority.None),
+            tags = tags.mapNotNull { name ->
+                tagsByName[name.trim().lowercase()]
+            },
+            actualMinutes = actualMinutes,
+            metricRollupPolicy = runCatching { MetricRollupPolicy.valueOf(metricRollupPolicy) }
+                .getOrDefault(MetricRollupPolicy.IncludeChildren),
+            showTrackedMinutes = showTrackedMinutes,
+            progressPercent = progressPercent,
+            manualMetrics = manualMetrics,
+            createdAtMillis = createdAtMillis,
+            updatedAtMillis = updatedAtMillis
+        ),
+        children = children.map { it.toNestedItemNode(tagsByName) }
+    )
+}
 
 /**
  * Normalizes an item list that may be either hierarchical (with nested children)

@@ -14,6 +14,7 @@ import com.checkit.domain.NoteItem
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem
 import com.checkit.domain.TaskPriority
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.TaskStatus
 import com.checkit.domain.TaskType
@@ -29,7 +30,10 @@ import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.UpdateNoteStatusUseCase
 import com.checkit.domain.usecase.UpdateTaskStatusUseCase
 import com.checkit.domain.usecase.RestoreNoteUseCase
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -74,6 +79,7 @@ class TaskViewModel(
     private val updateTask: UpdateTaskUseCase,
     private val deleteTask: DeleteTaskUseCase,
     private val restoreTask: RestoreTaskUseCase,
+    private val permanentlyDeleteTask: PermanentlyDeleteTaskUseCase,
     private val completeTask: CompleteTaskUseCase,
     private val completeNote: CompleteNoteUseCase,
     private val updateTaskStatus: UpdateTaskStatusUseCase,
@@ -82,6 +88,7 @@ class TaskViewModel(
     private val updateNote: UpdateNoteUseCase,
     private val deleteNote: DeleteNoteUseCase,
     private val restoreNote: RestoreNoteUseCase,
+    private val permanentlyDeleteNote: PermanentlyDeleteNoteUseCase,
     private val moveTask: MoveTaskUseCase,
     private val moveNote: MoveNoteUseCase,
     private val updateDailyPlanItemTime: UpdateDailyPlanItemTimeUseCase,
@@ -89,6 +96,7 @@ class TaskViewModel(
     private val updateDailyPlanItemTag: UpdateDailyPlanItemTagUseCase,
     private val updateDailyPlanItem: UpdateDailyPlanItemUseCase,
     private val linkDailyPlanItemToTask: LinkDailyPlanItemToTaskUseCase,
+    private val observeTaskSessionSummary: ObserveTaskSessionSummaryUseCase,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TaskUiState())
@@ -150,6 +158,32 @@ class TaskViewModel(
                     nextState.copy(recentLabels = settings.recentLabels)
                 }
             }
+        }
+        viewModelScope.launch {
+            _uiState
+                .map { (it.editor as? TaskEditorState.TaskForm)?.taskId }
+                .distinctUntilChanged()
+                .flatMapLatest { taskId ->
+                    if (taskId == null) {
+                        emptyFlow<Pair<String, TaskSessionSummary?>>()
+                    } else {
+                        val id = taskId
+                        observeTaskSessionSummary(id)
+                            .map { summary -> id to (summary as TaskSessionSummary?) }
+                            .catch { emit(id to null) }
+                    }
+                }
+                .collect { (taskId, summary) ->
+                    _uiState.update { state ->
+                        val form = state.editor as? TaskEditorState.TaskForm
+                            ?: return@update state
+                        if (form.taskId != taskId || form.sessionSummary == summary) {
+                            state
+                        } else {
+                            state.copy(editor = form.copy(sessionSummary = summary))
+                        }
+                    }
+                }
         }
     }
 
@@ -456,7 +490,9 @@ class TaskViewModel(
             val task = getTask(taskId) ?: return@launch
             openTask(task, dailyPlan)
         }
-    }    fun openTask(task: TaskItem, dailyPlan: DailyPlanItem? = null) {
+    }
+
+    fun openTask(task: TaskItem, dailyPlan: DailyPlanItem? = null) {
         cancelPendingTaskTextSave()
         _uiState.update {
             it.copy(
@@ -479,6 +515,8 @@ class TaskViewModel(
                     selectedTagIds = task.tags.map { it.id }.toSet(),
                     metrics = task.metrics,
                     dailyPlanItem = dailyPlan,
+                    createdAtMillis = task.createdAtMillis,
+                    updatedAtMillis = task.updatedAtMillis,
                     trashedAtMillis = task.trashedAtMillis
                 )
             )
@@ -638,6 +676,24 @@ class TaskViewModel(
             }
             _uiState.update { it.copy(editor = null) }
             sendEvent(UiEvent.ShowSnackbar("Moved to trash"))
+        }
+    }
+
+    fun permanentlyDeleteCurrentItem() {
+        cancelPendingTaskTextSave()
+        val editor = _uiState.value.editor ?: return
+        val isTrashed = when (editor) {
+            is TaskEditorState.TaskForm -> editor.trashedAtMillis != null
+            is TaskEditorState.NoteForm -> editor.trashedAtMillis != null
+        }
+        if (!isTrashed) return
+        viewModelScope.launch {
+            when (editor) {
+                is TaskEditorState.TaskForm -> editor.taskId?.let { permanentlyDeleteTask(it) }
+                is TaskEditorState.NoteForm -> editor.noteId?.let { permanentlyDeleteNote(it) }
+            }
+            _uiState.update { it.copy(editor = null) }
+            sendEvent(UiEvent.ShowSnackbar("Deleted permanently"))
         }
     }
 
@@ -1002,8 +1058,23 @@ class TaskViewModel(
         val nextFilterId = options.selectedFilterId?.takeIf { selectedId -> board.filters.any { it.id == selectedId } }
         val nextTagId = selectedTagId?.takeIf { selectedId -> board.tags.any { it.id == selectedId } }
         val nextSelectedTagIds = options.selectedTagIds.filter { tagId -> board.tags.any { it.id == tagId } }.toSet()
+        val syncedEditor = when (val current = editor) {
+            is TaskEditorState.TaskForm -> {
+                val task = current.taskId?.let { board.tasksById[it] }
+                if (task != null) {
+                    current.copy(
+                        createdAtMillis = task.createdAtMillis,
+                        updatedAtMillis = task.updatedAtMillis
+                    )
+                } else {
+                    current
+                }
+            }
+            else -> current
+        }
         return copy(
             board = board,
+            editor = syncedEditor,
             selection = TaskSelectionState(
                 selectedListId = nextListId,
                 selectedTagId = nextTagId

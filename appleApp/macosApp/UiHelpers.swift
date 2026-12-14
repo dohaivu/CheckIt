@@ -90,6 +90,32 @@ private final class InlineMarkdownCache: @unchecked Sendable {
     }
 }
 
+/// Applies a search background to every case-insensitive occurrence of
+/// [query]. Offsets are Character-based on both sides, so emoji and markdown
+/// spans line up with the rendered row text.
+extension AttributedString {
+    func applyingSearchHighlight(query: String, isCurrent: Bool) -> AttributedString {
+        guard !query.isEmpty else { return self }
+        var result = self
+        let plain = String(result.characters)
+        let color = Color.accentColor.opacity(isCurrent ? 0.34 : 0.18)
+        var searchStart = plain.startIndex
+        while let range = plain.range(
+            of: query,
+            options: [.caseInsensitive],
+            range: searchStart..<plain.endIndex
+        ) {
+            let lower = plain.distance(from: plain.startIndex, to: range.lowerBound)
+            let upper = plain.distance(from: plain.startIndex, to: range.upperBound)
+            let start = result.index(result.startIndex, offsetByCharacters: lower)
+            let end = result.index(result.startIndex, offsetByCharacters: upper)
+            result[start..<end].backgroundColor = color
+            searchStart = range.upperBound
+        }
+        return result
+    }
+}
+
 /// Builds display text from the shared markdown spans (bold/italic/strike/
 /// highlight/code). Presentation intents keep the caller's base font; only
 /// highlight carries an explicit color (bold + accent, or the span's `{cN}`

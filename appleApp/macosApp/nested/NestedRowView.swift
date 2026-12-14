@@ -156,7 +156,7 @@ let nestedDepthSolids: [Color] = [
 ]
 let nestedDotColor = nestedDepthSolids[0]
 let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA / 255.0)
-let nestedSelectedColor = Color(red: 0xF9 / 255.0, green: 0xEC / 255.0, blue: 0xC8 / 255.0)
+let nestedSelectedColor = Color.accentColor.opacity(0.42)
 /// Editing tint: cool accent wash, distinct from the warm selection cream.
 let nestedEditingColor = Color.accentColor.opacity(0.18)
 /// Today Focus wash: a cool tint spanning each marked subtree, kept faint so
@@ -282,6 +282,16 @@ struct NestedRowView: View, Equatable {
 
     private var item: NestedListItem { row.node.item }
 
+    /// Row title with the optional search overlay applied after the cached
+    /// markdown render, so markdown styling and search highlight coexist.
+    private var rowText: AttributedString {
+        let base: AttributedString = item.text.isEmpty
+            ? AttributedString("Untitled item")
+            : renderInlineMarkdown(item.text)
+        guard let highlight = row.searchHighlight else { return base }
+        return base.applyingSearchHighlight(query: highlight.query, isCurrent: highlight.isCurrent)
+    }
+
     var body: some View {
         // Ancestor guides stay quiet always: the emphasis is the selection
         // branch's dot/ring plus its spine running down through its children.
@@ -341,7 +351,7 @@ struct NestedRowView: View, Equatable {
                         focusOpacity: focusOpacity
                     )
                 }
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     if item.checkboxEnabled {
                         Button {
                             state.toggleCheck(id: item.id, checked: !item.checked)
@@ -351,6 +361,7 @@ struct NestedRowView: View, Equatable {
                                 .opacity(focusOpacity)
                         }
                         .buttonStyle(.plain)
+                        .padding(.top, 2)
                         .help(item.checked ? "Uncheck" : "Check off")
                     }
                     if let hex = item.priority.priorityHex(),
@@ -359,7 +370,7 @@ struct NestedRowView: View, Equatable {
                             .imageScale(.small)
                             .foregroundStyle(color)
                             .opacity(focusOpacity)
-                            .padding(.top, 1)
+                            .padding(.top, 3)
                             .help("Priority: \(item.priority.name)")
                     }
                     if let label = item.label, !label.isEmpty {
@@ -445,7 +456,7 @@ struct NestedRowView: View, Equatable {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .writingToolsBehavior(.complete)
                     } else {
-                        Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
+                        Text(rowText)
                             .font(nestedRowFont(item.textStyle.name))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough(item.checked)
@@ -939,18 +950,17 @@ struct NestedRowView: View, Equatable {
                 HStack(spacing: 6) {
                     if let date = dateLabel {
                         Label(date.text, systemImage: "calendar")
+                            .labelIconToTitleSpacing(2)
                             .font(.caption)
                             .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
                     }
                     if let s = summary, s.totalTaskCount > 0 {
-                        Text("\(s.doneTaskCount)/\(s.totalTaskCount) done")
-                            .font(.caption)
+                        Text(taskCountLabel(s))
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                     }
                     if let s = summary, showTracked && s.trackedMinutes > 0 {
-                        Text("\(s.trackedMinutes) min")
-                            .font(.caption)
+                        Text(trackedMinutesLabel(s))
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                     }
@@ -980,7 +990,7 @@ struct NestedRowView: View, Equatable {
                         // icon plus name instead of a filled pill.
                         HStack(spacing: 2) {
                             Image(systemName: "tag.fill")
-                                .font(.caption2)
+                                .font(.system(size: 8))
                                 .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
                             Text(tag.name)
                                 .font(.caption)
@@ -995,6 +1005,41 @@ struct NestedRowView: View, Equatable {
                 }
             }
         }
+    }
+
+    private func taskCountLabel(_ s: NestedMetricSummary) -> AttributedString {
+        var result = AttributedString("")
+        var value = AttributedString("\(s.doneTaskCount)")
+        value.font = .callout.bold()
+        value.foregroundColor = .accentColor
+        result += value
+        
+        var slash = AttributedString("/")
+        slash.foregroundColor = .secondary
+        result += slash
+        var target = AttributedString("\(s.totalTaskCount)")
+        target.font = .callout.bold()
+        target.foregroundColor = .secondary
+        result += target
+        
+        var suffix = AttributedString(" done")
+        suffix.font = .caption
+        suffix.foregroundColor = .secondary
+        result += suffix
+        return result
+    }
+
+    private func trackedMinutesLabel(_ s: NestedMetricSummary) -> AttributedString {
+        var result = AttributedString("")
+        var value = AttributedString("\(s.trackedMinutes)")
+        value.font = .callout.bold()
+        value.foregroundColor = .accentColor
+        result += value
+        var suffix = AttributedString(" min")
+        suffix.font = .caption
+        suffix.foregroundColor = .secondary
+        result += suffix
+        return result
     }
 
     private func metricLabel(_ m: MetricItem) -> AttributedString {
@@ -1023,12 +1068,11 @@ struct NestedRowView: View, Equatable {
             }
             if let t = m.targetValue, !t.isEmpty {
                 var slash = AttributedString("/")
-                slash.font = .caption
                 slash.foregroundColor = .secondary
                 result += slash
                 var target = AttributedString(t)
                 target.font = .callout.bold()
-                target.foregroundColor = .primary
+                target.foregroundColor = .secondary
                 result += target
             }
             if let u = m.displayUnit() {

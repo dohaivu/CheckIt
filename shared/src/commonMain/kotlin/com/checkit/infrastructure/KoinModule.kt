@@ -53,11 +53,14 @@ import com.checkit.domain.usecase.ExportNestedListToMarkdownUseCase
 import com.checkit.domain.usecase.ExportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.ImportNestedDocumentJsonUseCase
 import com.checkit.domain.usecase.InsertNestedOutlineUseCase
+import com.checkit.domain.usecase.InsertNestedSubtreeUseCase
 import com.checkit.domain.usecase.ImportBackupUseCase
 import com.checkit.domain.usecase.DeleteSectionUseCase
 import com.checkit.domain.usecase.DeleteNestedDocumentUseCase
 import com.checkit.domain.usecase.DeleteNestedItemsUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.DeleteTagUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
 import com.checkit.domain.usecase.GetDailyPlanItemUseCase
@@ -70,6 +73,7 @@ import com.checkit.domain.usecase.MoveNestedItemsUseCase
 import com.checkit.domain.usecase.NestedSubtreeClipboard
 import com.checkit.domain.usecase.NestedStyleClipboard
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.ObserveHabitDailyRollupsForHabitUseCase
 import com.checkit.domain.usecase.ObserveJournalEntriesUseCase
 import com.checkit.domain.usecase.ObserveNestedDocumentTreeUseCase
@@ -225,6 +229,7 @@ val provideInteractorModule = module {
     single { ObserveWorkingTasksUseCase(get()) }
     single { ObserveTagsUseCase(get()) }
     single { ObserveDailyPlansUseCase(get()) }
+    single { ObserveTaskSessionSummaryUseCase(get()) }
     single { ObserveJournalEntriesUseCase(get()) }
     single { AddJournalEntryUseCase(get()) }
     single { UpdateJournalEntryUseCase(get()) }
@@ -245,6 +250,7 @@ val provideInteractorModule = module {
     single { AddTaskUseCase(get()) }
     single { UpdateTaskUseCase(get()) }
     single { DeleteTaskUseCase(get()) }
+    single { PermanentlyDeleteTaskUseCase(get()) }
     single { RestoreTaskUseCase(get()) }
     single { MoveTaskUseCase(get()) }
     single { MoveNoteUseCase(get()) }
@@ -272,6 +278,7 @@ val provideInteractorModule = module {
     single { AddNoteUseCase(get()) }
     single { UpdateNoteUseCase(get()) }
     single { DeleteNoteUseCase(get()) }
+    single { PermanentlyDeleteNoteUseCase(get()) }
     single { RestoreNoteUseCase(get()) }
     single { SelectTaskBoardItemsUseCase() }
     single { ExportBackupUseCase(get()) }
@@ -319,6 +326,7 @@ val provideInteractorModule = module {
     single { CopyNestedSubtreeUseCase(get()) }
     single { CutNestedSubtreeUseCase(get(), get()) }
     single { PasteNestedSubtreeUseCase(get(), get()) }
+    single { InsertNestedSubtreeUseCase(get()) }
     single { DuplicateNestedItemUseCase(get()) }
     single { ExportNestedListToMarkdownUseCase() }
     single { ExportNestedDocumentJsonUseCase(get()) }
@@ -334,6 +342,7 @@ val provideInteractorModule = module {
             reorderDocumentsUseCase = get(),
             addItem = get(),
             insertOutline = get(),
+            insertNestedSubtreeUseCase = get(),
             updateItemText = get(),
             updateItemNote = get(),
             updateItemLabel = get(),
@@ -404,6 +413,7 @@ val provideDatabaseModule = module {
     single { get<CheckItDatabase>().quickNoteDao() }
     single { com.checkit.data.QuickNoteSyncBridge(get()) }
     single { com.checkit.data.NestedSyncBridge(get()) }
+    single { com.checkit.data.TagSyncBridge(get()) }
 }
 
 val provideLocalServiceModule = module {
@@ -423,6 +433,7 @@ val provideViewModelModule = module {
             updateTask = get(),
             deleteTask = get(),
             restoreTask = get(),
+            permanentlyDeleteTask = get(),
             completeTask = get(),
             completeNote = get(),
             updateTaskStatus = get(),
@@ -431,6 +442,7 @@ val provideViewModelModule = module {
             updateNote = get(),
             deleteNote = get(),
             restoreNote = get(),
+            permanentlyDeleteNote = get(),
             moveTask = get(),
             moveNote = get(),
             updateDailyPlanItemTime = get(),
@@ -438,12 +450,13 @@ val provideViewModelModule = module {
             updateDailyPlanItemTag = get(),
             updateDailyPlanItem = get(),
             linkDailyPlanItemToTask = get(),
+            observeTaskSessionSummary = get(),
             settingsRepository = get()
         )
     }
     viewModel { ListViewModel(get(), get(), get()) }
     viewModel { ListSectionViewModel(get(), get(), get()) }
-    viewModel { TagViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { TagViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel {
         CalendarViewModel(
             observeDailyPlans = get(),

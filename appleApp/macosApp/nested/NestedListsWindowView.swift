@@ -34,6 +34,7 @@ struct NestedListsWindowView: View {
     @FocusState private var focusedRow: String?
     @FocusState private var draftFocused: Bool
     @FocusState private var searchFocused: Bool
+    @FocusState private var goToFocused: Bool
 
     @State private var showNewDoc = false
     @State private var newDocTitle = ""
@@ -51,7 +52,13 @@ struct NestedListsWindowView: View {
     @State private var showMoveSheet = false
     @State private var moveDestinationId: String? = nil
     @State private var showSortMenu = false
+    @State private var showRootNumbering = false
     @State private var showCheatsheet = false
+    @State private var showSaveTemplate = false
+    @State private var showTemplates = false
+    @State private var templateName = ""
+    @State private var selectedTemplateId: String? = nil
+    @State private var deleteTemplateId: String? = nil
     @State private var draftText = ""
     /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
     @State private var noteStartsInPreview = false
@@ -509,6 +516,36 @@ struct NestedListsWindowView: View {
                 Divider()
                 bottomBar
             }
+            .onChange(of: state.isGoToOpen) { _, open in
+                if open {
+                    DispatchQueue.main.async { goToFocused = true }
+                } else {
+                    goToFocused = false
+                    DispatchQueue.main.async {
+                        focusedRow = state.selectedId
+                    }
+                }
+            }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard press.modifiers.contains(.command) else { return .ignored }
+                if state.isGoToOpen {
+                    state.cancelGoTo()
+                } else {
+                    searchFocused = false
+                    state.openGoTo()
+                }
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("g"), KeyEquivalent("G")]) { press in
+                guard press.modifiers.contains(.command), !state.isGoToOpen else { return .ignored }
+                state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                return .handled
+            }
+            .overlay {
+                if state.isGoToOpen {
+                    goToOverlay
+                }
+            }
             .alert(
                 "Delete checked children?",
                 isPresented: Binding(
@@ -579,6 +616,8 @@ struct NestedListsWindowView: View {
                 }
             }
             Spacer()
+            tagSyncStatus
+            barSeparator
             nestedSyncStatus
             barSeparator
             paneToggle(
@@ -612,6 +651,45 @@ struct NestedListsWindowView: View {
     }
 
     // MARK: - Editor bar
+
+    /// Manual tag force-pull + status. Tags sync independently of documents.
+    @ViewBuilder
+    private var tagSyncStatus: some View {
+        let tagSync = sync.tagUiState
+        let isSyncing = tagSync.status == .syncing
+        Group {
+            Text("Tags:")
+            switch tagSync.status {
+            case .syncing:
+                Text("Syncing…")
+            case .synced:
+                if let message = tagSync.message {
+                    Text(message)
+                } else if let at = tagSync.lastSyncedAt {
+                    Text(at.formatted(date: .omitted, time: .shortened))
+                } else {
+                    Text("Synced")
+                }
+            case .offline:
+                Text("Offline")
+            case .error:
+                Text(tagSync.message ?? "Sync failed.")
+            case .idle:
+                EmptyView()
+            }
+            Button {
+                NestedFirestoreSync.shared.syncTagsNow()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Sync tags from cloud")
+            .disabled(isSyncing)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
 
     /// Manual sync button + status for the open document (no auto-sync).
     @ViewBuilder
@@ -683,6 +761,10 @@ struct NestedListsWindowView: View {
                             }
                             return .handled
                         }
+                        .onKeyPress(keys: [.return]) { press in
+                            state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                            return .handled
+                        }
                     if !state.searchQuery.isEmpty {
                         Button {
                             state.searchQuery = ""
@@ -700,6 +782,11 @@ struct NestedListsWindowView: View {
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)))
                 .accessibilityLabel("Search items")
                 .help("Search items (⌘F)")
+                searchModeButton
+                goToButton
+                if !state.appliedQuery.isEmpty {
+                    searchMatchControls
+                }
                 barSeparator
                 editorBtn("Zoom In", system: "plus.magnifyingglass", help: "Zoom in (⌘=)") {
                     state.zoomInSelected()
@@ -919,6 +1006,36 @@ struct NestedListsWindowView: View {
                 .focusable(false)
                 .focusEffectDisabled()
                 .disabled(sel == nil)
+                Button {
+                    showSortMenu = true
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .imageScale(.medium)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.borderless)
+                .focusable(false)
+                .focusEffectDisabled()
+                .accessibilityLabel("Sort children")
+                .help("Sort children of selected item (S)")
+                .disabled(!(node?.hasChildren ?? false))
+                .popover(isPresented: $showSortMenu, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sort children").font(.headline)
+                        ForEach(sortOrders, id: \.name) { order in
+                            Button(order.label) {
+                                state.sortChildrenOfSelected(order: order.name)
+                                showSortMenu = false
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.vertical, 3)
+                            .focusable(false)
+                            .focusEffectDisabled()
+                        }
+                    }
+                    .padding(12)
+                    .frame(width: 220)
+                }
                 barSeparator
                 Menu {
                     Toggle(isOn: Binding(
@@ -934,24 +1051,30 @@ struct NestedListsWindowView: View {
                         Label("Working", systemImage: "briefcase")
                     }
                     Divider()
-                    Picker("Root Numbering", selection: Binding(
-                        get: { state.tree?.document.numberingStyle ?? NestedNumberingStyle.none },
-                        set: { state.setDocumentNumberingStyle($0.key) }
-                    )) {
-                        ForEach(NestedNumberingStyle.entries, id: \.self) { style in
-                            Text(style.label).tag(style)
-                        }
+                    Toggle(
+                        "Today Focus",
+                        isOn: Binding(
+                            get: { state.todayFocusOnly },
+                            set: { state.todayFocusOnly = $0 }
+                        )
+                    )
+                    Menu(priorityFilterMenuTitle) {
+                        priorityFilterToggle(nil, label: "Any priority")
+                        Divider()
+                        priorityFilterToggle(.high, label: "High")
+                        priorityFilterToggle(.medium, label: "Medium+")
+                        priorityFilterToggle(.low, label: "Low+")
                     }
                 } label: {
                     Image(systemName: state.displayType == .all ? "list.bullet" : "briefcase")
                         .imageScale(.medium)
-                        .tint(state.displayType == .working ? Color.accentColor : Color.secondary)
+                        .tint(displayFilterActive ? Color.accentColor : Color.secondary)
                         .frame(width: 28, height: 28)
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
-                .help(state.displayType == .all ? "Show all items" : "Show working items (priority, due date, open tasks, progress)")
-                barSeparator
+                .help("Show all/working items, Today Focus, or a priority")
+                
                 Menu {
                     Toggle(isOn: Binding(
                         get: { state.dateFilter == nil },
@@ -988,33 +1111,31 @@ struct NestedListsWindowView: View {
                 .help("Show items that live in a date window")
                 barSeparator
                 noteLinesMenu
-                barSeparator
-                Button {
-                    showSortMenu = true
+                Menu {
+                    Button {
+                        showRootNumbering = true
+                    } label: {
+                        Label("Root Numbering…", systemImage: "textformat.123")
+                    }
+                    Divider()
+                    Button("Save as Template…") {
+                        templateName = state.defaultTemplateName
+                        showSaveTemplate = true
+                    }
+                    .disabled(sel == nil)
+                    Button("Manage Templates…") {
+                        selectedTemplateId = state.templates.first?.id
+                        showTemplates = true
+                    }
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .imageScale(.medium)
+                    Image(systemName: "ellipsis")
+                        .rotationEffect(.degrees(90))
                         .frame(width: 28, height: 28)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Sort children")
-                .help("Sort children of selected item (S)")
-                .disabled(!(node?.hasChildren ?? false))
-                .popover(isPresented: $showSortMenu, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sort children").font(.headline)
-                        ForEach(sortOrders, id: \.name) { order in
-                            Button(order.label) {
-                                state.sortChildrenOfSelected(order: order.name)
-                                showSortMenu = false
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.vertical, 3)
-                        }
-                    }
-                    .padding(12)
-                    .frame(width: 220)
-                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("More options")
+                .help("More options: root numbering and templates")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -1049,6 +1170,301 @@ struct NestedListsWindowView: View {
 
     private var barSeparator: some View {
         Divider().frame(height: 18)
+    }
+
+    // MARK: - Search controls
+
+    private var searchModeButton: some View {
+        Button {
+            state.searchMode = state.searchMode == .highlight ? .filter : .highlight
+        } label: {
+            Image(systemName: state.searchMode == .highlight
+                ? "highlighter"
+                : "line.3.horizontal.decrease.circle")
+                .imageScale(.small)
+                .foregroundStyle(state.searchMode == .highlight ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .accessibilityLabel("Search mode")
+        .accessibilityValue(state.searchMode == .highlight ? "Highlight" : "Filter")
+        .help(state.searchMode == .highlight
+            ? "Search highlights matches and keeps the outline"
+            : "Search filters the outline to matching branches")
+    }
+
+    private var searchMatchControls: some View {
+        HStack(spacing: 2) {
+            Text(searchMatchLabel)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minWidth: 54, alignment: .trailing)
+            Button {
+                state.advanceSearchMatch(forward: false)
+            } label: {
+                Image(systemName: "chevron.up")
+                    .imageScale(.small)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .focusEffectDisabled()
+            .disabled(state.searchMatchIds.isEmpty)
+            .help("Previous match (Shift+Return)")
+            Button {
+                state.advanceSearchMatch(forward: true)
+            } label: {
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .focusEffectDisabled()
+            .disabled(state.searchMatchIds.isEmpty)
+            .help("Next match (Return)")
+        }
+    }
+
+    private var goToButton: some View {
+        Button {
+            searchFocused = false
+            state.openGoTo()
+        } label: {
+            Image(systemName: "arrow.right.circle")
+                .imageScale(.small)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .accessibilityLabel("Go to item")
+        .help("Go to item (⌘K)")
+    }
+
+    private var searchMatchLabel: String {
+        let count = state.searchMatchIds.count
+        guard count > 0 else { return "No matches" }
+        guard state.currentSearchMatchIndex >= 0 else { return "\(count) matches" }
+        return "\(state.currentSearchMatchIndex + 1)/\(count)"
+    }
+
+    // MARK: - Go to
+
+    private var goToOverlay: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.12)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { state.cancelGoTo() }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.right.circle")
+                        .foregroundStyle(.secondary)
+                    TextField("Go to item…", text: $state.goToQuery)
+                        .textFieldStyle(.plain)
+                        .font(.title3)
+                        .focused($goToFocused)
+                        .onKeyPress(.escape) {
+                            state.cancelGoTo()
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.return]) { _ in
+                            state.commitGoTo()
+                            return .handled
+                        }
+                        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                            state.moveGoToSelection(by: press.key == .upArrow ? -1 : 1)
+                            return .handled
+                        }
+                    if !state.goToResults.isEmpty {
+                        Text(state.goToSelectedIndex >= 0
+                            ? "\(state.goToSelectedIndex + 1)/\(state.goToResults.count)"
+                            : "\(state.goToResults.count) matches")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                Divider()
+                goToResultsView
+                Divider()
+                HStack(spacing: 12) {
+                    Text("↑↓ select")
+                    Text("↵ go")
+                    Text("esc cancel")
+                    Spacer()
+                    if state.goToResults.count > 1 {
+                        Text("\(state.goToResults.count) matches")
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .frame(width: 480)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.secondary.opacity(0.2))
+            )
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+            .padding(.top, 64)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onExitCommand { state.cancelGoTo() }
+        .onAppear {
+            DispatchQueue.main.async { goToFocused = true }
+        }
+    }
+
+    @ViewBuilder
+    private var goToResultsView: some View {
+        let query = state.goToQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
+            Text("Type to jump to an item")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+        } else if state.goToIsSearching && state.goToResults.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Searching…")
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 16)
+        } else if state.goToResults.isEmpty {
+            Text("No matches")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 16)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(state.goToResults.enumerated()), id: \.element.id) { index, result in
+                            Button {
+                                state.selectGoToResult(at: index)
+                                state.commitGoTo()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "arrow.turn.down.right")
+                                        .imageScale(.small)
+                                        .foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(result.title)
+                                            .lineLimit(1)
+                                        if !result.path.isEmpty {
+                                            Text(result.path)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                                .background(
+                                    index == state.goToSelectedIndex
+                                        ? Color.accentColor.opacity(0.15)
+                                        : Color.clear
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .id(result.id)
+                        }
+                    }
+                }
+                .frame(maxHeight: 300)
+                .onChange(of: state.goToSelectedIndex) { _, index in
+                    guard state.goToResults.indices.contains(index) else { return }
+                    withAnimation { proxy.scrollTo(state.goToResults[index].id) }
+                }
+            }
+        }
+    }
+
+    // MARK: - Display filters
+
+    private var rootNumberingSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Document root numbering")
+                .font(.headline)
+            Text("Applies to every top-level item in this document. Numbering for an item's children is set per item in Item details.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("Style", selection: Binding(
+                get: { state.tree?.document.numberingStyle ?? NestedNumberingStyle.none },
+                set: { state.setDocumentNumberingStyle($0.key) }
+            )) {
+                ForEach(NestedNumberingStyle.entries, id: \.self) { style in
+                    Text(rootNumberingLabel(style)).tag(style)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            HStack {
+                Spacer()
+                Button("Done") { showRootNumbering = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+    }
+
+    private func rootNumberingLabel(_ style: NestedNumberingStyle) -> String {
+        style == NestedNumberingStyle.none ? "Dots (no numbers)" : style.label
+    }
+
+    /// The Display icon tints when any display scope/quick filter is active.
+    private var displayFilterActive: Bool {
+        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil
+    }
+
+    private var priorityFilterMenuTitle: String {
+        "Priority: \(priorityFilterLabel)"
+    }
+
+    private func priorityFilterToggle(_ priority: TaskPriority?, label: String) -> some View {
+        Toggle(
+            label,
+            isOn: Binding(
+                get: {
+                    if let current = state.priorityFilter, let candidate = priority {
+                        return current == candidate
+                    }
+                    return state.priorityFilter == nil && priority == nil
+                },
+                set: { isOn in
+                    if isOn { state.priorityFilter = priority }
+                }
+            )
+        )
+    }
+
+    private var priorityFilterLabel: String {
+        guard let priority = state.priorityFilter else { return "Any" }
+        if priority == TaskPriority.high { return "High" }
+        if priority == TaskPriority.medium { return "Medium+" }
+        if priority == TaskPriority.low { return "Low+" }
+        return "Any"
     }
 
     /// Row note-preview line counts offered in the editor bar. 0 shows the note
@@ -1101,8 +1517,9 @@ struct NestedListsWindowView: View {
         ]
     }
 
-    private var hasSearchText: Bool {
-        !state.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var hasFilteringSearch: Bool {
+        state.searchMode == .filter &&
+            !state.appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var activeDatePresetLabel: String? {
@@ -1116,13 +1533,17 @@ struct NestedListsWindowView: View {
     }
 
     private var emptyTitle: String {
-        if hasSearchText { return "No matches" }
+        if hasFilteringSearch { return "No matches" }
+        if state.todayFocusOnly { return "No today focus items" }
+        if state.priorityFilter != nil { return "No matching priority" }
         if activeDatePresetLabel != nil { return "No items in this period" }
         return state.displayType == .working ? "No working items" : "Nothing here yet"
     }
 
     private var emptySubtitle: String {
-        if hasSearchText { return "No items match the current search." }
+        if hasFilteringSearch { return "No items match the current search." }
+        if state.todayFocusOnly { return "Mark items with Today Focus to see them here." }
+        if state.priorityFilter != nil { return "Lower or clear the priority filter." }
         if let label = activeDatePresetLabel {
             return "No dated items live in \(label). Undated items stay visible under a matching parent."
         }
@@ -1376,7 +1797,7 @@ struct NestedListsWindowView: View {
                 // only one view can hold focus, last writer wins and typing
                 // or arrow keys end up in the wrong place.
                 DispatchQueue.main.async {
-                    if state.draft == nil && state.editingId == nil {
+                    if state.draft == nil && state.editingId == nil && !searchFocused && !state.isGoToOpen {
                         focusedRow = id
                     }
                     // Minimal scroll: only moves if the row is out of view.
@@ -1400,6 +1821,17 @@ struct NestedListsWindowView: View {
                 // selectedId observer above won't fire to restore focus.
                 if editing == nil, state.draft == nil, let id = state.selectedId {
                     DispatchQueue.main.async { focusedRow = id }
+                }
+            }
+            .onChange(of: state.searchRevealToken) { _, _ in
+                guard let id = state.searchRevealId else { return }
+                // Let the expanded row reach the LazyVStack before scrolling.
+                DispatchQueue.main.async {
+                    guard state.visibleRows.contains(where: { $0.id == id }) else { return }
+                    withAnimation { proxy.scrollTo(id) }
+                    // Keep Return/Shift+Return working in the search field.
+                    if !searchFocused && !state.isGoToOpen { focusedRow = id }
+                    state.consumeSearchReveal()
                 }
             }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
@@ -1483,8 +1915,13 @@ struct NestedListsWindowView: View {
                 state.showNoteSheet = true
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { press in
+                guard state.editingId == nil, state.draft == nil,
+                      let id = state.selectedId else { return .ignored }
+                if press.modifiers.contains(.command) {
+                    state.duplicateItem(id: id)
+                    return .handled
+                }
                 state.showDetailsSheet = true
                 return .handled
             }
@@ -1493,18 +1930,36 @@ struct NestedListsWindowView: View {
                 state.moveToSibling(by: 1)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard press.modifiers.contains(.command) else { return .ignored }
+                if state.isGoToOpen {
+                    state.cancelGoTo()
+                } else {
+                    searchFocused = false
+                    state.openGoTo()
+                }
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("g"), KeyEquivalent("G")]) { press in
+                guard press.modifiers.contains(.command), !state.isGoToOpen else { return .ignored }
+                state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("k"), KeyEquivalent("K")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSibling(by: -1)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("g")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("g")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSiblingEnd(first: true)
                 return .handled
             }
-            .onKeyPress(keys: [KeyEquivalent("G")]) { _ in
-                guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
+            .onKeyPress(keys: [KeyEquivalent("G")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
                 state.moveToSiblingEnd(first: false)
                 return .handled
             }
@@ -1571,13 +2026,24 @@ struct NestedListsWindowView: View {
             }
             .alert("Delete item?", isPresented: $state.showDeleteConfirm) {
                 Button("Delete", role: .destructive) { state.confirmDeleteSelected() }
+                    .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}
+                    .keyboardShortcut(.cancelAction)
             }
             .sheet(isPresented: $showMoveSheet) {
                 moveToSheet
             }
+            .sheet(isPresented: $showRootNumbering) {
+                rootNumberingSheet
+            }
             .sheet(isPresented: $showCheatsheet) {
                 cheatsheetView
+            }
+            .sheet(isPresented: $showSaveTemplate) {
+                saveTemplateSheet
+            }
+            .sheet(isPresented: $showTemplates) {
+                templateManagerSheet
             }
         }
     }
@@ -1644,6 +2110,7 @@ struct NestedListsWindowView: View {
                     cheatSection("Structure", rows: [
                         (["⌘↵"], "Add child"),
                         (["⇧↵"], "Add sibling below"),
+                        (["⌘D"], "Duplicate"),
                         (["⌘↑", "⌘↓"], "Move item up / down"),
                         (["⌘←", "⌘→"], "Outdent / indent"),
                         (["⌘⌥←", "⌘⌥→"], "Collapse all / expand all"),
@@ -1653,6 +2120,8 @@ struct NestedListsWindowView: View {
                     ])
                     cheatSection("View & actions", rows: [
                         (["⌘F"], "Search"),
+                        (["⌘K"], "Go to item"),
+                        (["⌘G", "⇧⌘G"], "Find next / previous"),
                         (["Esc"], "Blur search"),
                         (["N"], "Note"),
                         (["⌃N"], "Note preview"),
@@ -1673,6 +2142,109 @@ struct NestedListsWindowView: View {
         }
         .padding()
         .frame(width: 380)
+    }
+
+    private var saveTemplateSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Save as Template").font(.headline)
+            if let item = state.selectedItem {
+                Text(item.text.isEmpty
+                    ? AttributedString("Untitled item")
+                    : renderInlineMarkdown(item.text))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            TextField("Template name", text: $templateName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { saveTemplate() }
+            HStack {
+                Spacer()
+                Button("Cancel") { showSaveTemplate = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") { saveTemplate() }
+                    .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 360)
+    }
+
+    private func saveTemplate() {
+        guard state.saveSelectedAsTemplate(name: templateName) else { return }
+        showSaveTemplate = false
+    }
+
+    private var templateManagerSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Templates").font(.headline)
+            if state.templates.isEmpty {
+                Text("No templates yet")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 220)
+            } else {
+                List(selection: $selectedTemplateId) {
+                    ForEach(state.templates) { template in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(template.name)
+                            if !template.preview.isEmpty {
+                                Text(template.preview)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .tag(template.id as String?)
+                    }
+                }
+                .frame(height: 240)
+            }
+            HStack {
+                Button("Delete", role: .destructive) {
+                    deleteTemplateId = selectedTemplateId
+                }
+                .disabled(selectedTemplateId == nil)
+                Spacer()
+                Button("Close") { showTemplates = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Insert") {
+                    guard let id = selectedTemplateId else { return }
+                    showTemplates = false
+                    state.insertTemplate(id: id)
+                }
+                .disabled(selectedTemplateId == nil || state.selectedDocId.isEmpty)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 420)
+        .onAppear {
+            if selectedTemplateId == nil {
+                selectedTemplateId = state.templates.first?.id
+            }
+        }
+        .alert(
+            "Delete template?",
+            isPresented: Binding(
+                get: { deleteTemplateId != nil },
+                set: { if !$0 { deleteTemplateId = nil } }
+            )
+        ) {
+            Button("Delete", role: .destructive) {
+                if let id = deleteTemplateId {
+                    state.deleteTemplate(id: id)
+                    if selectedTemplateId == id { selectedTemplateId = nil }
+                }
+                deleteTemplateId = nil
+            }
+            Button("Cancel", role: .cancel) { deleteTemplateId = nil }
+        } message: {
+            Text("Existing inserted lists are not affected.")
+        }
+        .onDisappear {
+            deleteTemplateId = nil
+        }
     }
 
     private var moveToSheet: some View {

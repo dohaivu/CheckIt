@@ -13,6 +13,7 @@ data class ReminderSettingsUiState(
     val checkInEnabled: Boolean = true,
     val idleThresholdMinutes: Int = 30,
     val scheduleEnabled: Boolean = true,
+    val myDayRemindersEnabled: Boolean = true,
     val checkInLastShownAtMillis: Long? = null,
 )
 

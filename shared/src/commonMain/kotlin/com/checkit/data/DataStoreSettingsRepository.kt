@@ -76,6 +76,10 @@ class DataStoreSettingsRepository(
         dataStore.setScheduleReminderEnabled(enabled)
     }
 
+    override suspend fun setMyDayRemindersEnabled(enabled: Boolean) {
+        dataStore.setMyDayRemindersEnabled(enabled)
+    }
+
     override suspend fun setCheckInReminderLastShownAtMillis(millis: Long) {
         dataStore.setCheckInReminderLastShownAtMillis(millis)
     }

@@ -51,6 +51,7 @@ import com.checkit.ui.today
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -59,6 +60,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -705,6 +707,17 @@ class MyDayViewModelTest {
         assertTrue(vm.uiState.value.showQuickSprintSheet)
         val event = vm.events.first()
         assertEquals(com.checkit.ui.UiEvent.ShowSnackbar("A sprint is already in progress"), event)
+    }
+
+    @Test
+    fun myDayUiState_reflectsMyDayRemindersEnabledSetting() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.showReminderBanners)
+
+        settingsRepository.setMyDayRemindersEnabled(false)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.showReminderBanners)
     }
 
     private fun dailyPlanItem(

@@ -6,6 +6,7 @@ import com.checkit.domain.DailyPlan
 import com.checkit.domain.DailyPlanItem
 import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.TaskBoard
 import com.checkit.domain.TaskItem
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,13 @@ class ObserveDailyPlansUseCase(
 ) {
     operator fun invoke(startDate: LocalDate? = null, endDate: LocalDate? = null): Flow<List<DailyPlan>> = 
         repository.observeDailyPlans(startDate, endDate)
+}
+
+class ObserveTaskSessionSummaryUseCase(
+    private val repository: CheckItRepository
+) {
+    operator fun invoke(taskId: String): Flow<TaskSessionSummary> =
+        repository.observeTaskSessionSummary(taskId)
 }
 
 class BuildDailyPlanMarkdownSummaryUseCase {

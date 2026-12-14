@@ -14,6 +14,8 @@ import com.checkit.domain.usecase.RestoreNoteUseCase
 import com.checkit.domain.usecase.RestoreTaskUseCase
 import com.checkit.domain.usecase.DeleteNoteUseCase
 import com.checkit.domain.usecase.DeleteTaskUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteNoteUseCase
+import com.checkit.domain.usecase.PermanentlyDeleteTaskUseCase
 import com.checkit.domain.usecase.LinkDailyPlanItemToTaskUseCase
 import com.checkit.domain.usecase.GetNoteUseCase
 import com.checkit.domain.usecase.GetTaskUseCase
@@ -21,6 +23,7 @@ import com.checkit.domain.usecase.MoveNoteUseCase
 import com.checkit.domain.usecase.MoveTaskUseCase
 import com.checkit.domain.usecase.ObserveDailyPlansUseCase
 import com.checkit.domain.usecase.ObserveTaskBoardUseCase
+import com.checkit.domain.usecase.ObserveTaskSessionSummaryUseCase
 import com.checkit.domain.usecase.SelectTaskBoardItemsUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemStatusUseCase
 import com.checkit.domain.usecase.UpdateDailyPlanItemTagUseCase
@@ -61,6 +64,7 @@ class TaskTimelineViewModelTest {
             updateTask = UpdateTaskUseCase(repository),
             deleteTask = DeleteTaskUseCase(repository),
             restoreTask = RestoreTaskUseCase(repository),
+            permanentlyDeleteTask = PermanentlyDeleteTaskUseCase(repository),
             completeTask = CompleteTaskUseCase(repository),
             completeNote = CompleteNoteUseCase(repository),
             updateTaskStatus = UpdateTaskStatusUseCase(repository),
@@ -69,6 +73,7 @@ class TaskTimelineViewModelTest {
             updateNote = UpdateNoteUseCase(repository),
             deleteNote = DeleteNoteUseCase(repository),
             restoreNote = RestoreNoteUseCase(repository),
+            permanentlyDeleteNote = PermanentlyDeleteNoteUseCase(repository),
             moveTask = MoveTaskUseCase(repository),
             moveNote = MoveNoteUseCase(repository),
             updateDailyPlanItemTime = UpdateDailyPlanItemTimeUseCase(repository),
@@ -76,6 +81,7 @@ class TaskTimelineViewModelTest {
             updateDailyPlanItemTag = UpdateDailyPlanItemTagUseCase(repository),
             updateDailyPlanItem = UpdateDailyPlanItemUseCase(repository),
             linkDailyPlanItemToTask = LinkDailyPlanItemToTaskUseCase(repository),
+            observeTaskSessionSummary = ObserveTaskSessionSummaryUseCase(repository),
             settingsRepository = FakeSettingsRepository()
         )
         dispatcher.scheduler.advanceUntilIdle()

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.ListItem
 import com.checkit.domain.MetricItem
+import com.checkit.domain.dailyplan.TaskSessionSummary
 import com.checkit.domain.task.RepeatRule
 import com.checkit.domain.task.label
 import com.checkit.domain.TagItem
@@ -76,6 +78,8 @@ import com.checkit.ui.components.TimeRangePicker
 import com.checkit.ui.isOverdue
 import com.checkit.ui.priorityColor
 import com.checkit.ui.tasks.views.ContentContainerAlpha
+import com.checkit.ui.toDateTimeLabel
+import com.checkit.ui.toDurationLabel
 import com.checkit.ui.today
 import kotlinx.datetime.LocalDate
 
@@ -157,6 +161,24 @@ internal fun TaskEditorSheet(
                             actionsEnabled = editor.isFormEditable()
                         )
                     }
+
+                    editor.sessionSummary?.let { summary ->
+                        item {
+                            AppHorizontalDivider()
+                        }
+                        item {
+                            TaskSessionSummarySection(summary = summary)
+                        }
+                    }
+
+                    if (editor.createdAtMillis != null || editor.updatedAtMillis != null) {
+                        item {
+                            TaskMetadataSection(
+                                createdAtMillis = editor.createdAtMillis,
+                                updatedAtMillis = editor.updatedAtMillis
+                            )
+                        }
+                    }
                 }
 
                 is TaskEditorState.NoteForm -> {
@@ -194,6 +216,7 @@ internal fun TaskEditorSheet(
             onSave = actions.common.onSave,
             onAddToMyDay = actions.common.onAddToMyDay,
             onDelete = actions.common.onDelete,
+            onDeletePermanently = actions.common.onDeletePermanently,
             onComplete = actions.common.onComplete,
             onReopen = actions.common.onReopen,
             onPinToggle = actions.common.onPinToggle,
@@ -256,6 +279,7 @@ private fun SheetFooter(
     onSave: () -> Unit,
     onAddToMyDay: () -> Unit,
     onDelete: () -> Unit,
+    onDeletePermanently: () -> Unit,
     onComplete: () -> Unit,
     onReopen: () -> Unit,
     onPinToggle: () -> Unit,
@@ -263,7 +287,8 @@ private fun SheetFooter(
     enabled: Boolean = true,
     actionsEnabled: Boolean = true
 ) {
-    val showOptionsMenu = enabled && (canDelete || isCompletable || isOpenable) && !isTrashed
+    val showPermanentDelete = isTrashed && canDelete
+    val showOptionsMenu = enabled && (showPermanentDelete || (!isTrashed && (canDelete || isCompletable || isOpenable)))
     if (!showOptionsMenu && !isAddMode && !showAddToMyDay) return
 
     Row(
@@ -320,13 +345,34 @@ private fun SheetFooter(
                         }
                     )
                 }
-                if (canDelete) {
+                if (!isTrashed && canDelete) {
                     DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                         onClick = {
                             onDismiss()
                             onDelete()
+                        }
+                    )
+                }
+                if (showPermanentDelete) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Delete permanently",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            onDeletePermanently()
                         }
                     )
                 }
@@ -695,6 +741,63 @@ private fun DailyPlanSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TaskSessionSummarySection(
+    summary: TaskSessionSummary,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = buildString {
+            append(summary.doneSessions)
+            append(if (summary.doneSessions == 1) " session done" else " sessions done")
+            append(" · ")
+            append(summary.totalMinutes.toDurationLabel())
+        },
+        modifier = modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun TaskMetadataSection(
+    createdAtMillis: Long?,
+    updatedAtMillis: Long?,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        createdAtMillis?.let { millis ->
+            MetadataRow(label = "Created", value = millis.toDateTimeLabel())
+        }
+        updatedAtMillis?.let { millis ->
+            MetadataRow(label = "Last updated", value = millis.toDateTimeLabel())
+        }
+    }
+}
+
+@Composable
+private fun MetadataRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

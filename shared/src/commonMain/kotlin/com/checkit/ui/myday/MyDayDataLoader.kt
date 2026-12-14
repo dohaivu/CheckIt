@@ -112,6 +112,7 @@ internal class MyDayDataLoader(
                             periodGoals = combined.periodGoals,
                             recentLabels = combined.settings.recentLabels,
                             nowMinutes = currentMyDayTimeMinutes(),
+                            showReminderBanners = combined.settings.myDayRemindersEnabled,
                             isLoading = false
                         )
                     }

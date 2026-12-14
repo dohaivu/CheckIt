@@ -26,6 +26,7 @@ data class UserSettings(
     val checkInReminderEnabled: Boolean = true,
     val idleCheckInThresholdMinutes: Int = 60,
     val scheduleReminderEnabled: Boolean = true,
+    val myDayRemindersEnabled: Boolean = true,
     val checkInReminderLastShownAtMillis: Long? = null,
     val autoMyDayLastRunEpochDay: Int? = null,
     val lastFabActionType: String = "QuickSprint",
@@ -59,6 +60,7 @@ interface SettingsRepository {
     suspend fun setCheckInReminderEnabled(enabled: Boolean)
     suspend fun setIdleCheckInThresholdMinutes(minutes: Int)
     suspend fun setScheduleReminderEnabled(enabled: Boolean)
+    suspend fun setMyDayRemindersEnabled(enabled: Boolean)
     suspend fun setCheckInReminderLastShownAtMillis(millis: Long)
     suspend fun setAutoMyDayLastRunEpochDay(epochDay: Int)
     suspend fun setLastFabAction(type: String, id: String?)

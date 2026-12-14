@@ -2,7 +2,9 @@ package com.checkit.infrastructure
 
 import com.checkit.data.AppleQuickNoteSyncManager
 import com.checkit.data.NoOpNestedSyncManager
+import com.checkit.data.NoOpTagSyncManager
 import com.checkit.data.NestedSyncManager
+import com.checkit.data.TagSyncManager
 import com.checkit.auth.GoogleAccountManager
 import com.checkit.auth.NoOpGoogleAccountManager
 import com.checkit.data.GuidelinesStorage
@@ -36,6 +38,7 @@ actual fun platformModule() = module {
     single<QuickNoteSyncManager> { AppleQuickNoteSyncManager() }
     single<GoogleAccountManager> { NoOpGoogleAccountManager() }
     single<NestedSyncManager> { NoOpNestedSyncManager() }
+    single<TagSyncManager> { NoOpTagSyncManager() }
     single<QuickNoteCameraCapture> { NoOpQuickNoteCameraCapture() }
     single<BackupScheduler> { NoOpBackupScheduler() }
     single<GuidelinesStorage> { NoOpGuidelinesStorage() }

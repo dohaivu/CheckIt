@@ -85,7 +85,14 @@ internal fun NestedListScreen(
     val todayDate = today()
     val dateWindow = effectiveFilters.dateFilter?.window(todayDate)
     val overdueBefore = effectiveFilters.dateFilter?.overdueBefore(todayDate)
-    val outlineProjection = remember(unfilteredRoots, effectiveFilters, dateWindow, overdueBefore, todayDate, state.todayFocusIds) {
+    val outlineProjection = remember(
+        unfilteredRoots,
+        effectiveFilters,
+        dateWindow,
+        overdueBefore,
+        todayDate,
+        state.todayFocusIds
+    ) {
         if (effectiveFilters.isVisible || effectiveFilters.displayType != NestedDisplayType.All) {
             filterNestedTreeWithContext(
                 roots = unfilteredRoots,
@@ -97,7 +104,9 @@ internal fun NestedListScreen(
                 workingOnly = effectiveFilters.displayType == NestedDisplayType.Working,
                 overdueBefore = overdueBefore,
                 today = todayDate,
-                forceIncludeIds = state.todayFocusIds
+                minPriority = effectiveFilters.minPriority,
+                todayFocusIds = state.todayFocusIds,
+                todayFocusOnly = effectiveFilters.todayFocusOnly
             )
         } else {
             null
@@ -127,6 +136,10 @@ internal fun NestedListScreen(
                     onQueryChange = viewModel::updateFilterQuery,
                     onHideCheckedChange = { viewModel.toggleHideChecked() },
                     onTagToggle = viewModel::updateFilterTags,
+                    todayFocusOnly = state.filters.todayFocusOnly,
+                    minPriority = state.filters.minPriority,
+                    onToggleTodayFocus = viewModel::toggleTodayFocusFilter,
+                    onSelectMinPriority = viewModel::updateMinPriority,
                     onReset = viewModel::resetFilters
                 )
             }
@@ -149,9 +162,7 @@ internal fun NestedListScreen(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
                     notePreviewLines = state.notePreviewLines,
-                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
-                    rootNumberingStyle = tree.document.numberingStyle,
-                    onSelectRootNumberingStyle = { style -> viewModel.updateDocumentNumberingStyle(tree.document.id, style) }
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines
                 )
             }
 
@@ -186,6 +197,9 @@ internal fun NestedListScreen(
                     onToggleTodayFocus = viewModel::toggleTodayFocus,
                     onClearTodayFocus = viewModel::clearTodayFocus,
                     onJumpToTodayFocus = viewModel::jumpToTodayFocusItem,
+                    onSelectRootNumberingStyle = { style ->
+                        viewModel.updateDocumentNumberingStyle(tree.document.id, style)
+                    },
                     onAddToDailyPlan = {
                         state.selectedItemId?.let { id ->
                             state.tree.nodeById[id]?.item?.let { item ->
@@ -386,7 +400,33 @@ internal fun NestedListScreen(
                 if (effectiveVisibleRows.isEmpty()) {
                     if (addingItem == null || addingItem.draft.anchorId != null) {
                         item(key = "empty-list") {
-                            EmptyNestedList(onAddItem = viewModel::startAddRoot)
+                            val hasOtherFilter = state.filters.query.isNotBlank() ||
+                                state.filters.dateFilter != null ||
+                                state.filters.selectedTagIds.isNotEmpty() ||
+                                state.filters.hideChecked
+                            EmptyNestedList(
+                                onAddItem = viewModel::startAddRoot,
+                                title = when {
+                                    state.filters.todayFocusOnly -> "No today focus items"
+                                    state.filters.minPriority != null -> "No matching priority"
+                                    hasOtherFilter -> "No matches"
+                                    state.filters.displayType == NestedDisplayType.Working ->
+                                        "No working items"
+                                    else -> "Nothing here yet"
+                                },
+                                subtitle = when {
+                                    state.filters.todayFocusOnly ->
+                                        "Mark items with Today Focus to see them here."
+                                    state.filters.minPriority != null ->
+                                        "Lower or clear the priority filter."
+                                    hasOtherFilter ->
+                                        "Adjust or reset the filters."
+                                    state.filters.displayType == NestedDisplayType.Working ->
+                                        "Nothing needs attention right now."
+                                    else ->
+                                        "Start with a root item, then indent items to build your outline."
+                                }
+                            )
                         }
                     }
                 } else {

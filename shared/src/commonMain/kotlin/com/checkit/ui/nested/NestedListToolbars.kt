@@ -77,6 +77,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -629,6 +630,10 @@ internal fun NestedListFilterBar(
     onQueryChange: (String) -> Unit,
     onHideCheckedChange: (Boolean) -> Unit,
     onTagToggle: (String) -> Unit,
+    todayFocusOnly: Boolean,
+    minPriority: TaskPriority?,
+    onToggleTodayFocus: () -> Unit,
+    onSelectMinPriority: (TaskPriority?) -> Unit,
     onReset: () -> Unit
 ) {
     Column(
@@ -736,6 +741,46 @@ internal fun NestedListFilterBar(
                 )
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NestedFilterChip(
+                label = "Today focus",
+                selected = todayFocusOnly,
+                onClick = onToggleTodayFocus
+            )
+            Box(
+                modifier = Modifier
+                    .height(18.dp)
+                    .width(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            )
+            NestedFilterChip(
+                label = "Any priority",
+                selected = minPriority == null,
+                onClick = { onSelectMinPriority(null) }
+            )
+            NestedFilterChip(
+                label = "High",
+                selected = minPriority == TaskPriority.High,
+                onClick = { onSelectMinPriority(TaskPriority.High) }
+            )
+            NestedFilterChip(
+                label = "Medium+",
+                selected = minPriority == TaskPriority.Medium,
+                onClick = { onSelectMinPriority(TaskPriority.Medium) }
+            )
+            NestedFilterChip(
+                label = "Low+",
+                selected = minPriority == TaskPriority.Low,
+                onClick = { onSelectMinPriority(TaskPriority.Low) }
+            )
+        }
         HorizontalDivider(
             modifier = Modifier.padding(top = 2.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
@@ -767,7 +812,7 @@ private fun NestedDatePresetRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         NestedDatePreset.entries.forEach { preset ->
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = preset.displayLabel(),
                 selected = preset.matchesFocus(calendarFocus, todayDate),
                 onClick = { onPresetSelected(preset) }
@@ -780,7 +825,7 @@ private fun NestedDatePresetRow(
                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         )
         NestedRollingPreset.entries.forEach { preset ->
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = preset.label,
                 selected = dateFilter is NestedDateFilter.Rolling &&
                     dateFilter.preset == preset,
@@ -788,7 +833,7 @@ private fun NestedDatePresetRow(
             )
         }
         if (dateFilter != null) {
-            NestedDatePresetChip(
+            NestedFilterChip(
                 label = "Any date",
                 selected = false,
                 onClick = onClearDate
@@ -859,7 +904,7 @@ private fun NestedDateFilterHeader(
 }
 
 @Composable
-private fun NestedDatePresetChip(
+private fun NestedFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -905,14 +950,73 @@ private fun NestedDatePreset.displayLabel(): String = when (this) {
 
 // ---------------- display type ----------------
 
+/**
+ * Document-level root numbering. Opened from the More menu so the dialog can
+ * spell out that it applies to the whole document, not a selected node.
+ */
+@Composable
+internal fun NestedRootNumberingDialog(
+    numberingStyle: NestedNumberingStyle,
+    onSelect: (NestedNumberingStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pendingStyle by remember(numberingStyle) { mutableStateOf(numberingStyle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Document root numbering") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Applies to every top-level item in this document. " +
+                        "Numbering for an item's children is set per item in Item details.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                NestedNumberingStyle.entries.forEach { style ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pendingStyle = style }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = pendingStyle == style,
+                            onClick = { pendingStyle = style }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = rootNumberingLabel(style))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    if (pendingStyle != numberingStyle) onSelect(pendingStyle)
+                }
+            ) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+private fun rootNumberingLabel(style: NestedNumberingStyle): String =
+    if (style == NestedNumberingStyle.None) "Dots (no numbers)" else style.label
+
 @Composable
 internal fun NestedDisplayTypeMenu(
     selected: NestedDisplayType,
     onSelect: (NestedDisplayType) -> Unit,
     notePreviewLines: Int,
-    onSelectNotePreviewLines: (Int) -> Unit,
-    rootNumberingStyle: NestedNumberingStyle,
-    onSelectRootNumberingStyle: (NestedNumberingStyle) -> Unit
+    onSelectNotePreviewLines: (Int) -> Unit
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false) }
@@ -998,28 +1102,6 @@ internal fun NestedDisplayTypeMenu(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                             )
                             Text(
-                                text = "Root Numbering",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                NestedNumberingStyle.entries.forEach { style ->
-                                    ViewOptionChip(
-                                        icon = Icons.Default.FormatListNumbered,
-                                        label = style.label,
-                                        selected = rootNumberingStyle == style,
-                                        onClick = { onSelectRootNumberingStyle(style) }
-                                    )
-                                }
-                            }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                            )
-                            Text(
                                 text = "Note Preview",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
@@ -1031,8 +1113,7 @@ internal fun NestedDisplayTypeMenu(
                             ) {
                                 // 0 = icon only, -1 = unlimited, else a line cap.
                                 NestedNotePreviewOptions.forEach { lines ->
-                                    ViewOptionChip(
-                                        icon = Icons.Default.EditNote,
+                                    NestedFilterChip(
                                         label = nestedNotePreviewCompactLabel(lines),
                                         selected = notePreviewLines == lines,
                                         onClick = { onSelectNotePreviewLines(lines) }
@@ -1091,7 +1172,8 @@ internal fun EditorToolbar(
     onToggleFocusSelection: () -> Unit,
     onToggleTodayFocus: () -> Unit,
     onClearTodayFocus: () -> Unit,
-    onJumpToTodayFocus: (String) -> Unit
+    onJumpToTodayFocus: (String) -> Unit,
+    onSelectRootNumberingStyle: (NestedNumberingStyle) -> Unit
 ) {
     val hasSelection = state.selectedItemId != null
     val selectedNode = state.selectedItemId?.let { id -> state.tree.nodeById[id] }
@@ -1105,6 +1187,7 @@ internal fun EditorToolbar(
     val hasCollapsible = state.tree.nodeById.values.any { it.hasChildren }
     var showMore by remember { mutableStateOf(false) }
     var showTodayFocus by remember { mutableStateOf(false) }
+    var showRootNumbering by remember { mutableStateOf(false) }
     val todayFocusIds = state.todayFocusIds
     val selectedInTodayFocus = state.selectedItemId?.let { it in todayFocusIds } == true
     val todayFocusItems = remember(todayFocusIds, state.tree) {
@@ -1273,9 +1356,20 @@ internal fun EditorToolbar(
                     NestedMenuItem("Move to…", Icons.AutoMirrored.Filled.DriveFileMove, canMoveTo) {
                         showMore = false; onMoveTo()
                     }
+                    NestedMenuItem("Document root numbering", Icons.Default.FormatListNumbered, true) {
+                        showMore = false
+                        showRootNumbering = true
+                    }
                 }
             }
         }
+    }
+    if (showRootNumbering) {
+        NestedRootNumberingDialog(
+            numberingStyle = state.tree.document.numberingStyle,
+            onSelect = onSelectRootNumberingStyle,
+            onDismiss = { showRootNumbering = false }
+        )
     }
 }
 
@@ -1352,7 +1446,11 @@ internal fun SelectionToolbar(
 }
 
 @Composable
-internal fun EmptyNestedList(onAddItem: () -> Unit) {
+internal fun EmptyNestedList(
+    onAddItem: () -> Unit,
+    title: String = "Nothing here yet",
+    subtitle: String = "Start with a root item, then indent items to build your outline."
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1361,12 +1459,12 @@ internal fun EmptyNestedList(onAddItem: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "Nothing here yet",
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Start with a root item, then indent items to build your outline.",
+            text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

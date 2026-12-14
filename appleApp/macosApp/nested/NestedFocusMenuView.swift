@@ -355,18 +355,19 @@ private struct NestedFocusRowView: View {
     }
 
     private var contentRow: some View {
-        HStack(alignment: .center, spacing: 5) {
+        HStack(alignment: .top, spacing: 5) {
             if item.checkboxEnabled {
                 Image(systemName: item.checked ? "checkmark.square.fill" : "square")
                     .font(.system(size: 12))
                     .foregroundStyle(item.checked ? Color.accentColor : .secondary)
+                    .padding(.top, 2)
             }
             if let hex = item.priority.priorityHex(),
                let color = Color(nestedHex: hex) {
                 Image(systemName: "flag.fill")
                     .imageScale(.small)
                     .foregroundStyle(color)
-                    .padding(.top, 1)
+                    .padding(.top, 3)
                     .help("Priority: \(item.priority.name)")
             }
             if let label = item.label, !label.isEmpty {
@@ -378,6 +379,7 @@ private struct NestedFocusRowView: View {
                     .padding(.vertical, 2)
                     .background(Color.accentColor.opacity(0.15), in: Capsule())
                     .frame(maxWidth: 110, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
                     .help("Label: \(label)")
             }
             text

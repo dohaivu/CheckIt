@@ -57,7 +57,7 @@ class NestedTodayFocusFilterTest {
             roots = tree(),
             workingOnly = true,
             today = LocalDate(2026, 1, 1),
-            forceIncludeIds = setOf("focus")
+            todayFocusIds = setOf("focus")
         )
 
         assertEquals(listOf("root", "focus", "focusChild", "checkedChild"), ids(projection.roots))
@@ -71,7 +71,7 @@ class NestedTodayFocusFilterTest {
             roots = tree(),
             workingOnly = true,
             today = LocalDate(2026, 1, 1),
-            forceIncludeIds = setOf("focus")
+            todayFocusIds = setOf("focus")
         )
 
         assertTrue("checkedChild" in ids(projection.roots))
@@ -91,7 +91,7 @@ class NestedTodayFocusFilterTest {
             roots = roots,
             workingOnly = true,
             today = LocalDate(2026, 1, 1),
-            forceIncludeIds = setOf("focus")
+            todayFocusIds = setOf("focus")
         )
 
         assertEquals(listOf("checkedRoot", "focus", "focusChild"), ids(projection.roots))
@@ -104,7 +104,7 @@ class NestedTodayFocusFilterTest {
             roots = tree(),
             workingOnly = true,
             today = LocalDate(2026, 1, 1),
-            forceIncludeIds = setOf("focus")
+            todayFocusIds = setOf("focus")
         )
 
         assertTrue("other" !in ids(projection.roots))
@@ -116,7 +116,7 @@ class NestedTodayFocusFilterTest {
             roots = tree(),
             workingOnly = true,
             today = LocalDate(2026, 1, 1),
-            forceIncludeIds = setOf("missing")
+            todayFocusIds = setOf("missing")
         )
 
         assertTrue(projection.roots.isEmpty())
@@ -127,7 +127,7 @@ class NestedTodayFocusFilterTest {
         val projection = filterNestedTreeWithContext(
             roots = tree(),
             workingOnly = false,
-            forceIncludeIds = setOf("focus")
+            todayFocusIds = setOf("focus")
         )
 
         // No filter is active, so the identity projection is returned.

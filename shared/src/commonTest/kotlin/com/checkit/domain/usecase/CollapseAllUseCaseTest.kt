@@ -137,4 +137,14 @@ class CollapseAllUseCaseTest {
         SetNestedItemsCollapsedUseCase(repo)(tree(), listOf("leaf"), true)
         assertTrue(repo.calls.isEmpty())
     }
+
+    @Test
+    fun setIdsWritesExactlyTheGivenIds() = runTest {
+        val repo = RecordingRepo()
+        SetNestedItemsCollapsedUseCase(repo).setIds(listOf("a", "b"), false)
+
+        assertEquals(1, repo.calls.size)
+        assertEquals(listOf("a", "b"), repo.calls.single().first)
+        assertEquals(false, repo.calls.single().second)
+    }
 }

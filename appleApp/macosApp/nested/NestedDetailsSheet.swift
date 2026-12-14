@@ -549,6 +549,9 @@ struct NestedFormattingBar: View {
 
     @State private var showDates = false
     @State private var showLabel = false
+    @State private var showTags = false
+    @State private var showTextStyle = false
+    @State private var showPriority = false
     @State private var showCalloutTitle = false
     @State private var showEmojiPicker = false
     @State private var showBorderPicker = false
@@ -597,30 +600,39 @@ struct NestedFormattingBar: View {
     var body: some View {
         let hasChildren = !(state.indexById[item.id]?.children.isEmpty ?? true)
         HStack(spacing: 6) {
-            // Text style (flat rows; Toggle renders a native checkmark on
-            // the current value — custom row views don't paint in Menus).
-            Menu {
-                ForEach(textStyles, id: \.self) { s in
-                    Toggle(s.name, isOn: Binding(
-                        get: { s == item.textStyle },
-                        set: { if $0 { state.updateFormatting(id: item.id, style: s, textColor: item.textColor, background: item.backgroundColor) } }
-                    ))
-                }
-                Divider()
-                Button(item.checkboxEnabled ? "Hide checkbox" : "Show checkbox") {
-                    state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
-                }
-                Button("Add checkbox for children") {
-                    state.enableCheckboxForChildren(id: item.id)
-                }
-                .disabled(!hasChildren)
+            // Text style popover: style rows plus checkbox actions.
+            Button {
+                showTextStyle.toggle()
             } label: {
-                Image(systemName: "textformat.size")
+                NestedMenuTrigger(
+                    symbol: "textformat.size",
+                    tint: item.textStyle == NestedTextStyle.body ? .secondary : .accentColor
+                )
             }
-            .menuStyle(.borderlessButton)
-            .frame(width: 28, height: 28)
+            .buttonStyle(.borderless)
             .accessibilityLabel("Text style")
             .help("Text style")
+            .popover(isPresented: $showTextStyle, arrowEdge: .bottom) {
+                NestedTextStylePickerView(
+                    item: item,
+                    hasChildren: hasChildren,
+                    textStyles: textStyles,
+                    onStyle: { style in
+                        state.updateFormatting(
+                            id: item.id,
+                            style: style,
+                            textColor: item.textColor,
+                            background: item.backgroundColor
+                        )
+                    },
+                    onToggleCheckbox: {
+                        state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
+                    },
+                    onAddChildCheckboxes: {
+                        state.enableCheckboxForChildren(id: item.id)
+                    }
+                )
+            }
             // Text + background color in one popover (Text | Background side
             // by side). The popover stays open while picking so both colors
             // can be tuned in one pass; clicking outside dismisses.
@@ -766,32 +778,66 @@ struct NestedFormattingBar: View {
                 }
                 .frame(width: 300, height: 420)
             }
-            // Priority
-            NestedMenuButton(rows: {
-                TaskPriority.entries.map { p in
-                    NestedMenuRow.item(
-                        title: p.name,
-                        icon: nestedPriorityFlag(p),
-                        selected: p == item.priority
-                    ) {
-                        state.updatePriority(id: item.id, priority: p)
-                    }
-                }
-            }, label: {
+            // Priority popover.
+            Button {
+                showPriority.toggle()
+            } label: {
                 NestedMenuTrigger(
                     symbol: item.priority == TaskPriority.none ? "flag" : "flag.fill",
                     tint: priorityTint(item.priority)
                 )
-            })
+            }
+            .buttonStyle(.borderless)
             .accessibilityLabel("Priority")
             .help("Priority")
-            // Label
+            .popover(isPresented: $showPriority, arrowEdge: .bottom) {
+                NestedPriorityPickerView(item: item) { priority in
+                    state.updatePriority(id: item.id, priority: priority)
+                }
+            }
+            // Label popover.
             barBtn(
                 item.label?.isEmpty == false ? "bookmark.fill" : "bookmark",
                 tint: item.label?.isEmpty == false ? Color.accentColor : .secondary,
                 help: "Label"
             ) {
                 showLabel = true
+            }
+            .popover(isPresented: $showLabel, arrowEdge: .bottom) {
+                NestedLabelEditor(
+                    initialLabel: item.label,
+                    predefined: state.predefinedLabels,
+                    onSave: { label in
+                        state.updateLabel(id: item.id, label: label)
+                        showLabel = false
+                    },
+                    onClear: {
+                        state.updateLabel(id: item.id, label: nil)
+                        showLabel = false
+                    }
+                )
+            }
+            // Tags: multi-select popover; toggles stay open like Android's
+            // TagOptionMenu so several tags can be applied in one pass.
+            barBtn(
+                item.tags.isEmpty ? "tag" : "tag.fill",
+                tint: item.tags.isEmpty ? .secondary : Color.accentColor,
+                help: "Tags"
+            ) {
+                showTags = true
+            }
+            .popover(isPresented: $showTags, arrowEdge: .bottom) {
+                NestedTagPickerView(
+                    tags: state.availableTags,
+                    selectedTagIds: Set(item.tags.map(\.id)),
+                    onToggle: { tagId in
+                        var next = Set(item.tags.map(\.id))
+                        if !next.insert(tagId).inserted {
+                            next.remove(tagId)
+                        }
+                        state.setTags(id: item.id, tagIds: Array(next))
+                    }
+                )
             }
             // Dates
             barBtn(
@@ -842,21 +888,6 @@ struct NestedFormattingBar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(Color(nsColor: .windowBackgroundColor))
-        .sheet(isPresented: $showLabel) {
-            NestedLabelSheet(
-                initialLabel: item.label,
-                predefined: state.predefinedLabels,
-                onSave: { label in
-                    state.updateLabel(id: item.id, label: label)
-                    showLabel = false
-                },
-                onClear: {
-                    state.updateLabel(id: item.id, label: nil)
-                    showLabel = false
-                },
-                onCancel: { showLabel = false }
-            )
-        }
         .sheet(isPresented: $showCalloutTitle) {
             NestedCalloutTitleSheet(
                 initialTitle: item.calloutTitle,
@@ -952,6 +983,8 @@ struct NestedDateRangePopover: View {
         .padding()
         .frame(width: 240)
         .onAppear { resetDraft() }
+        .focusable(false)
+        .focusEffectDisabled()
     }
 
     /// Re-seeds the draft when SwiftUI reuses the popover content for a new
@@ -1370,13 +1403,139 @@ struct NestedColorPickerView: View {
     }
 }
 
-// MARK: - Label sheet
+// MARK: - Text style and priority pickers
 
-struct NestedLabelSheet: View {
+/// Text style rows plus checkbox actions for the selected row. Replaces the
+/// former `Menu` so the popover can use the same checkmark rows as the other
+/// formatting pickers.
+struct NestedTextStylePickerView: View {
+    let item: NestedListItem
+    let hasChildren: Bool
+    let textStyles: [NestedTextStyle]
+    let onStyle: (NestedTextStyle) -> Void
+    let onToggleCheckbox: () -> Void
+    let onAddChildCheckboxes: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            NestedPickerHeader(title: "Text style")
+            ForEach(textStyles, id: \.self) { style in
+                NestedPickerRow(title: style.name, selected: style == item.textStyle) {
+                    onStyle(style)
+                }
+            }
+            Divider()
+                .padding(.vertical, 4)
+            NestedPickerHeader(title: "Checkbox")
+            NestedPickerRow(
+                title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
+                selected: item.checkboxEnabled
+            ) {
+                onToggleCheckbox()
+            }
+            NestedPickerRow(title: "Add checkbox for children", selected: false) {
+                onAddChildCheckboxes()
+            }
+            .disabled(!hasChildren)
+            .opacity(hasChildren ? 1 : 0.4)
+        }
+        .padding(10)
+    }
+}
+
+/// Priority rows with the same tinted flags as the toolbar trigger.
+struct NestedPriorityPickerView: View {
+    let item: NestedListItem
+    let onPriority: (TaskPriority) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            NestedPickerHeader(title: "Priority")
+            ForEach(TaskPriority.entries, id: \.self) { priority in
+                NestedPickerRow(
+                    title: priority.name,
+                    icon: nestedPriorityFlag(priority),
+                    selected: priority == item.priority
+                ) {
+                    onPriority(priority)
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+// MARK: - Tag picker (multi-select popover)
+
+/// Tag chip grid for the selected row. Mirrors Android's `TagOptionMenu`:
+/// tapping a chip toggles it and leaves the popover open so several tags can
+/// be applied in one pass.
+struct NestedTagPickerView: View {
+    let tags: [TagItem]
+    let selectedTagIds: Set<String>
+    let onToggle: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NestedPickerHeader(title: "Tags")
+            if tags.isEmpty {
+                Text("No tags yet. Tags sync from Android.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(tags, id: \.id) { tag in
+                        let selected = selectedTagIds.contains(tag.id)
+                        let tagColor = Color(nestedHex: tag.color) ?? .accentColor
+                        Button {
+                            onToggle(tag.id)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "tag.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(tagColor)
+                                Text(tag.name)
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                                if selected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(tagColor)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(
+                                selected ? tagColor.opacity(0.15) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(
+                                        selected ? tagColor.opacity(0.55) : Color.secondary.opacity(0.25),
+                                        lineWidth: 1
+                                    )
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .help(tag.name)
+                        .accessibilityLabel(tag.name)
+                    }
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+// MARK: - Label editor (popover)
+
+struct NestedLabelEditor: View {
     let predefined: [String]
     let onSave: (String?) -> Void
     let onClear: () -> Void
-    let onCancel: () -> Void
 
     @State private var text: String
 
@@ -1384,13 +1543,11 @@ struct NestedLabelSheet: View {
         initialLabel: String?,
         predefined: [String],
         onSave: @escaping (String?) -> Void,
-        onClear: @escaping () -> Void,
-        onCancel: @escaping () -> Void
+        onClear: @escaping () -> Void
     ) {
         self.predefined = predefined
         self.onSave = onSave
         self.onClear = onClear
-        self.onCancel = onCancel
         _text = State(initialValue: initialLabel ?? "")
     }
 
@@ -1433,14 +1590,12 @@ struct NestedLabelSheet: View {
                 Button("Clear") { onClear() }
                     .foregroundStyle(.red)
                 Spacer()
-                Button("Cancel") { onCancel() }
-                    .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .padding(10)
+        .frame(minWidth: 260)
     }
 
     private func save() {

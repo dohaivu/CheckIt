@@ -59,11 +59,15 @@ internal fun NestedCalloutHeader(
     title: String,
     accent: Color,
     focusAlpha: Float,
-    placement: NestedCalloutTitlePlacement
+    placement: NestedCalloutTitlePlacement,
+    modifier: Modifier = Modifier
 ) {
+    val headerPadding = Modifier.padding(start = 2.dp)
     when (placement) {
         NestedCalloutTitlePlacement.Eyebrow -> Row(
-            modifier = Modifier.alpha(focusAlpha),
+            modifier = modifier
+                .then(headerPadding)
+                .alpha(focusAlpha),
             verticalAlignment = Alignment.CenterVertically
         ) {
             iconKey?.let { key ->
@@ -89,7 +93,7 @@ internal fun NestedCalloutHeader(
             val chipColor = accent.copy(alpha = 0.16f * focusAlpha)
                 .compositeOver(MaterialTheme.colorScheme.surface)
             Row(
-                modifier = Modifier
+                modifier = modifier
                     .height(NestedCalloutTabBadgeHeight)
                     .clip(chipShape)
                     .background(chipColor)
@@ -122,7 +126,9 @@ internal fun NestedCalloutHeader(
         }
 
         NestedCalloutTitlePlacement.Inline -> Row(
-            modifier = Modifier.alpha(focusAlpha),
+            modifier = modifier
+                .then(headerPadding)
+                .alpha(focusAlpha),
             verticalAlignment = Alignment.CenterVertically
         ) {
             iconKey?.let { key ->

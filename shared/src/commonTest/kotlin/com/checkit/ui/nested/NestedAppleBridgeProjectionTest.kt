@@ -324,4 +324,45 @@ class NestedAppleBridgeProjectionTest {
         assertEquals(listOf(0, 0, 1), rows.map { it.depth })
         assertEquals(listOf(false, true, false), rows.map { it.hasChildren })
     }
+
+    @Test
+    fun filterOutlineProjectionKeepsMarkedTodayFocusSubtree() {
+        val roots = listOf(
+            node(
+                "root",
+                children = listOf(
+                    node("focus", parentId = "root", children = listOf(node("child", parentId = "focus"))),
+                    node("other", parentId = "root")
+                )
+            )
+        )
+
+        val projection = NestedAppleBridge.filterOutlineProjection(
+            roots = roots,
+            todayFocusIds = listOf("focus"),
+            todayFocusOnly = true
+        )
+
+        val root = projection.roots.single()
+        assertEquals("root", root.item.id)
+        assertEquals(listOf("focus"), root.children.map { it.item.id })
+        assertEquals(listOf("child"), root.children.single().children.map { it.item.id })
+        assertEquals(listOf("root"), projection.contextIds)
+    }
+
+    @Test
+    fun workingTodayFocusKeepsCheckedMarkedRows() {
+        val roots = listOf(node("focus", checked = true))
+
+        val projection = NestedAppleBridge.filterOutlineProjection(
+            roots = roots,
+            workingOnly = true,
+            todayFocusIds = listOf("focus"),
+            todayFocusOnly = true
+        )
+
+        // Working + Today Focus must not silently drop a marked checked row:
+        // the explicit focus scope wins over Working's implicit Hide Checked.
+        assertEquals(listOf("focus"), projection.roots.map { it.item.id })
+    }
 }

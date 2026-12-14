@@ -269,6 +269,12 @@ private fun ReminderSettingsScreen(
                 )
             }
             item {
+                MyDayRemindersRow(
+                    enabled = state.myDayRemindersEnabled,
+                    onEnabledChange = viewModel::setMyDayRemindersEnabled
+                )
+            }
+            item {
                 CheckInReminderRow(
                     enabled = state.checkInEnabled,
                     idleThresholdMinutes = state.idleThresholdMinutes,
@@ -459,6 +465,19 @@ private fun ScheduleReminderRow(
     SwitchSettingsRow(
         title = "Schedule",
         subtitle = "Reminds when timed My Day items start",
+        enabled = enabled,
+        onEnabledChange = onEnabledChange
+    )
+}
+
+@Composable
+private fun MyDayRemindersRow(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit
+) {
+    SwitchSettingsRow(
+        title = "My Day reminders section",
+        subtitle = "Display goal & review reminder section in My Day",
         enabled = enabled,
         onEnabledChange = onEnabledChange
     )

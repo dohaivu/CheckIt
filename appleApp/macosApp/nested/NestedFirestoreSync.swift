@@ -21,6 +21,10 @@
 //  (NestedSyncDocument), sync topology (NestedSyncConfig), and merge rules
 //  stay single-sourced in shared Kotlin.
 //
+//  Tags are one-way Android -> macOS and sync independently from documents:
+//  the tag button force-pulls the cloud tag set through TagSyncBridge and
+//  never pushes tags. Android is the only tag writer.
+//
 
 import Foundation
 import Combine
@@ -41,6 +45,14 @@ struct NestedSyncUiState {
     var operation: Operation = .sync
 }
 
+/// Compact state for the standalone read-only tag mirror.
+struct TagSyncUiState {
+    enum Status { case idle, syncing, synced, offline, error }
+    var status: Status = .idle
+    var lastSyncedAt: Date?
+    var message: String?
+}
+
 @MainActor
 final class NestedFirestoreSync: ObservableObject {
     static let shared = NestedFirestoreSync()
@@ -58,16 +70,23 @@ final class NestedFirestoreSync: ObservableObject {
     }
 
     @Published private(set) var uiState = NestedSyncUiState()
+    @Published private(set) var tagUiState = TagSyncUiState()
 
     private let monitor = NWPathMonitor()
     private let monitorQueue = DispatchQueue(label: "checkit.nested-sync.network")
     private var online = true
     private var isSyncing = false
+    private var isTagSyncing = false
     private var started = false
 
     private func bridge() -> NestedSyncBridge {
         NestedAppleBridge.shared.ensureKoin()
         return NestedAppleBridge.shared.syncBridge()
+    }
+
+    private func tagBridge() -> TagSyncBridge {
+        NestedAppleBridge.shared.ensureKoin()
+        return NestedAppleBridge.shared.tagSyncBridge()
     }
 
     // MARK: - Lifecycle
@@ -91,6 +110,64 @@ final class NestedFirestoreSync: ObservableObject {
     func syncNow(documentId: String) {
         guard !documentId.isEmpty else { return }
         Task { await sync(documentId: documentId, isFullPull: true, operation: .sync) }
+    }
+
+    /// Force-pulls the read-only tag mirror. Independent from document sync.
+    func syncTagsNow() {
+        Task { await syncTags() }
+    }
+
+    // MARK: - Tag sync
+
+    private func syncTags() async {
+        guard !isTagSyncing else { return }
+        isTagSyncing = true
+        defer { isTagSyncing = false }
+
+        online = monitor.currentPath.status == .satisfied
+        guard isFirebaseConfigured() else {
+            tagUiState = TagSyncUiState(
+                status: .error,
+                lastSyncedAt: tagUiState.lastSyncedAt,
+                message: "Firebase not configured. Add GoogleService-Info.plist."
+            )
+            return
+        }
+        guard online else {
+            tagUiState = TagSyncUiState(status: .offline, lastSyncedAt: tagUiState.lastSyncedAt)
+            return
+        }
+
+        tagUiState = TagSyncUiState(status: .syncing, lastSyncedAt: tagUiState.lastSyncedAt)
+        do {
+            guard let userId = try await ensureUserId() else {
+                tagUiState = TagSyncUiState(
+                    status: .error,
+                    lastSyncedAt: tagUiState.lastSyncedAt,
+                    message: "Sign-in failed. Try again."
+                )
+                return
+            }
+            let db = Firestore.firestore(database: Self.config.DATABASE_ID)
+            let pulled = try await pullTags(db: db, userId: userId)
+            let tagWord = pulled == 1 ? "tag" : "tags"
+            tagUiState = TagSyncUiState(
+                status: .synced,
+                lastSyncedAt: Date(),
+                message: "Synced \(pulled) \(tagWord)"
+            )
+            print("[TagSync] pulled=\(pulled)")
+        } catch {
+            let message = !online
+                ? "You're offline. Changes are saved on this device."
+                : "Tag sync failed (\(error.localizedDescription)). Try again."
+            tagUiState = TagSyncUiState(
+                status: .error,
+                lastSyncedAt: tagUiState.lastSyncedAt,
+                message: message
+            )
+            print("[TagSync] \(message)")
+        }
     }
 
     // MARK: - Sync
@@ -394,6 +471,22 @@ final class NestedFirestoreSync: ObservableObject {
     }
 
     // MARK: - Steps
+
+    /// Force-pulls the cloud tag set into Room. macOS is read-only for tags:
+    /// local-only tags are hard-deleted, remote rows replace name/color/sort
+    /// order, and device-local usage recency is preserved by the shared
+    /// bridge. Invoked by the standalone tag sync button.
+    private func pullTags(db: Firestore, userId: String) async throws -> Int {
+        let tagsRef = db.collection(Self.config.USERS_COLLECTION).document(userId)
+            .collection(Self.config.TAGS_COLLECTION)
+        let snapshot = try await tagsRef.getDocuments()
+        var jsons: [String] = []
+        for doc in snapshot.documents {
+            guard let json = Self.jsonString(for: doc.data(), documentId: doc.documentID) else { continue }
+            jsons.append(json)
+        }
+        return try await bridgeReplaceTagsFromRemote(jsons: jsons)
+    }
 
     /// Pre-sync safety snapshot (full nested JSON, last 3 kept). Never
     /// throws: a snapshot must never break a sync.
@@ -777,6 +870,15 @@ final class NestedFirestoreSync: ObservableObject {
     private func bridgeApplyRemoteItems(jsons: [String]) async throws -> Int {
         try await withCheckedThrowingContinuation { cont in
             bridge().applyRemoteItemJsons(jsons: jsons) { applied, error in
+                if let error { cont.resume(throwing: error) }
+                else { cont.resume(returning: Int(truncating: applied ?? 0)) }
+            }
+        }
+    }
+
+    private func bridgeReplaceTagsFromRemote(jsons: [String]) async throws -> Int {
+        try await withCheckedThrowingContinuation { cont in
+            tagBridge().replaceTagsFromRemote(tagJsons: jsons) { applied, error in
                 if let error { cont.resume(throwing: error) }
                 else { cont.resume(returning: Int(truncating: applied ?? 0)) }
             }

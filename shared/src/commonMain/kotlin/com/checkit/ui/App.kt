@@ -495,6 +495,7 @@ fun CheckItApp(
                                     onDismiss = viewModels.task::dismissEditor,
                                     onSave = viewModels.task::saveEditor,
                                     onDelete = viewModels.task::deleteEditorItem,
+                                    onDeletePermanently = viewModels.task::permanentlyDeleteCurrentItem,
                                     onRestore = viewModels.task::restoreCurrentItem,
                                     onComplete = viewModels.task::completeCurrentItem,
                                     onReopen = viewModels.task::reopenCurrentItem,

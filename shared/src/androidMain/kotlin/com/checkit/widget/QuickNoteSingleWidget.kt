@@ -65,8 +65,9 @@ class QuickNoteSingleWidget : GlanceAppWidget(), KoinComponent {
         )
 
         provideContent {
-            val notes by observeQuickNotesForWidget(limit = 1).collectAsState(initial = emptyList())
+            val notes by observeQuickNotesForWidget(limit = Int.MAX_VALUE).collectAsState(initial = emptyList())
             val topNote = remember(notes) { notes.firstOrNull() }
+            val noteCount = notes.size
 
             GlanceTheme {
                 Row(
@@ -79,13 +80,33 @@ class QuickNoteSingleWidget : GlanceAppWidget(), KoinComponent {
                         .clickable(actionStartActivity<MainActivity>()),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        provider = ImageProvider(R.mipmap.ic_launcher),
-                        contentDescription = "App icon",
-                        modifier = GlanceModifier
-                            .size(56.dp)
-                            .cornerRadius(56.dp)
-                    )
+                    if (noteCount > 1) {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(56.dp)
+                                .cornerRadius(56.dp)
+                                .background(Color.White.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = noteCount.toString(),
+                                style = TextStyle(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = GlanceTheme.colors.onSurface
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        Image(
+                            provider = ImageProvider(R.mipmap.ic_launcher),
+                            contentDescription = "App icon",
+                            modifier = GlanceModifier
+                                .size(56.dp)
+                                .cornerRadius(56.dp)
+                        )
+                    }
                     Spacer(modifier = GlanceModifier.width(12.dp))
 
                     if (topNote != null) {

@@ -14,6 +14,11 @@ import com.checkit.domain.reflect.Period
 import kotlinx.coroutines.flow.Flow
 import kotlin.uuid.Uuid
 
+data class TaskSessionSummaryRow(
+    val doneSessions: Int,
+    val totalMinutes: Int
+)
+
 @Dao
 interface CheckItDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -248,10 +253,10 @@ interface CheckItDao {
     @Query("SELECT isPinned FROM note_list WHERE noteId = :noteId AND listId = :listId LIMIT 1")
     suspend fun noteIsPinnedInList(noteId: String, listId: String): Boolean
 
-    @Query("SELECT COALESCE(MAX(tl.sortOrder), -1) + 1 FROM task_list tl WHERE tl.listId = :listId")
+    @Query("SELECT COALESCE(MIN(tl.sortOrder), 0) - 1 FROM task_list tl WHERE tl.listId = :listId")
     suspend fun nextTaskSortOrder(listId: String): Int
 
-    @Query("SELECT COALESCE(MAX(nl.sortOrder), -1) + 1 FROM note_list nl WHERE nl.listId = :listId")
+    @Query("SELECT COALESCE(MIN(nl.sortOrder), 0) - 1 FROM note_list nl WHERE nl.listId = :listId")
     suspend fun nextNoteSortOrder(listId: String): Int
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM daily_plan_items WHERE dateEpochDays = :dateEpochDays")
@@ -274,6 +279,26 @@ interface CheckItDao {
 
     @Query("SELECT COUNT(*) FROM daily_plan_items WHERE deleted = 0 AND taskId = :taskId AND dateEpochDays = :dateEpochDays AND status = 'Done' AND id != :excludeItemId")
     suspend fun countDoneDailyPlanItemsForTaskOnDate(taskId: String, dateEpochDays: Int, excludeItemId: String): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) AS doneSessions,
+               COALESCE(SUM(
+                   CASE
+                       WHEN startTimeMinutes IS NOT NULL
+                            AND endTimeMinutes IS NOT NULL
+                            AND endTimeMinutes > startTimeMinutes
+                       THEN endTimeMinutes - startTimeMinutes
+                       ELSE 0
+                   END
+               ), 0) AS totalMinutes
+        FROM daily_plan_items
+        WHERE deleted = 0
+          AND taskId = :taskId
+          AND status = 'Done'
+        """
+    )
+    fun observeTaskSessionSummary(taskId: String): Flow<TaskSessionSummaryRow>
 
     @Query("SELECT tagId FROM daily_plan_item_tags WHERE itemId = :itemId")
     suspend fun tagIdsForItem(itemId: String): List<String>
@@ -419,6 +444,9 @@ interface CheckItDao {
 
     @Query("UPDATE tasks SET trashedAtMillis = NULL, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :taskId")
     suspend fun restoreTask(taskId: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM tasks WHERE id = :taskId AND trashedAtMillis IS NOT NULL")
+    suspend fun permanentlyDeleteTask(taskId: String)
 
     @Transaction
     suspend fun replaceTaskSubTasks(taskId: String, subtasks: List<SubTaskWriteInput>) {
@@ -1111,6 +1139,9 @@ interface CheckItDao {
     @Query("UPDATE notes SET trashedAtMillis = NULL, editedAtMillis = :editedAtMillis, dirty = 1 WHERE id = :noteId")
     suspend fun restoreNote(noteId: String, editedAtMillis: Long)
 
+    @Query("DELETE FROM notes WHERE id = :noteId AND trashedAtMillis IS NOT NULL")
+    suspend fun permanentlyDeleteNote(noteId: String)
+
     // ---------------- Nested Documents ----------------
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -1597,6 +1628,34 @@ interface CheckItDao {
 
     @Query("UPDATE tags SET dirty = 0 WHERE id IN (:ids) AND updatedAtMillis <= :maxUpdatedAt")
     suspend fun markTagsClean(ids: List<String>, maxUpdatedAt: Long)
+
+    /**
+     * Update-or-insert for a tag force pull. Upsert must be used instead of
+     * the REPLACE inserts above: REPLACE is DELETE + INSERT and would cascade
+     * away every tag link (nested items, tasks, notes, …).
+     */
+    @Upsert
+    suspend fun upsertTags(rows: List<TagEntity>)
+
+    /**
+     * Parks every remaining tag name on a unique placeholder so a force pull
+     * can swap names without tripping the unique name index mid-update.
+     */
+    @Query("UPDATE tags SET name = '__tag_sync__' || id")
+    suspend fun tempTagNames()
+
+    /**
+     * Replaces the local tag set with the cloud copy (macOS force pull):
+     * delete local tags absent remotely, park remaining names, then upsert
+     * the remote rows. Runs in one transaction so observers never see a
+     * half-applied set.
+     */
+    @Transaction
+    suspend fun replaceTagsFromRemote(rows: List<TagEntity>, deleteIds: List<String>) {
+        if (deleteIds.isNotEmpty()) hardDeleteTags(deleteIds)
+        tempTagNames()
+        if (rows.isNotEmpty()) upsertTags(rows)
+    }
 
     @Query("SELECT * FROM tags WHERE deleted = 1 AND dirty = 0 AND updatedAtMillis <= :cutoff ORDER BY updatedAtMillis ASC")
     suspend fun getPurgeableTagTombstones(cutoff: Long): List<TagEntity>
