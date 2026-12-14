@@ -268,6 +268,7 @@ struct NestedRowView: View, Equatable {
     /// every visible row.
     let state: NestedEditorState
     let row: NestedRow
+    let searchHighlight: NestedSearchHighlight?
     let isEditing: Bool
     let isSelected: Bool
     let noteLineLimit: Int
@@ -288,7 +289,7 @@ struct NestedRowView: View, Equatable {
         let base: AttributedString = item.text.isEmpty
             ? AttributedString("Untitled item")
             : renderInlineMarkdown(item.text)
-        guard let highlight = row.searchHighlight else { return base }
+        guard let highlight = searchHighlight else { return base }
         return base.applyingSearchHighlight(query: highlight.query, isCurrent: highlight.isCurrent)
     }
 
@@ -1088,6 +1089,7 @@ struct NestedRowView: View, Equatable {
     static func == (lhs: NestedRowView, rhs: NestedRowView) -> Bool {
         lhs.state === rhs.state
             && lhs.row == rhs.row
+            && lhs.searchHighlight == rhs.searchHighlight
             && lhs.isEditing == rhs.isEditing
             && lhs.isSelected == rhs.isSelected
             && lhs.noteLineLimit == rhs.noteLineLimit

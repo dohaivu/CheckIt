@@ -12,7 +12,7 @@ import Shared
 /// used to open a sheet reveal this pane instead, and the sheets stay
 /// reachable via ⌥N/⌥D and the row context menu.
 struct NestedInspectorPane: View {
-    @ObservedObject var state: NestedEditorState
+    @Bindable var state: NestedEditorState
 
     @StateObject private var detailsDraft = NestedDetailsDraft()
     @State private var loadedDetailsId: String? = nil

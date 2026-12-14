@@ -111,7 +111,7 @@ struct NestedNoteEditor: View {
 // MARK: - Note sheet
 
 struct NestedNoteSheet: View {
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
     /// ⌃N opens the sheet in read-only preview instead of the editor.
     var startsInPreview: Bool = false
@@ -297,7 +297,7 @@ final class NestedDetailsDraft: ObservableObject {
 /// form backs both the sheet and the inspector.
 struct NestedDetailsForm: View {
     @ObservedObject var draft: NestedDetailsDraft
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
 
     var body: some View {
@@ -305,7 +305,7 @@ struct NestedDetailsForm: View {
         let children = node?.children ?? []
         let isLeaf = children.isEmpty
         let directChildCount = children.count
-        let totalChildCount = totalDescendants(of: node)
+        let totalChildCount = state.descendantCount(for: item.id)
         let summary = state.summary(for: item.id)
         let doneTaskCount = summary?.doneTaskCount ?? 0
         let totalTaskCount = summary?.totalTaskCount ?? 0
@@ -480,13 +480,6 @@ struct NestedDetailsForm: View {
         .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private func totalDescendants(of node: NestedItemNode?) -> Int {
-        guard let node else { return 0 }
-        var count = node.children.count
-        for child in node.children { count += totalDescendants(of: child) }
-        return count
-    }
-
     @ViewBuilder
     private func unitPicker(for metric: Binding<NestedMetricDraft>) -> some View {
         Picker("", selection: Binding(
@@ -510,7 +503,7 @@ struct NestedDetailsForm: View {
 // MARK: - Details sheet
 
 struct NestedDetailsSheet: View {
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
     @Environment(\.dismiss) private var dismiss
     @StateObject private var draft = NestedDetailsDraft()
@@ -544,7 +537,7 @@ struct NestedDetailsSheet: View {
 // MARK: - Formatting bar (selected row)
 
 struct NestedFormattingBar: View {
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
 
     @State private var showDates = false

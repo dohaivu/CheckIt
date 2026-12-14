@@ -18,9 +18,11 @@ import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.FocusRow
+import com.checkit.domain.nested.EffectiveRowVisuals
 import com.checkit.domain.nested.NestedDatePreset
 import com.checkit.domain.nested.NestedDateWindow
 import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.nested.formatNestedNumber
 import com.checkit.domain.nested.buildNestedFocusRows
 import com.checkit.domain.nested.NestedFocusSource
 import com.checkit.domain.nested.moveDestinations
@@ -806,6 +808,14 @@ class NestedAppleHelper(
     fun summaryFor(tree: NestedDocumentTree, itemId: String): NestedMetricSummary =
         tree.metricSummaryById[itemId] ?: NestedMetricSummary()
 
+    /**
+     * Batched presentation data for the outline rows with [itemIds], in the
+     * same order. One bridge call replaces per-row summary, visuals, and
+     * numbering calls while Swift flattens the visible tree.
+     */
+    fun rowDataFor(tree: NestedDocumentTree, itemIds: List<String>): List<NestedAppleRowData> =
+        nestedRowDataFor(tree, itemIds)
+
     fun findItem(tree: NestedDocumentTree, itemId: String): NestedListItem? =
         tree.itemById[itemId]
 
@@ -851,6 +861,51 @@ class NestedAppleHelper(
 
     fun close() {
         scope.cancel()
+    }
+}
+
+/**
+ * Precomputed outline-row presentation data bundled for Swift.
+ */
+class NestedAppleRowData internal constructor(
+    val summary: NestedMetricSummary,
+    val summaryRenderKey: String,
+    val visuals: EffectiveRowVisuals,
+    val numberText: String?
+)
+
+internal fun nestedRowDataFor(
+    tree: NestedDocumentTree,
+    itemIds: List<String>
+): List<NestedAppleRowData> {
+    if (itemIds.isEmpty()) return emptyList()
+    val summaries = tree.metricSummaryById
+    return itemIds.map { itemId ->
+        val node = tree.nodeById.getValue(itemId)
+        val item = node.item
+        val summary = summaries[itemId] ?: NestedMetricSummary()
+        val numberingStyle = item.parentId
+            ?.let { tree.nodeById[it]?.item?.numberingStyle }
+            ?: tree.document.numberingStyle
+        val numberText = if (item.guideDot == null && numberingStyle != NestedNumberingStyle.None) {
+            formatNestedNumber(
+                style = numberingStyle,
+                ordinal = node.ordinal,
+                ancestorOrdinals = if (numberingStyle == NestedNumberingStyle.Legal) {
+                    tree.ancestorOrdinals(itemId)
+                } else {
+                    emptyList()
+                }
+            )
+        } else {
+            null
+        }
+        NestedAppleRowData(
+            summary = summary,
+            summaryRenderKey = "${summary.doneTaskCount}|${summary.totalTaskCount}|${summary.trackedMinutes}",
+            visuals = item.resolveVisuals(),
+            numberText = numberText
+        )
     }
 }
 

@@ -1,7 +1,10 @@
 package com.checkit.ui.nested
 
+import com.checkit.domain.nested.NestedDocument
+import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.TaskPriority
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -364,5 +367,51 @@ class NestedAppleBridgeProjectionTest {
         // Working + Today Focus must not silently drop a marked checked row:
         // the explicit focus scope wins over Working's implicit Hide Checked.
         assertEquals(listOf("focus"), projection.roots.map { it.item.id })
+    }
+
+    @Test
+    fun rowDataForBatchesSummaryVisualsAndNumbering() {
+        val rootItem = NestedListItem(
+            id = "root",
+            documentId = "doc-1",
+            position = 0,
+            text = "Root",
+            numberingStyle = NestedNumberingStyle.Legal,
+            createdAtMillis = 0L,
+            updatedAtMillis = 0L
+        )
+        val childItem = NestedListItem(
+            id = "child",
+            documentId = "doc-1",
+            parentId = "root",
+            position = 0,
+            text = "Child",
+            checkboxEnabled = true,
+            checked = true,
+            actualMinutes = 5,
+            createdAtMillis = 0L,
+            updatedAtMillis = 0L
+        )
+        val childNode = NestedItemNode(item = childItem, ordinal = 2)
+        val rootNode = NestedItemNode(item = rootItem, children = listOf(childNode), ordinal = 1)
+        val tree = NestedDocumentTree(
+            document = NestedDocument(
+                id = "doc-1",
+                title = "Doc",
+                createdAtMillis = 0L,
+                updatedAtMillis = 0L
+            ),
+            rootNodes = listOf(rootNode)
+        )
+
+        val rows = nestedRowDataFor(tree, listOf("child", "root"))
+
+        assertEquals(2, rows.size)
+        assertEquals("1.2", rows[0].numberText)
+        assertEquals("0|0|5", rows[0].summaryRenderKey)
+        assertNull(rows[1].numberText)
+        assertEquals(1, rows[1].summary.doneTaskCount)
+        assertEquals(1, rows[1].summary.totalTaskCount)
+        assertEquals(5, rows[1].summary.trackedMinutes)
     }
 }
