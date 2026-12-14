@@ -46,7 +46,7 @@ paging = "3.5.3"
 glance = "1.2.0"
 google-services-plugin = "4.6.0"
 firebase-crashlytics-plugin = "3.0.8"
-firebase-bom = "35.2.0"
+firebase-bom = "35.3.0"
 play-services-auth = "22.0.0"
 
 [libraries]

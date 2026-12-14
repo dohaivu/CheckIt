@@ -950,6 +950,7 @@ struct NestedRowView: View, Equatable {
                 HStack(spacing: 6) {
                     if let date = dateLabel {
                         Label(date.text, systemImage: "calendar")
+                            .labelIconToTitleSpacing(2)
                             .font(.caption)
                             .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
                     }
