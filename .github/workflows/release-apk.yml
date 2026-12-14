@@ -194,14 +194,54 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           VERSION_NAME: ${{ steps.release.outputs.version_name }}
         run: |
-          NOTES="$(printf 'Android APK release for CheckIt %s.\n\nSHA-256: %s' "$VERSION_NAME" "$APK_SHA256")"
+          MARKER="<!-- apk-release -->"
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          CURRENT_BODY="$RUNNER_TEMP/current-body.md"
+          EXISTING_NOTES="$RUNNER_TEMP/existing-notes.md"
+
+          # The generated section is delimited by MARKER so reruns refresh it in
+          # place instead of stacking duplicate APK/SHA blocks.
+          {
+            echo "$MARKER"
+            echo
+            printf 'Android APK release for CheckIt %s.\n\nSHA-256: %s\n' "$VERSION_NAME" "$APK_SHA256"
+          } > "$NOTES_FILE"
 
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
-            gh release edit "$TAG" --notes "$NOTES"
+
+            # Preserve hand-written notes (e.g. release highlights) above the
+            # generated section; only the generated section is rewritten.
+            gh release view "$TAG" --json body -q .body > "$CURRENT_BODY"
+            # Cut at the marker, or at a pre-marker generated block so older
+            # releases are not left with two APK/SHA sections after a rerun.
+            awk -v marker="$MARKER" '
+              index($0, marker) { exit }
+              /^Android APK release for CheckIt / { exit }
+              { lines[NR] = $0 }
+              END {
+                last = NR
+                while (last > 0 && lines[last] ~ /^[[:space:]]*$/) last--
+                # Drop a trailing separator so reruns do not stack "---" rules.
+                while (last > 0 && lines[last] ~ /^-{3,}[[:space:]]*$/) {
+                  last--
+                  while (last > 0 && lines[last] ~ /^[[:space:]]*$/) last--
+                }
+                for (i = 1; i <= last; i++) print lines[i]
+              }
+            ' "$CURRENT_BODY" > "$EXISTING_NOTES"
+
+            if grep -q '[^[:space:]]' "$EXISTING_NOTES"; then
+              { cat "$EXISTING_NOTES"; printf '\n\n---\n\n'; cat "$NOTES_FILE"; } > "$BODY_FILE"
+            else
+              cp "$NOTES_FILE" "$BODY_FILE"
+            fi
+
+            gh release edit "$TAG" --notes-file "$BODY_FILE"
           else
             gh release create "$TAG" "$APK_FILE" \
               --title "$TAG" \
               --verify-tag \
-              --notes "$NOTES"
+              --notes-file "$NOTES_FILE"
           fi
