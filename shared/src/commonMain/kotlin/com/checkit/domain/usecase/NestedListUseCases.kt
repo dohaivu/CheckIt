@@ -26,6 +26,7 @@ import com.checkit.domain.nested.captureNestedSubtree
 import com.checkit.domain.nested.earliestDateEpochDay
 import com.checkit.domain.nested.planNestedItemDuplicate
 import com.checkit.domain.nested.planNestedItemsDuplicate
+import com.checkit.domain.nested.sortNestedChildren
 import com.checkit.domain.nested.indentNestedItems
 import com.checkit.domain.nested.outdentNestedItems
 import com.checkit.domain.nested.moveNestedItemsBy
@@ -168,8 +169,16 @@ class PasteNestedSubtreeUseCase(
         parentId: String?,
         currentItems: List<NestedListItem>,
         dateOffsetDays: Int = 0
-    ): Int {
-        val clip = clipboard.clip.value ?: return 0
+    ): Int = insert(documentId, parentId, currentItems, dateOffsetDays).size
+
+    /** Inserts the clipboard and returns all inserted rows in pre-order. */
+    suspend fun insert(
+        documentId: String,
+        parentId: String?,
+        currentItems: List<NestedListItem>,
+        dateOffsetDays: Int = 0
+    ): List<NestedListItem> {
+        val clip = clipboard.clip.value ?: return emptyList()
         val startPosition = currentItems
             .filter { it.parentId == parentId }
             .maxOfOrNull { it.position }
@@ -184,9 +193,9 @@ class PasteNestedSubtreeUseCase(
             newId = { Uuid.random().toString() },
             dateOffsetDays = dateOffsetDays
         )
-        if (items.isEmpty()) return 0
+        if (items.isEmpty()) return emptyList()
         repository.addNestedSubtree(documentId, items)
-        return items.size
+        return items
     }
 }
 
@@ -250,8 +259,16 @@ class InsertNestedOutlineUseCase(
         parentId: String?,
         rows: List<NestedPastedItem>,
         currentItems: List<NestedListItem>
-    ): Int {
-        if (rows.isEmpty()) return 0
+    ): Int = insert(documentId, parentId, rows, currentItems).size
+
+    /** Inserts parsed rows and returns them in pre-order. */
+    suspend fun insert(
+        documentId: String,
+        parentId: String?,
+        rows: List<NestedPastedItem>,
+        currentItems: List<NestedListItem>
+    ): List<NestedListItem> {
+        if (rows.isEmpty()) return emptyList()
         val startPosition = currentItems
             .filter { it.parentId == parentId }
             .maxOfOrNull { it.position }
@@ -265,9 +282,9 @@ class InsertNestedOutlineUseCase(
             nowMillis = Clock.System.now().toEpochMilliseconds(),
             newId = { Uuid.random().toString() }
         )
-        if (items.isEmpty()) return 0
+        if (items.isEmpty()) return emptyList()
         repository.addNestedSubtree(documentId, items)
-        return items.size
+        return items
     }
 }
 
@@ -344,7 +361,7 @@ class DuplicateNestedItemUseCase(
     ): List<String> {
         val plan = planNestedItemsDuplicate(
             items = items,
-            selectedIds = itemIds,
+            selectedIds = itemIds.toList(),
             newId = { Uuid.random().toString() },
             nowMillis = Clock.System.now().toEpochMilliseconds(),
             dateOffsetDays = dateOffsetDays,
@@ -653,28 +670,28 @@ class MoveNestedItemsUseCase(
         moveNestedItemsBy(items, listOf(itemId), 1)
 
     fun indentMany(items: List<NestedListItem>, itemIds: Collection<String>): List<NestedItemMove> =
-        indentNestedItems(items, itemIds)
+        indentNestedItems(items, itemIds.toList())
 
     fun outdentMany(items: List<NestedListItem>, itemIds: Collection<String>): List<NestedItemMove> =
-        outdentNestedItems(items, itemIds)
+        outdentNestedItems(items, itemIds.toList())
 
     fun moveManyBy(
         items: List<NestedListItem>,
         itemIds: Collection<String>,
         delta: Int
-    ): List<NestedItemMove> = moveNestedItemsBy(items, itemIds, delta)
+    ): List<NestedItemMove> = moveNestedItemsBy(items, itemIds.toList(), delta)
 
     fun moveManyToEdge(
         items: List<NestedListItem>,
         itemIds: Collection<String>,
         first: Boolean
-    ): List<NestedItemMove> = moveNestedItemsToEdge(items, itemIds, first)
+    ): List<NestedItemMove> = moveNestedItemsToEdge(items, itemIds.toList(), first)
 
     fun moveManyUnder(
         items: List<NestedListItem>,
         itemIds: Collection<String>,
         destinationId: String
-    ): List<NestedItemMove> = moveNestedItemsUnder(items, itemIds, destinationId)
+    ): List<NestedItemMove> = moveNestedItemsUnder(items, itemIds.toList(), destinationId)
 
     /**
      * Sorts the children of [parentId] by [order] and renormalizes the group
@@ -686,18 +703,7 @@ class MoveNestedItemsUseCase(
         items: List<NestedListItem>,
         parentId: String?,
         order: NestedSortOrder
-    ): List<NestedItemMove> {
-        val siblings = siblingsOf(items, parentId)
-        if (siblings.size < 2) return emptyList()
-        val comparator = when (order) {
-            NestedSortOrder.NameAsc -> compareBy<NestedListItem> { it.text.lowercase() }
-            NestedSortOrder.AddedDesc -> compareByDescending<NestedListItem> { it.createdAtMillis }
-            NestedSortOrder.CompletedDesc -> compareByDescending<NestedListItem> { it.completedAtMillis ?: Long.MIN_VALUE }
-            NestedSortOrder.UncheckedFirst -> compareBy<NestedListItem> { it.checked }
-            NestedSortOrder.PriorityDesc -> compareBy<NestedListItem> { it.priority.sortRank() }
-        }.thenBy { it.position }.thenBy { it.id }
-        return renormalizeGroup(siblings.sortedWith(comparator), parentId)
-    }
+    ): List<NestedItemMove> = sortNestedChildren(items, parentId, order.name)
 
     /**
      * Moves [itemId] to become the last child of [destinationId]. Empty when
@@ -775,6 +781,9 @@ class DeleteNestedItemsUseCase(
     private val repository: CheckItRepository
 ) {
     suspend operator fun invoke(itemIds: List<String>) = repository.deleteNestedItems(itemIds)
+
+    /** Restores soft-deleted rows and their descendants (structural undo). */
+    suspend fun restore(itemIds: List<String>) = repository.restoreNestedItems(itemIds)
 }
 
 /** Flattens a node forest back into a list of items (depth-first, pre-order). */

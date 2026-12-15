@@ -164,20 +164,29 @@ extension NestedEditorState {
             draft = nil
             return
         }
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
         helper.commitItem(
-            documentId: selectedDocId,
+            documentId: docId,
             anchorId: d.anchorId,
             parentId: d.parentId,
             text: text
         ) { [weak self] newId in
             guard let self else { return }
             if newId.isEmpty { self.draft = nil; return }
+            let after = NestedSelectionSnapshot(ids: [newId], active: newId)
+            self.recordHistory(
+                documentId: docId,
+                action: .insert(rootIds: [newId]),
+                before: before,
+                after: after
+            )
             if thenContinue {
-                self.selectedId = newId
+                self.setSelection([newId], active: newId)
                 self.draft = NestedDraft(anchorId: newId, parentId: d.parentId, depth: d.depth, text: "")
             } else {
                 self.draft = nil
-                self.selectedId = newId
+                self.setSelection([newId], active: newId)
             }
         }
     }
@@ -199,26 +208,42 @@ extension NestedEditorState {
 
     func indentSelected() {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        helper.indentItems(documentId: selectedDocId, itemIds: ids)
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.indentNestedItems(items: tree.flatItems, selectedIds: ids)
+        )
     }
 
     func outdentSelected() {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        helper.outdentItems(documentId: selectedDocId, itemIds: ids)
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.outdentNestedItems(items: tree.flatItems, selectedIds: ids)
+        )
     }
 
     func moveSelectedUp() {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        helper.moveItemsUp(documentId: selectedDocId, itemIds: ids)
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.moveNestedItemsBy(
+                items: tree.flatItems,
+                selectedIds: ids,
+                delta: -1
+            )
+        )
     }
 
     func moveSelectedDown() {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        helper.moveItemsDown(documentId: selectedDocId, itemIds: ids)
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.moveNestedItemsBy(
+                items: tree.flatItems,
+                selectedIds: ids,
+                delta: 1
+            )
+        )
     }
 
     /// Moves the selection to the first slot of its sibling group. Same-parent
@@ -254,12 +279,14 @@ extension NestedEditorState {
 
     func moveSelectedToEdge(first: Bool) {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        if first {
-            helper.moveItemsToTop(documentId: selectedDocId, itemIds: ids)
-        } else {
-            helper.moveItemsToBottom(documentId: selectedDocId, itemIds: ids)
-        }
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.moveNestedItemsToEdge(
+                items: tree.flatItems,
+                selectedIds: ids,
+                first: first
+            )
+        )
     }
 
     /// Selection's 0-based slot plus the size of its sibling group.
@@ -274,8 +301,14 @@ extension NestedEditorState {
     }
 
     func sortChildrenOfSelected(order: String) {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.sortChildren(documentId: selectedDocId, parentId: id, orderName: order)
+        guard let id = selectedId, !selectedDocId.isEmpty, let tree else { return }
+        applyUndoableMoves(
+            moves: NestedBatchKt.sortNestedChildren(
+                items: tree.flatItems,
+                parentId: id,
+                orderName: order
+            )
+        )
     }
 
     func moveDestinationsForSelected() -> MoveDestinations? {
@@ -290,8 +323,16 @@ extension NestedEditorState {
 
     func moveSelectedUnder(destinationId: String) {
         let ids = structuralSelectionIds()
-        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
-        helper.moveItemsUnder(documentId: selectedDocId, itemIds: ids, destinationId: destinationId)
+        guard !ids.isEmpty, !selectedDocId.isEmpty, let tree else { return }
+        let moves = NestedBatchKt.moveNestedItemsUnder(
+            items: tree.flatItems,
+            selectedIds: ids,
+            destinationId: destinationId
+        )
+        guard !moves.isEmpty else { return }
+        let expand = indexById[destinationId]?.item.collapsed == true
+        applyUndoableMoves(moves: moves)
+        if expand { helper.toggleCollapsed(itemId: destinationId) }
     }
 
     func toggleCollapse(id: String) { helper.toggleCollapsed(itemId: id) }
@@ -323,7 +364,11 @@ extension NestedEditorState {
     func confirmDeleteSelected() {
         let ids = structuralSelectionIds()
         guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
+        let after = NestedSelectionSnapshot(ids: [], active: nil)
         helper.deleteItemList(itemIds: ids)
+        recordHistory(documentId: docId, action: .delete(rootIds: ids), before: before, after: after)
         setSelection([], active: nil)
         editingId = nil
         draft = nil
@@ -345,10 +390,20 @@ extension NestedEditorState {
     /// so focus isn't stranded on an id that no longer exists.
     func deleteCheckedChildren(of id: String) {
         let ids = checkedChildren(of: id).map { $0.item.id }
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
+        let remaining = selectedIds.filter { sel in
+            !ids.contains { isDescendant(itemId: sel, of: $0) }
+        }
+        let active = selectedId.flatMap { activeId -> String? in
+            ids.contains { isDescendant(itemId: activeId, of: $0) } ? nil : activeId
+        }
+        let after = NestedSelectionSnapshot(ids: Set(remaining), active: active ?? remaining.first)
         helper.deleteItemList(itemIds: ids)
-        if let sel = selectedId, ids.contains(where: { isDescendant(itemId: sel, of: $0) }) {
-            selectedId = nil
+        recordHistory(documentId: docId, action: .delete(rootIds: ids), before: before, after: after)
+        if before.ids != after.ids || before.active != after.active {
+            setSelection(after.ids, active: after.active)
         }
         if let editing = editingId, ids.contains(where: { isDescendant(itemId: editing, of: $0) }) {
             editingId = nil

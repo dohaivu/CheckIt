@@ -69,9 +69,11 @@ extension NestedEditorState {
         if draft != nil { commitDraft(thenContinue: false) }
         let parent = selectedId ?? ""
         let today = Int32(nestedEpochDays(from: Date()))
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
         helper.insertTemplate(
             snapshotJson: template.snapshotJSON,
-            documentId: selectedDocId,
+            documentId: docId,
             parentId: parent,
             targetDateEpochDays: today
         ) { [weak self] newId in
@@ -80,7 +82,14 @@ extension NestedEditorState {
                 self.showToast("Couldn't insert template")
                 return
             }
-            self.selectedId = newId
+            let after = NestedSelectionSnapshot(ids: [newId], active: newId)
+            self.recordHistory(
+                documentId: docId,
+                action: .insert(rootIds: [newId]),
+                before: before,
+                after: after
+            )
+            self.setSelection(after.ids, active: after.active)
             self.showToast("Inserted “\(template.name)”")
         }
     }

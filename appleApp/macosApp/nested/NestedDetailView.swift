@@ -311,6 +311,19 @@ struct NestedDetailView: View {
         // on wide windows and lets it scroll from the left on narrow ones.
         return ScrollView(.horizontal) {
             HStack(spacing: 6) {
+                editorBtn(
+                    "Undo",
+                    system: "arrow.uturn.backward",
+                    help: "Undo (⌘Z)"
+                ) { state.undo() }
+                .disabled(!state.canUndo)
+                editorBtn(
+                    "Redo",
+                    system: "arrow.uturn.forward",
+                    help: "Redo (⇧⌘Z)"
+                ) { state.redo() }
+                .disabled(!state.canRedo)
+                barSeparator
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
@@ -1450,6 +1463,17 @@ struct NestedDetailView: View {
                       let id = state.selectedId
                 else { return .ignored }
                 state.startEdit(id: id)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("z"), KeyEquivalent("Z")]) { press in
+                guard press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil,
+                      !searchFocused, !goToFocused else { return .ignored }
+                if press.modifiers.contains(.shift) {
+                    state.redo()
+                } else {
+                    state.undo()
+                }
                 return .handled
             }
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in

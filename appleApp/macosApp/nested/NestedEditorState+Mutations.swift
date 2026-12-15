@@ -152,14 +152,23 @@ extension NestedEditorState {
             ids = [id]
         }
         guard !ids.isEmpty else { return }
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
         helper.duplicateItems(
-            documentId: selectedDocId,
+            documentId: docId,
             itemIds: ids,
             dateOffsetDays: Int32(dateOffsetDays),
             clearDates: clearDates
         ) { [weak self] newIds in
             guard let self, !newIds.isEmpty else { return }
-            self.setSelection(Set(newIds), active: newIds.first)
+            let after = NestedSelectionSnapshot(ids: Set(newIds), active: newIds.first)
+            self.recordHistory(
+                documentId: docId,
+                action: .insert(rootIds: newIds),
+                before: before,
+                after: after
+            )
+            self.setSelection(after.ids, active: after.active)
             self.showToast(newIds.count == 1 ? "Duplicated item" : "Duplicated \(newIds.count) items")
         }
     }

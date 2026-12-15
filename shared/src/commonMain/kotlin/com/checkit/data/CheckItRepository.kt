@@ -231,6 +231,7 @@ interface CheckItRepository {
     suspend fun toggleNestedItemCollapsed(itemId: String)
     suspend fun moveNestedItems(moves: List<NestedItemMove>)
     suspend fun deleteNestedItems(itemIds: List<String>)
+    suspend fun restoreNestedItems(itemIds: List<String>)
     suspend fun exportBackupJson(): String
     suspend fun importBackupJson(json: String)
     suspend fun exportNestedDocumentJson(documentId: String): String
@@ -1825,6 +1826,11 @@ class RoomCheckItRepository(
     override suspend fun deleteNestedItems(itemIds: List<String>) {
         if (itemIds.isEmpty()) return
         dao.deleteNestedItems(itemIds, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun restoreNestedItems(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        dao.restoreNestedItems(itemIds, Clock.System.now().toEpochMilliseconds())
     }
 
     override suspend fun exportNestedDocumentJson(documentId: String): String {

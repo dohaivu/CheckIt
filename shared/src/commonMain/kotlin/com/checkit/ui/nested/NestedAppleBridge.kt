@@ -181,6 +181,7 @@ class NestedAppleHelper(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val moveMutex = Mutex()
+    private val structureMutex = Mutex()
 
     /** Latest tree snapshot per observed document, for draft/move planning. */
     private val latestTrees = mutableMapOf<String, NestedDocumentTree>()
@@ -280,29 +281,29 @@ class NestedAppleHelper(
         documentId: String,
         parentId: String,
         text: String,
-        onDone: (Int) -> Unit,
+        onDone: (Int, List<String>) -> Unit,
     ) {
         val rows = parseNestedPastedOutline(text)
         val parent: String? = parentId.takeIf { it.isNotEmpty() }
         if (rows.isEmpty()) {
-            onDone(0)
+            onDone(0, emptyList())
             return
         }
         scope.launch {
-            val count = runCatching {
-                insertOutline(
+            val inserted = runCatching {
+                insertOutline.insert(
                     documentId = documentId,
                     parentId = parent,
                     rows = rows,
                     currentItems = latestTrees[documentId]?.flatItems.orEmpty()
                 )
-            }.getOrDefault(0)
-            if (count > 0 && parent != null &&
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null &&
                 latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
             ) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
-            onDone(count)
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
         }
     }
 
@@ -706,11 +707,30 @@ class NestedAppleHelper(
     }
 
     fun deleteItemList(itemIds: List<String>) {
-        scope.launch { runCatching { deleteItems(itemIds) } }
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { deleteItems(itemIds) } }
+        }
     }
 
     fun deleteSingleItem(itemId: String) {
-        scope.launch { runCatching { deleteItems(listOf(itemId)) } }
+        deleteItemList(listOf(itemId))
+    }
+
+    /** Restores soft-deleted rows for structural undo. */
+    fun restoreDeletedItems(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { deleteItems.restore(itemIds) } }
+        }
+    }
+
+    /** Applies precomputed structural moves; serialized with undo/redo. */
+    fun applyPrecomputedMoves(documentId: String, moves: List<com.checkit.domain.nested.NestedItemMove>) {
+        if (moves.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { moveItems(moves) } }
+        }
     }
 
     // --- Subtree clipboard ---
@@ -849,18 +869,18 @@ class NestedAppleHelper(
         documentId: String,
         parentId: String,
         dateOffsetDays: Int,
-        onDone: (Int) -> Unit
+        onDone: (Int, List<String>) -> Unit
     ) {
         scope.launch {
             val tree = latestTrees[documentId]
             val parent = parentId.takeIf { it.isNotEmpty() }
-            val count = runCatching {
-                pasteSubtreeUseCase(documentId, parent, tree?.flatItems.orEmpty(), dateOffsetDays)
-            }.getOrDefault(0)
-            if (count > 0 && parent != null && tree?.nodeById?.get(parent)?.item?.collapsed == true) {
+            val inserted = runCatching {
+                pasteSubtreeUseCase.insert(documentId, parent, tree?.flatItems.orEmpty(), dateOffsetDays)
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null && tree?.nodeById?.get(parent)?.item?.collapsed == true) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
-            onDone(count)
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
         }
     }
 

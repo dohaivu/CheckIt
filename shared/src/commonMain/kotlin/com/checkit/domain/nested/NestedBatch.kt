@@ -1,5 +1,7 @@
 package com.checkit.domain.nested
 
+import com.checkit.domain.TaskPriority
+
 /**
  * Drops selected ids that are descendants of another selected id. Structural
  * batch operations then act on each selected subtree root exactly once.
@@ -7,7 +9,7 @@ package com.checkit.domain.nested
  */
 fun normalizeNestedSelectionIds(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>
+    selectedIds: List<String>
 ): List<String> {
     if (selectedIds.isEmpty()) return emptyList()
     val wanted = selectedIds.toSet()
@@ -30,7 +32,7 @@ fun normalizeNestedSelectionIds(
  */
 fun moveNestedItemsBy(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>,
+    selectedIds: List<String>,
     delta: Int
 ): List<NestedItemMove> {
     if (delta == 0) return emptyList()
@@ -73,7 +75,7 @@ fun moveNestedItemsBy(
 /** Indents each selected sibling run under the previous sibling of its first item. */
 fun indentNestedItems(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>
+    selectedIds: List<String>
 ): List<NestedItemMove> {
     val selected = normalizeNestedSelectionIds(items, selectedIds)
     if (selected.isEmpty()) return emptyList()
@@ -98,7 +100,7 @@ fun indentNestedItems(
 /** Outdents selected items to sit directly after their parent. */
 fun outdentNestedItems(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>
+    selectedIds: List<String>
 ): List<NestedItemMove> {
     val selected = normalizeNestedSelectionIds(items, selectedIds)
     if (selected.isEmpty()) return emptyList()
@@ -120,10 +122,40 @@ fun outdentNestedItems(
     return nestedMovesFor(items, groups, byId)
 }
 
+/** Sorts the children of [parentId] by [orderName] (`NestedSortOrder` name). */
+fun sortNestedChildren(
+    items: List<NestedListItem>,
+    parentId: String?,
+    orderName: String
+): List<NestedItemMove> {
+    val order = runCatching { NestedSortOrder.valueOf(orderName) }.getOrNull() ?: return emptyList()
+    val siblings = items.filter { it.parentId == parentId }
+        .sortedWith(compareBy<NestedListItem> { it.position }.thenBy { it.id })
+    if (siblings.size < 2) return emptyList()
+    val comparator = when (order) {
+        NestedSortOrder.NameAsc -> compareBy<NestedListItem> { it.text.lowercase() }
+        NestedSortOrder.AddedDesc -> compareByDescending<NestedListItem> { it.createdAtMillis }
+        NestedSortOrder.CompletedDesc -> compareByDescending<NestedListItem> { it.completedAtMillis ?: Long.MIN_VALUE }
+        NestedSortOrder.UncheckedFirst -> compareBy<NestedListItem> { it.checked }
+        NestedSortOrder.PriorityDesc -> compareBy<NestedListItem> { it.priority.sortRank() }
+    }.thenBy { it.position }.thenBy { it.id }
+    val ordered = siblings.sortedWith(comparator)
+    return ordered.mapIndexedNotNull { index, item ->
+        if (item.position != index) NestedItemMove(item.id, parentId, index) else null
+    }
+}
+
+private fun TaskPriority.sortRank(): Int = when (this) {
+    TaskPriority.High -> 0
+    TaskPriority.Medium -> 1
+    TaskPriority.Low -> 2
+    TaskPriority.None -> 3
+}
+
 /** Moves selected roots to the start or end of their sibling group as a block. */
 fun moveNestedItemsToEdge(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>,
+    selectedIds: List<String>,
     first: Boolean
 ): List<NestedItemMove> {
     val selected = normalizeNestedSelectionIds(items, selectedIds).toSet()
@@ -145,7 +177,7 @@ fun moveNestedItemsToEdge(
 /** Moves all selected roots under [destinationId], preserving their order. */
 fun moveNestedItemsUnder(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>,
+    selectedIds: List<String>,
     destinationId: String
 ): List<NestedItemMove> {
     val selected = normalizeNestedSelectionIds(items, selectedIds)
@@ -168,7 +200,7 @@ fun moveNestedItemsUnder(
  */
 fun moveNestedItemsToPosition(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>,
+    selectedIds: List<String>,
     newParentId: String?,
     newIndex: Int
 ): List<NestedItemMove> {
@@ -201,7 +233,7 @@ data class NestedDuplicatePlan(
  */
 fun planNestedItemsDuplicate(
     items: List<NestedListItem>,
-    selectedIds: Collection<String>,
+    selectedIds: List<String>,
     newId: () -> String,
     nowMillis: Long,
     dateOffsetDays: Int = 0,
@@ -243,7 +275,7 @@ fun planNestedItemsDuplicate(
 /** Multi-root clip preserving tree display order and removing selected descendants. */
 fun captureNestedSubtrees(
     tree: NestedDocumentTree,
-    itemIds: Collection<String>
+    itemIds: List<String>
 ): NestedSubtreeClip? {
     val ids = normalizeNestedSelectionIds(tree.flatItems, itemIds)
     if (ids.isEmpty()) return null

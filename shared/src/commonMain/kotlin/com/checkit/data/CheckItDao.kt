@@ -1473,6 +1473,17 @@ interface CheckItDao {
     @Query("UPDATE nested_list_items SET deleted = 1, updatedAtMillis = :nowMillis, dirty = 1 WHERE id IN (:itemIds)")
     suspend fun markNestedItemsDeleted(itemIds: List<String>, nowMillis: Long)
 
+    @Query("UPDATE nested_list_items SET deleted = 0, updatedAtMillis = :nowMillis, dirty = 1 WHERE id IN (:itemIds)")
+    suspend fun markNestedItemsRestored(itemIds: List<String>, nowMillis: Long)
+
+    @Transaction
+    suspend fun restoreNestedItems(itemIds: List<String>, nowMillis: Long) {
+        if (itemIds.isEmpty()) return
+        val ids = nestedSubtreeIds(itemIds)
+        if (ids.isEmpty()) return
+        markNestedItemsRestored(ids, nowMillis)
+    }
+
     @Query(
         "WITH RECURSIVE descendants(id) AS (" +
             "SELECT id FROM nested_list_items WHERE id IN (:itemIds) " +

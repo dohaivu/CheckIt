@@ -279,6 +279,11 @@ final class NestedEditorState {
     private(set) var todayFocusItems: [NestedListItem] = []
     /// True while `loadTodayFocus()` is restoring stored ids in init.
     @ObservationIgnored var isLoadingTodayFocus = false
+    /// Per-document structural undo/redo stacks, kept while the app is open.
+    @ObservationIgnored var undoStacks: [String: [NestedHistoryEntry]] = [:]
+    @ObservationIgnored var redoStacks: [String: [NestedHistoryEntry]] = [:]
+    var canUndo = false
+    var canRedo = false
     /// Coalesces derived-state recomputes when a command updates several
     /// observed properties at once (document switch, day change, etc.).
     @ObservationIgnored var batchDepth = 0
@@ -686,6 +691,7 @@ final class NestedEditorState {
             selectedDocId = id
             UserDefaults.standard.set(id, forKey: "nested.lastDoc")
         }
+        refreshHistoryAvailability()
         treeSub = helper.observeDocumentTree(documentId: id) { [weak self] tree in
             self?.replaceTree(tree)
         }
@@ -701,6 +707,7 @@ final class NestedEditorState {
             editingId = nil
             draft = nil
         }
+        refreshHistoryAvailability()
     }
 
     func createDocument(title: String) {
@@ -744,6 +751,9 @@ final class NestedEditorState {
 
     func deleteDocument(id: String) {
         helper.removeDocument(documentId: id)
+        undoStacks[id] = nil
+        redoStacks[id] = nil
+        refreshHistoryAvailability()
     }
 
     // MARK: - Tree traversal (local; mirrors flattenVisibleNodes)

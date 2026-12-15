@@ -53,7 +53,9 @@ extension NestedEditorState {
         // Zoom is a root-to-focus chain: if a cut root is in it, focus moves
         // back to that root's parent.
         let zoomCutIndex = zoomPath.firstIndex { ids.contains($0) }
-        helper.cutSubtrees(documentId: selectedDocId, itemIds: ids) { [weak self] count in
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
+        helper.cutSubtrees(documentId: docId, itemIds: ids) { [weak self] count in
             guard let self else { return }
             let cut = Int(truncating: count)
             guard cut > 0 else { return }
@@ -64,7 +66,14 @@ extension NestedEditorState {
             let active = self.selectedId.flatMap { id -> String? in
                 ids.contains { self.isDescendant(itemId: id, of: $0) } ? nil : id
             }
-            self.setSelection(Set(remaining), active: active ?? remaining.first)
+            let after = NestedSelectionSnapshot(ids: Set(remaining), active: active ?? remaining.first)
+            self.recordHistory(
+                documentId: docId,
+                action: .delete(rootIds: ids),
+                before: before,
+                after: after
+            )
+            self.setSelection(after.ids, active: after.active)
             if clearsDraft { self.draft = nil }
             if let index = zoomCutIndex {
                 self.zoomPath = Array(self.zoomPath.prefix(index))
@@ -78,14 +87,22 @@ extension NestedEditorState {
     func pasteSubtree(under parentId: String? = nil, dateOffsetDays: Int = 0) {
         guard !selectedDocId.isEmpty, hasSubtreeClipboard else { return }
         let target = parentId ?? selectedId ?? ""
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
         helper.pasteSubtree(
-            documentId: selectedDocId,
+            documentId: docId,
             parentId: target,
             dateOffsetDays: Int32(dateOffsetDays)
-        ) { [weak self] count in
+        ) { [weak self] count, rootIds in
             guard let self else { return }
             let pasted = Int(truncating: count)
             guard pasted > 0 else { return }
+            self.recordHistory(
+                documentId: docId,
+                action: .insert(rootIds: rootIds),
+                before: before,
+                after: before
+            )
             self.hasSubtreeClipboard = self.helper.canPasteSubtree()
             self.showToast(pasted == 1 ? "Pasted item" : "Pasted \(pasted) items")
         }
@@ -104,10 +121,18 @@ extension NestedEditorState {
         // Commit an open inline edit first so it is not lost when the tree
         // reloads with the new rows.
         commitEditing()
-        helper.addChildItems(documentId: selectedDocId, parentId: parentId, text: text) { [weak self] count in
+        let docId = selectedDocId
+        let before = currentSelectionSnapshot
+        helper.addChildItems(documentId: docId, parentId: parentId, text: text) { [weak self] count, rootIds in
             guard let self else { return }
             let added = Int(truncating: count)
             guard added > 0 else { return }
+            self.recordHistory(
+                documentId: docId,
+                action: .insert(rootIds: rootIds),
+                before: before,
+                after: before
+            )
             self.showToast(added == 1 ? "Added 1 item" : "Added \(added) items")
         }
     }

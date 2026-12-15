@@ -179,7 +179,8 @@ extension NestedEditorState {
     func executeDrop(target: NestedDropTarget, draggedId: String) {
         let ids = draggedSelectionIds(draggedId)
         guard !selectedDocId.isEmpty, !ids.isEmpty,
-              !ids.contains(target.parentId ?? "") else {
+              !ids.contains(target.parentId ?? ""),
+              let tree else {
             self.dropTarget = nil
             self.draggedId = nil
             return
@@ -191,25 +192,18 @@ extension NestedEditorState {
             return
         }
 
-        // Auto-expand parent if collapsed so the moved item is visible
-        if let targetPid = target.parentId, let parentNode = indexById[targetPid], parentNode.item.collapsed {
-            helper.toggleCollapsed(itemId: targetPid)
-        }
-
-        if ids.count == 1 {
-            helper.moveTo(
-                documentId: selectedDocId,
-                itemId: ids[0],
-                targetParentId: pid,
-                targetIndex: Int32(target.index)
-            )
-        } else {
-            helper.moveItemsTo(
-                documentId: selectedDocId,
-                itemIds: ids,
-                targetParentId: pid,
-                targetIndex: Int32(target.index)
-            )
+        let moves = NestedBatchKt.moveNestedItemsToPosition(
+            items: tree.flatItems,
+            selectedIds: ids,
+            newParentId: pid.isEmpty ? nil : pid,
+            newIndex: Int32(target.index)
+        )
+        if !moves.isEmpty {
+            // Auto-expand parent if collapsed so the moved item is visible
+            if let targetPid = target.parentId, let parentNode = indexById[targetPid], parentNode.item.collapsed {
+                helper.toggleCollapsed(itemId: targetPid)
+            }
+            applyUndoableMoves(moves: moves)
         }
         self.dropTarget = nil
         self.draggedId = nil
