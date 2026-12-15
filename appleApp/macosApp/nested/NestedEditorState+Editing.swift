@@ -10,10 +10,57 @@ import Shared
 extension NestedEditorState {
     // MARK: - Selection / editing
 
+    /// Applies a multi-selection and active row without the `selectedId`
+    /// observer collapsing it back to a single selection.
+    func setSelection(_ ids: Set<String>, active: String?) {
+        isApplyingSelection = true
+        if selectedIds != ids { selectedIds = ids }
+        if selectedId != active { selectedId = active }
+        isApplyingSelection = false
+    }
+
+    func clearSelection() {
+        draft = nil
+        editingId = nil
+        setSelection([], active: nil)
+    }
+
+    func isRowSelected(_ id: String) -> Bool {
+        selectedIds.contains(id)
+    }
+
     func select(id: String) {
         if draft != nil { draft = nil }
-        selectedId = (selectedId == id) ? nil : id
         editingId = nil
+        if selectedId == id && selectedIds == [id] {
+            setSelection([], active: nil)
+        } else {
+            setSelection([id], active: id)
+        }
+    }
+
+    /// Shift+click toggles only the clicked row. Active row stays on it even
+    /// when the toggle removes the last selected row so keyboard navigation
+    /// can continue from the same position.
+    func toggleSelection(id: String) {
+        guard visibleRowIndex(id) != nil else { return }
+        if draft != nil { draft = nil }
+        editingId = nil
+        var next = selectedIds
+        if next.contains(id) {
+            next.remove(id)
+        } else {
+            next.insert(id)
+        }
+        setSelection(next, active: id)
+    }
+
+    func handleRowClick(id: String, shift: Bool) {
+        if shift {
+            toggleSelection(id: id)
+        } else {
+            select(id: id)
+        }
     }
 
     /// Selects a Today Focus row without toggling an existing selection; used
@@ -21,7 +68,7 @@ extension NestedEditorState {
     func selectTodayFocusRow(id: String) {
         draft = nil
         editingId = nil
-        selectedId = id
+        setSelection([id], active: id)
     }
 
     func startEdit(id: String, text: String? = nil) {

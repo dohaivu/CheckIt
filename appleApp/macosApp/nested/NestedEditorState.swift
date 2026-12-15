@@ -246,8 +246,17 @@ final class NestedEditorState {
         didSet { requestVisibleRowsRecompute() }
     }
     var selectedId: String? = nil {
-        didSet { requestSelectionFocusRecompute() }
+        didSet {
+            requestSelectionFocusRecompute()
+            guard !isApplyingSelection, selectedId != oldValue else { return }
+            let single: Set<String> = selectedId.map { [$0] } ?? []
+            if selectedIds != single { selectedIds = single }
+        }
     }
+    /// Rows selected in the outline. `selectedId` remains the active/focus row;
+    /// with Shift selection it may be temporarily outside this set.
+    var selectedIds: Set<String> = []
+    @ObservationIgnored var isApplyingSelection = false
     /// Transient view mode: dim everything outside the selection branch.
     /// Not persisted; resets with the editor's lifetime.
     var focusSelectionEnabled: Bool = false {
@@ -881,6 +890,12 @@ final class NestedEditorState {
 
         rowIndexById = outIndexById
         rowSubtreeEnd = computeSubtreeEnds(out)
+        if !selectedIds.isEmpty {
+            let visibleSelection = selectedIds.filter { outIndexById[$0] != nil }
+            if visibleSelection.count != selectedIds.count {
+                setSelection(Set(visibleSelection), active: selectedId)
+            }
+        }
         visibleRows = out
         searchHighlights = makeSearchHighlights(
             query: query,
@@ -1255,6 +1270,7 @@ final class NestedEditorState {
             rowDataById = [:]
             descendantCountCache = [:]
             tree = nil
+            setSelection([], active: nil)
             searchTextCache.removeAll()
             requestVisibleRowsRecompute()
         }

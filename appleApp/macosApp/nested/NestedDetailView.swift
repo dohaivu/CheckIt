@@ -1154,7 +1154,7 @@ struct NestedDetailView: View {
                                 row: row,
                                 searchHighlight: state.searchHighlights[row.id],
                                 isEditing: state.editingId == row.id,
-                                isSelected: state.selectedId == row.id,
+                                isSelected: state.selectedIds.contains(row.id),
                                 noteLineLimit: state.noteLineLimit,
                                 focusTier: state.focusSnapshot.tier(for: row),
                                 selectionBranch: state.selectionBranch,
@@ -1189,7 +1189,10 @@ struct NestedDetailView: View {
                             if state.editingId != nil && state.editingId != row.id {
                                 state.commitEditing()
                             }
-                            state.select(id: row.id)
+                            state.handleRowClick(
+                                id: row.id,
+                                shift: NSEvent.modifierFlags.contains(.shift)
+                            )
                             focusedRow = row.id
                         }
                         .contextMenu {
@@ -1413,7 +1416,10 @@ struct NestedDetailView: View {
                 if press.modifiers.contains(.command) {
                     if press.key == .upArrow { state.moveSelectedUp() } else { state.moveSelectedDown() }
                 } else {
-                    state.moveSelection(by: press.key == .upArrow ? -1 : 1)
+                    state.moveSelection(
+                        by: press.key == .upArrow ? -1 : 1,
+                        extendSelection: press.modifiers.contains(.shift)
+                    )
                 }
                 return .handled
             }
@@ -1594,6 +1600,10 @@ struct NestedDetailView: View {
             .onKeyPress(.escape) {
                 if state.editingId != nil { state.cancelEdit(); return .handled }
                 if state.draft != nil { state.cancelDraft(); return .handled }
+                if !state.selectedIds.isEmpty || state.selectedId != nil {
+                    state.clearSelection()
+                    return .handled
+                }
                 return .ignored
             }
             .alert("Delete item?", isPresented: stateBinding.showDeleteConfirm) {

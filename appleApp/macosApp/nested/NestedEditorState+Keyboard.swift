@@ -10,7 +10,7 @@ import Shared
 extension NestedEditorState {
     // MARK: - Keyboard navigation
 
-    func moveSelection(by delta: Int) {
+    func moveSelection(by delta: Int, extendSelection: Bool = false) {
         // Key-press handlers can run inside SwiftUI's view-update cycle;
         // publishing synchronously warns ("within view updates") and is
         // undefined behavior, so hop a tick like the view's onChange
@@ -21,9 +21,24 @@ extension NestedEditorState {
             guard !rows.isEmpty else { return }
             if let id = self.selectedId, let idx = self.visibleRowIndex(id) {
                 let next = min(max(idx + delta, 0), rows.count - 1)
-                self.selectedId = rows[next].id
+                if extendSelection {
+                    if next != idx {
+                        let destinationId = rows[next].id
+                        var nextSelection = self.selectedIds
+                        if nextSelection.contains(destinationId) {
+                            nextSelection.remove(destinationId)
+                        } else {
+                            nextSelection.insert(destinationId)
+                        }
+                        self.setSelection(nextSelection, active: destinationId)
+                    }
+                } else {
+                    let destinationId = rows[next].id
+                    self.setSelection([destinationId], active: destinationId)
+                }
             } else {
-                self.selectedId = rows[delta > 0 ? 0 : rows.count - 1].id
+                let destinationId = rows[delta > 0 ? 0 : rows.count - 1].id
+                self.setSelection([destinationId], active: destinationId)
             }
             self.editingId = nil
             if self.draft != nil { self.draft = nil }
