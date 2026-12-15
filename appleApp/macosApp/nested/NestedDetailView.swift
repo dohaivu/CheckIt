@@ -1206,10 +1206,14 @@ struct NestedDetailView: View {
                             if state.editingId != nil && state.editingId != row.id {
                                 state.commitEditing()
                             }
-                            state.handleRowClick(
-                                id: row.id,
-                                shift: NSEvent.modifierFlags.contains(.shift)
-                            )
+                            if NSApp.currentEvent?.clickCount == 2 {
+                                state.startEdit(id: row.id, text: row.node.item.text)
+                            } else {
+                                state.handleRowClick(
+                                    id: row.id,
+                                    shift: NSEvent.modifierFlags.contains(.shift)
+                                )
+                            }
                             focusedRow = row.id
                         }
                         .contextMenu {

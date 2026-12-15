@@ -463,7 +463,6 @@ struct NestedRowView: View, Equatable {
                             .strikethrough(item.checked)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { state.startEdit(id: item.id) }
                     }
                 }
                 metadata.opacity(focusOpacity)
