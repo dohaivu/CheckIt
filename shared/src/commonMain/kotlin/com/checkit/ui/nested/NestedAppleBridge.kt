@@ -24,6 +24,9 @@ import com.checkit.domain.nested.NestedDateWindow
 import com.checkit.domain.nested.NestedRollingPreset
 import com.checkit.domain.nested.formatNestedNumber
 import com.checkit.domain.nested.buildNestedFocusRows
+import com.checkit.domain.nested.captureNestedSubtrees
+import com.checkit.domain.nested.moveNestedItemsToPosition
+import com.checkit.domain.nested.normalizeNestedSelectionIds
 import com.checkit.domain.nested.NestedFocusSource
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
@@ -616,6 +619,72 @@ class NestedAppleHelper(
         }
     }
 
+    fun indentItems(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.indentMany(items, itemIds) }
+    }
+
+    fun outdentItems(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.outdentMany(items, itemIds) }
+    }
+
+    fun moveItemsUp(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyBy(items, itemIds, -1) }
+    }
+
+    fun moveItemsDown(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyBy(items, itemIds, 1) }
+    }
+
+    fun moveItemsToTop(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyToEdge(items, itemIds, first = true) }
+    }
+
+    fun moveItemsToBottom(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyToEdge(items, itemIds, first = false) }
+    }
+
+    fun moveItemsTo(documentId: String, itemIds: List<String>, targetParentId: String, targetIndex: Int) {
+        applyMove(documentId) { items ->
+            moveNestedItemsToPosition(
+                items = items,
+                selectedIds = itemIds,
+                newParentId = targetParentId.takeIf { it.isNotEmpty() },
+                newIndex = targetIndex
+            )
+        }
+    }
+
+    /** Moves all [itemIds] under [destinationId], expanding it when collapsed. */
+    fun moveItemsUnder(documentId: String, itemIds: List<String>, destinationId: String) {
+        val expand = latestTrees[documentId]?.nodeById?.get(destinationId)?.item?.collapsed == true
+        applyMove(documentId) { items -> moveItems.moveManyUnder(items, itemIds, destinationId) }
+        if (expand) {
+            scope.launch { runCatching { toggleCollapsedUseCase(destinationId) } }
+        }
+    }
+
+    fun duplicateItems(
+        documentId: String,
+        itemIds: List<String>,
+        dateOffsetDays: Int = 0,
+        clearDates: Boolean = false,
+        onDone: (List<String>) -> Unit
+    ) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            val ids = runCatching {
+                duplicateItemUseCase.duplicateMany(
+                    items = items,
+                    itemIds = itemIds,
+                    dateOffsetDays = dateOffsetDays,
+                    clearDates = clearDates,
+                    documentId = documentId
+                )
+            }.getOrDefault(emptyList())
+            onDone(ids)
+        }
+    }
+
     /** Sorts the children of [parentId]; [orderName] is a [NestedSortOrder] name. */
     fun sortChildren(documentId: String, parentId: String, orderName: String) {
         val order = runCatching { NestedSortOrder.valueOf(orderName) }.getOrNull() ?: return
@@ -656,6 +725,14 @@ class NestedAppleHelper(
     fun captureSubtree(documentId: String, itemId: String, onDone: (Int) -> Unit) {
         val tree = latestTrees[documentId]
         val clip = tree?.let { copySubtreeUseCase(it, itemId) }
+        onDone(clip?.itemCount ?: 0)
+    }
+
+    /** Copies multiple selected subtree roots into the shared clipboard. */
+    fun captureSubtrees(documentId: String, itemIds: List<String>, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        val clip = tree?.let { captureNestedSubtrees(it, itemIds) }
+        if (clip != null) subtreeClipboard.copy(clip)
         onDone(clip?.itemCount ?: 0)
     }
 
@@ -736,6 +813,30 @@ class NestedAppleHelper(
         scope.launch {
             val clip = runCatching { cutSubtreeUseCase(tree, itemId) }.getOrNull()
             onDone(clip?.itemCount ?: 0)
+        }
+    }
+
+    /** Cuts multiple selected subtree roots into the shared clipboard. */
+    fun cutSubtrees(documentId: String, itemIds: List<String>, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        if (tree == null) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            val clip = captureNestedSubtrees(tree, itemIds)
+            if (clip == null) {
+                onDone(0)
+                return@launch
+            }
+            val ids = normalizeNestedSelectionIds(tree.flatItems, itemIds)
+            val deleted = runCatching { deleteItems(ids) }.isSuccess
+            if (!deleted) {
+                onDone(0)
+                return@launch
+            }
+            subtreeClipboard.copy(clip)
+            onDone(clip.itemCount)
         }
     }
 

@@ -14,9 +14,18 @@ extension NestedEditorState {
     /// Copies [id]'s subtree (all descendants, formatting, tags, metrics) into
     /// the shared in-memory clipboard. Kept separate from the Markdown copy
     /// commands, which write plain text to the system pasteboard.
+    private func clipboardTargetIds(for id: String) -> [String] {
+        if selectedIds.contains(id) && selectedIds.count > 1 {
+            return structuralSelectionIds()
+        }
+        return [id]
+    }
+
     func copySubtree(id: String) {
         guard !selectedDocId.isEmpty else { return }
-        helper.captureSubtree(documentId: selectedDocId, itemId: id) { [weak self] count in
+        let ids = clipboardTargetIds(for: id)
+        guard !ids.isEmpty else { return }
+        helper.captureSubtrees(documentId: selectedDocId, itemIds: ids) { [weak self] count in
             guard let self else { return }
             let copied = Int(truncating: count)
             guard copied > 0 else { return }
@@ -25,27 +34,37 @@ extension NestedEditorState {
         }
     }
 
-    /// Cuts [id]'s subtree into the shared clipboard: the source rows are
-    /// deleted once the snapshot succeeds, so a later paste in any document
-    /// completes the move. Kept separate from the Markdown copy commands.
+    /// Cuts [id]'s subtree — or the selection when [id] is part of it — into
+    /// the shared clipboard. The source rows are deleted once the snapshot
+    /// succeeds, so a later paste in any document completes the move.
     func cutSubtree(id: String) {
         guard !selectedDocId.isEmpty else { return }
+        let ids = clipboardTargetIds(for: id)
+        guard !ids.isEmpty else { return }
         // Commit an open edit inside the cut subtree first so its text is not
         // silently discarded with the rows.
-        if let editing = editingId, isDescendant(itemId: editing, of: id) {
+        if let editing = editingId,
+           ids.contains(where: { isDescendant(itemId: editing, of: $0) }) {
             commitEditing()
         }
-        let clearsSelection = selectedId.map { isDescendant(itemId: $0, of: id) } ?? false
-        let clearsDraft = (draft?.anchorId).map { isDescendant(itemId: $0, of: id) } ?? false
-        // Zoom is a root-to-focus chain: if the cut root is in it, focus moves
-        // back to the cut root's parent.
-        let zoomCutIndex = zoomPath.firstIndex(of: id)
-        helper.cutSubtree(documentId: selectedDocId, itemId: id) { [weak self] count in
+        let clearsDraft = (draft?.anchorId).map { anchor in
+            ids.contains { isDescendant(itemId: anchor, of: $0) }
+        } ?? false
+        // Zoom is a root-to-focus chain: if a cut root is in it, focus moves
+        // back to that root's parent.
+        let zoomCutIndex = zoomPath.firstIndex { ids.contains($0) }
+        helper.cutSubtrees(documentId: selectedDocId, itemIds: ids) { [weak self] count in
             guard let self else { return }
             let cut = Int(truncating: count)
             guard cut > 0 else { return }
             self.hasSubtreeClipboard = self.helper.canPasteSubtree()
-            if clearsSelection { self.selectedId = nil }
+            let remaining = self.selectedIds.filter { selectedId in
+                !ids.contains { self.isDescendant(itemId: selectedId, of: $0) }
+            }
+            let active = self.selectedId.flatMap { id -> String? in
+                ids.contains { self.isDescendant(itemId: id, of: $0) } ? nil : id
+            }
+            self.setSelection(Set(remaining), active: active ?? remaining.first)
             if clearsDraft { self.draft = nil }
             if let index = zoomCutIndex {
                 self.zoomPath = Array(self.zoomPath.prefix(index))

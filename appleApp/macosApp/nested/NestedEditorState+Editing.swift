@@ -186,24 +186,39 @@ extension NestedEditorState {
 
     // MARK: - Structure ops on selection
 
+    /// Selected rows in visible display order; falls back to the active row
+    /// when multi-selection is empty.
+    func structuralSelectionIds() -> [String] {
+        if !selectedIds.isEmpty {
+            let ordered = visibleRows.map(\.id).filter { selectedIds.contains($0) }
+            if !ordered.isEmpty { return ordered }
+            return Array(selectedIds)
+        }
+        return selectedId.map { [$0] } ?? []
+    }
+
     func indentSelected() {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.indent(documentId: selectedDocId, itemId: id)
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.indentItems(documentId: selectedDocId, itemIds: ids)
     }
 
     func outdentSelected() {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.outdent(documentId: selectedDocId, itemId: id)
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.outdentItems(documentId: selectedDocId, itemIds: ids)
     }
 
     func moveSelectedUp() {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.moveUp(documentId: selectedDocId, itemId: id)
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.moveItemsUp(documentId: selectedDocId, itemIds: ids)
     }
 
     func moveSelectedDown() {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.moveDown(documentId: selectedDocId, itemId: id)
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.moveItemsDown(documentId: selectedDocId, itemIds: ids)
     }
 
     /// Moves the selection to the first slot of its sibling group. Same-parent
@@ -214,26 +229,37 @@ extension NestedEditorState {
     func moveSelectedToBottom() { moveSelectedToEdge(first: false) }
 
     /// True when the selection is not already first among its siblings.
-    var canMoveSelectedToTop: Bool {
-        guard let pos = selectedSiblingPosition() else { return false }
-        return pos.index > 0
-    }
+    var canMoveSelectedToTop: Bool { selectionCanMoveToEdge(first: true) }
 
     /// True when the selection is not already last among its siblings.
-    var canMoveSelectedToBottom: Bool {
-        guard let pos = selectedSiblingPosition() else { return false }
-        return pos.index < pos.count - 1
+    var canMoveSelectedToBottom: Bool { selectionCanMoveToEdge(first: false) }
+
+    private func selectionCanMoveToEdge(first: Bool) -> Bool {
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty else { return false }
+        let selectedSet = Set(ids)
+        var parentKeys: Set<String> = []
+        for id in ids {
+            let key = indexById[id]?.item.parentId ?? ""
+            parentKeys.insert(key)
+        }
+        for key in parentKeys {
+            let group = siblings(of: key.isEmpty ? nil : key)
+            let indices = group.indices.filter { selectedSet.contains(group[$0].item.id) }
+            guard let firstIdx = indices.first, let lastIdx = indices.last else { continue }
+            if first ? firstIdx > 0 : lastIdx < group.count - 1 { return true }
+        }
+        return false
     }
 
     func moveSelectedToEdge(first: Bool) {
-        guard let id = selectedId, let pos = selectedSiblingPosition() else { return }
-        helper.moveTo(
-            documentId: selectedDocId,
-            itemId: id,
-            // Blank drops at root, matching the bridge's moveTo contract.
-            targetParentId: pos.parentId ?? "",
-            targetIndex: Int32(first ? 0 : pos.count - 1)
-        )
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        if first {
+            helper.moveItemsToTop(documentId: selectedDocId, itemIds: ids)
+        } else {
+            helper.moveItemsToBottom(documentId: selectedDocId, itemIds: ids)
+        }
     }
 
     /// Selection's 0-based slot plus the size of its sibling group.
@@ -263,8 +289,9 @@ extension NestedEditorState {
     }
 
     func moveSelectedUnder(destinationId: String) {
-        guard let id = selectedId, !selectedDocId.isEmpty else { return }
-        helper.moveUnder(documentId: selectedDocId, itemId: id, destinationId: destinationId)
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.moveItemsUnder(documentId: selectedDocId, itemIds: ids, destinationId: destinationId)
     }
 
     func toggleCollapse(id: String) { helper.toggleCollapsed(itemId: id) }
@@ -294,10 +321,17 @@ extension NestedEditorState {
     func toggleCheck(id: String, checked: Bool) { helper.toggleChecked(itemId: id, checked: checked) }
 
     func confirmDeleteSelected() {
-        guard let id = selectedId else { return }
-        helper.deleteSingleItem(itemId: id)
-        selectedId = nil
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty, !selectedDocId.isEmpty else { return }
+        helper.deleteItemList(itemIds: ids)
+        setSelection([], active: nil)
         editingId = nil
+        draft = nil
+    }
+
+    var selectedItemCount: Int {
+        let ids = structuralSelectionIds()
+        return ids.count
     }
 
     /// Direct children of `id` that are checked off. Used by the outline's

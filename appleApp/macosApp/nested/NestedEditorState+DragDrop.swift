@@ -46,6 +46,13 @@ extension NestedEditorState {
         }
     }
 
+    private func draggedSelectionIds(_ draggedId: String) -> [String] {
+        if selectedIds.contains(draggedId) && selectedIds.count > 1 {
+            return structuralSelectionIds()
+        }
+        return [draggedId]
+    }
+
     func resolveDropTarget(
         hoveredRow: NestedRow,
         isBelow: Bool,
@@ -54,6 +61,8 @@ extension NestedEditorState {
     ) -> NestedDropTarget? {
         guard let dragged = draggedItemId ?? draggedId, !dragged.isEmpty else { return nil }
         guard let tree else { return nil }
+        let draggedIds = draggedSelectionIds(dragged)
+        let draggedSet = Set(draggedIds)
 
         let rows = visibleRows
         // `hoveredRow.index` is already the position during a drag (the
@@ -101,11 +110,11 @@ extension NestedEditorState {
             targetIndex = 0
         } else if targetDepth == aboveRow!.depth + 1 {
             targetParentId = aboveRow!.node.item.id
-            let s = siblings(of: targetParentId).filter { $0.item.id != dragged }
+            let s = siblings(of: targetParentId).filter { !draggedSet.contains($0.item.id) }
             targetIndex = s.count
         } else if targetDepth == aboveRow!.depth {
             targetParentId = aboveRow!.node.item.parentId
-            let s = siblings(of: targetParentId).filter { $0.item.id != dragged }
+            let s = siblings(of: targetParentId).filter { !draggedSet.contains($0.item.id) }
             if let aboveIdx = s.firstIndex(where: { $0.item.id == aboveRow!.node.item.id }) {
                 targetIndex = aboveIdx + 1
             } else {
@@ -124,7 +133,7 @@ extension NestedEditorState {
             }
             if let ancestor = ancestorItem {
                 targetParentId = ancestor.parentId
-                let s = siblings(of: targetParentId).filter { $0.item.id != dragged }
+                let s = siblings(of: targetParentId).filter { !draggedSet.contains($0.item.id) }
                 if let ancIdx = s.firstIndex(where: { $0.item.id == ancestor.id }) {
                     targetIndex = ancIdx + 1
                 } else {
@@ -132,14 +141,15 @@ extension NestedEditorState {
                 }
             } else {
                 targetParentId = nil
-                let s = siblings(of: nil).filter { $0.item.id != dragged }
+                let s = siblings(of: nil).filter { !draggedSet.contains($0.item.id) }
                 targetIndex = s.count
             }
         }
 
-        // Prevent dragging into self or own subtree
+        // Prevent dragging into any dragged item or its subtree
         if let pid = targetParentId, !pid.isEmpty {
-            if pid == dragged || isDescendant(itemId: pid, of: dragged) {
+            if draggedSet.contains(pid) ||
+                draggedIds.contains(where: { isDescendant(itemId: pid, of: $0) }) {
                 return nil
             }
         }
@@ -167,13 +177,15 @@ extension NestedEditorState {
     }
 
     func executeDrop(target: NestedDropTarget, draggedId: String) {
-        guard !selectedDocId.isEmpty, draggedId != target.parentId else {
+        let ids = draggedSelectionIds(draggedId)
+        guard !selectedDocId.isEmpty, !ids.isEmpty,
+              !ids.contains(target.parentId ?? "") else {
             self.dropTarget = nil
             self.draggedId = nil
             return
         }
         let pid = target.parentId ?? ""
-        if !pid.isEmpty && isDescendant(itemId: pid, of: draggedId) {
+        if !pid.isEmpty && ids.contains(where: { isDescendant(itemId: pid, of: $0) }) {
             self.dropTarget = nil
             self.draggedId = nil
             return
@@ -184,12 +196,21 @@ extension NestedEditorState {
             helper.toggleCollapsed(itemId: targetPid)
         }
 
-        helper.moveTo(
-            documentId: selectedDocId,
-            itemId: draggedId,
-            targetParentId: pid,
-            targetIndex: Int32(target.index)
-        )
+        if ids.count == 1 {
+            helper.moveTo(
+                documentId: selectedDocId,
+                itemId: ids[0],
+                targetParentId: pid,
+                targetIndex: Int32(target.index)
+            )
+        } else {
+            helper.moveItemsTo(
+                documentId: selectedDocId,
+                itemIds: ids,
+                targetParentId: pid,
+                targetIndex: Int32(target.index)
+            )
+        }
         self.dropTarget = nil
         self.draggedId = nil
     }

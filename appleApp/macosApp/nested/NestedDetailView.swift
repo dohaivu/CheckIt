@@ -1227,7 +1227,11 @@ struct NestedDetailView: View {
                                 Label("Duplicate", systemImage: "plus.square.on.square")
                             }
                             Button {
-                                state.selectedId = row.id
+                                if state.selectedIds.contains(row.id) && state.selectedIds.count > 1 {
+                                    state.setSelection(state.selectedIds, active: row.id)
+                                } else {
+                                    state.setSelection([row.id], active: row.id)
+                                }
                                 moveDestinationId = defaultMoveDestinationId(for: row.id)
                                 showMoveSheet = true
                             } label: {
@@ -1337,10 +1341,11 @@ struct NestedDetailView: View {
                                 if state.editingId != nil && state.editingId != row.id {
                                     state.commitEditing()
                                 }
-                                
                                 state.draft = nil
                                 state.editingId = nil
-                                state.selectedId = row.id
+                                if !(state.selectedIds.contains(row.id) && state.selectedIds.count > 1) {
+                                    state.setSelection([row.id], active: row.id)
+                                }
                                 state.showDeleteConfirm = true
                             } label: {
                                 Label("Delete", systemImage: "trash")
@@ -1606,7 +1611,10 @@ struct NestedDetailView: View {
                 }
                 return .ignored
             }
-            .alert("Delete item?", isPresented: stateBinding.showDeleteConfirm) {
+            .alert(
+                state.selectedItemCount > 1 ? "Delete \(state.selectedItemCount) items?" : "Delete item?",
+                isPresented: stateBinding.showDeleteConfirm
+            ) {
                 Button("Delete", role: .destructive) { state.confirmDeleteSelected() }
                     .keyboardShortcut(.defaultAction)
                 Button("Cancel", role: .cancel) {}

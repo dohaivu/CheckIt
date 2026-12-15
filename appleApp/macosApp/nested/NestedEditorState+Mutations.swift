@@ -141,19 +141,26 @@ extension NestedEditorState {
 
     // MARK: - Duplicate
 
-    /// Duplicates [id] as its next sibling. Descendants are not copied and
-    /// execution state (checked, tracked minutes) is reset by the shared use case.
+    /// Duplicates [id] as its next sibling, or the whole multi-selection when
+    /// [id] is part of it. Descendants are not copied and execution state is reset.
     func duplicateItem(id: String, dateOffsetDays: Int = 0, clearDates: Bool = false) {
         guard !selectedDocId.isEmpty else { return }
-        helper.duplicateItem(
+        let ids: [String]
+        if selectedIds.contains(id) && selectedIds.count > 1 {
+            ids = structuralSelectionIds()
+        } else {
+            ids = [id]
+        }
+        guard !ids.isEmpty else { return }
+        helper.duplicateItems(
             documentId: selectedDocId,
-            itemId: id,
+            itemIds: ids,
             dateOffsetDays: Int32(dateOffsetDays),
             clearDates: clearDates
-        ) { [weak self] newId in
-            guard let self, !newId.isEmpty else { return }
-            self.selectedId = newId
-            self.showToast("Duplicated item")
+        ) { [weak self] newIds in
+            guard let self, !newIds.isEmpty else { return }
+            self.setSelection(Set(newIds), active: newIds.first)
+            self.showToast(newIds.count == 1 ? "Duplicated item" : "Duplicated \(newIds.count) items")
         }
     }
 }
