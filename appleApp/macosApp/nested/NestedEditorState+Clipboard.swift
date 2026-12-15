@@ -151,13 +151,23 @@ extension NestedEditorState {
     /// Overwrites the target row's visual formatting with the copied style.
     func pasteStyle(to id: String) {
         guard hasStyleClipboard else { return }
-        helper.pasteItemStyle(itemId: id)
+        let ids = batchTargetIds(for: id)
+        if ids.count > 1 {
+            helper.pasteItemStyleForItems(itemIds: ids)
+        } else {
+            helper.pasteItemStyle(itemId: id)
+        }
         showToast("Pasted style")
     }
 
-    /// Clears every visual override on the target row.
+    /// Clears every visual override on the target row(s).
     func removeStyle(from id: String) {
-        helper.removeItemStyle(itemId: id)
+        let ids = batchTargetIds(for: id)
+        if ids.count > 1 {
+            helper.removeItemStyleForItems(itemIds: ids)
+        } else {
+            helper.removeItemStyle(itemId: id)
+        }
         showToast("Removed style")
     }
 }

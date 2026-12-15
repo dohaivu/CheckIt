@@ -611,12 +611,7 @@ struct NestedFormattingBar: View {
                     hasChildren: hasChildren,
                     textStyles: textStyles,
                     onStyle: { style in
-                        state.updateFormatting(
-                            id: item.id,
-                            style: style,
-                            textColor: item.textColor,
-                            background: item.backgroundColor
-                        )
+                        state.updateTextStyle(id: item.id, style: style)
                     },
                     onToggleCheckbox: {
                         state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
@@ -646,10 +641,10 @@ struct NestedFormattingBar: View {
                 NestedColorPickerView(
                     item: item,
                     onTextColor: { color in
-                        state.updateFormatting(id: item.id, style: item.textStyle, textColor: color, background: item.backgroundColor)
+                        state.updateTextColor(id: item.id, color: color)
                     },
                     onBackgroundColor: { color in
-                        state.updateFormatting(id: item.id, style: item.textStyle, textColor: item.textColor, background: color)
+                        state.updateBackgroundColor(id: item.id, color: color)
                     }
                 )
             }
@@ -669,9 +664,13 @@ struct NestedFormattingBar: View {
             .accessibilityLabel("Border")
             .help("Border")
             .popover(isPresented: $showBorderPicker, arrowEdge: .bottom) {
-                NestedBorderPickerView(item: item, onChange: { shape, style, color, width in
-                    state.updateBorder(id: item.id, shape: shape, style: style, color: color, width: width)
-                })
+                NestedBorderPickerView(
+                    item: item,
+                    onShape: { state.updateBorderShape(id: item.id, shape: $0) },
+                    onStyle: { state.updateBorderStyle(id: item.id, style: $0) },
+                    onWidth: { state.updateBorderWidth(id: item.id, width: $0) },
+                    onColor: { state.updateBorderColor(id: item.id, color: $0) }
+                )
             }
             // Callout: a visual frame that owns the row's card and can carry
             // a custom title (defaults to the style name). Side-by-side
@@ -693,12 +692,7 @@ struct NestedFormattingBar: View {
                 NestedCalloutPickerView(
                     item: item,
                     onCallout: { style in
-                        state.updateCallout(
-                            id: item.id,
-                            style: style,
-                            title: style == NestedCalloutStyle.none ? nil : item.calloutTitle,
-                            icon: style == NestedCalloutStyle.none ? nil : item.calloutIcon
-                        )
+                        state.updateCalloutStyle(id: item.id, style: style)
                     },
                     onLayout: { layout in
                         state.updateCalloutLayout(id: item.id, layout: layout)
@@ -824,11 +818,7 @@ struct NestedFormattingBar: View {
                     tags: state.availableTags,
                     selectedTagIds: Set(item.tags.map(\.id)),
                     onToggle: { tagId in
-                        var next = Set(item.tags.map(\.id))
-                        if !next.insert(tagId).inserted {
-                            next.remove(tagId)
-                        }
-                        state.setTags(id: item.id, tagIds: Array(next))
+                        state.toggleTag(id: item.id, tagId: tagId)
                     }
                 )
             }
@@ -888,11 +878,11 @@ struct NestedFormattingBar: View {
                 defaultTitle: item.callout.displayName(),
                 defaultIconKey: item.callout.spec()?.iconKey ?? "info",
                 onSave: { title, icon in
-                    state.updateCallout(id: item.id, style: item.callout, title: title, icon: icon)
+                    state.updateCalloutTitle(id: item.id, title: title, icon: icon)
                     showCalloutTitle = false
                 },
                 onUseDefault: {
-                    state.updateCallout(id: item.id, style: item.callout, title: nil, icon: nil)
+                    state.updateCalloutTitle(id: item.id, title: nil, icon: nil)
                     showCalloutTitle = false
                 },
                 onCancel: { showCalloutTitle = false }
@@ -1185,37 +1175,40 @@ struct NestedColorSwatchGrid: View {
 /// be tuned in one pass; clicking outside dismisses.
 struct NestedBorderPickerView: View {
     let item: NestedListItem
-    let onChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Void
+    let onShape: (NestedBorderShape) -> Void
+    let onStyle: (NestedBorderStyle) -> Void
+    let onWidth: (NestedBorderWidth?) -> Void
+    let onColor: (NestedColorToken) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             NestedPickerColumn(title: "Style") {
                 ForEach(NestedBorderStyle.entries, id: \.self) { s in
                     NestedPickerRow(title: s.displayName(), selected: s == item.borderStyle) {
-                        onChange(item.borderShape, s, item.borderColor, item.borderWidth)
+                        onStyle(s)
                     }
                 }
             }
             NestedPickerColumn(title: "Width") {
                 NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
-                    onChange(item.borderShape, item.borderStyle, item.borderColor, nil)
+                    onWidth(nil)
                 }
                 ForEach(NestedBorderWidth.entries, id: \.self) { w in
                     NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
-                        onChange(item.borderShape, item.borderStyle, item.borderColor, w)
+                        onWidth(w)
                     }
                 }
             }
             NestedPickerColumn(title: "Shape", width: 100) {
                 ForEach(NestedBorderShape.entries, id: \.self) { s in
                     NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
-                        onChange(s, item.borderStyle, item.borderColor, item.borderWidth)
+                        onShape(s)
                     }
                 }
             }
             NestedPickerColumn(title: "Color") {
                 NestedColorSwatchGrid(selected: item.borderColor) { t in
-                    onChange(item.borderShape, item.borderStyle, t, item.borderWidth)
+                    onColor(t)
                 }
             }
         }

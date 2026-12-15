@@ -10,6 +10,16 @@ import Shared
 extension NestedEditorState {
     // MARK: - Metadata mutations (thin wrappers over shared use cases)
 
+    /// Items touched by a formatting/metadata command: the whole selection
+    /// when [id] belongs to a multi-selection, otherwise just [id].
+    func batchTargetIds(for id: String) -> [String] {
+        if selectedIds.contains(id) && selectedIds.count > 1 {
+            let ordered = visibleRows.map(\.id).filter { selectedIds.contains($0) }
+            return ordered.isEmpty ? Array(selectedIds) : ordered
+        }
+        return [id]
+    }
+
     func saveNote(id: String, text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         helper.saveItemNote(itemId: id, note: t.isEmpty ? nil : t)
@@ -17,27 +27,82 @@ extension NestedEditorState {
 
     func updateLabel(id: String, label: String?) {
         let t = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        helper.saveItemLabel(itemId: id, label: t.isEmpty ? nil : t)
+        let ids = batchTargetIds(for: id)
+        helper.saveItemLabelForItems(itemIds: ids, label: t.isEmpty ? nil : t)
     }
 
     /// Shared predefined label choices, single-sourced in Kotlin.
     var predefinedLabels: [String] { cachedPredefinedLabels }
 
     func updateFormatting(id: String, style: NestedTextStyle, textColor: NestedColorToken, background: NestedColorToken) {
-        helper.updateFormattingByName(
-            itemId: id,
+        let ids = batchTargetIds(for: id)
+        helper.updateFormattingFieldsForItems(
+            itemIds: ids,
             styleName: style.name,
             textColorName: textColor.name,
             backgroundColorName: background.name
         )
     }
 
-    func updateBorder(id: String, shape: NestedBorderShape, style: NestedBorderStyle, color: NestedColorToken, width: NestedBorderWidth?) {
-        helper.updateBorderByName(
-            itemId: id,
-            shapeName: shape.name,
+    func updateTextStyle(id: String, style: NestedTextStyle) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
             styleName: style.name,
-            borderColorName: color.name,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    func updateTextColor(id: String, color: NestedColorToken) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textColorName: color.name,
+            backgroundColorName: nil
+        )
+    }
+
+    func updateBackgroundColor(id: String, color: NestedColorToken) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textColorName: nil,
+            backgroundColorName: color.name
+        )
+    }
+
+    func updateBorder(id: String, shape: NestedBorderShape, style: NestedBorderStyle, color: NestedColorToken, width: NestedBorderWidth?) {
+        let ids = batchTargetIds(for: id)
+        helper.updateBorderShapeForItems(itemIds: ids, shapeName: shape.name)
+        helper.updateBorderStyleForItems(itemIds: ids, styleName: style.name)
+        helper.updateBorderColorForItems(itemIds: ids, borderColorName: color.name)
+        helper.updateBorderWidthForItems(itemIds: ids, borderWidthName: width?.name)
+    }
+
+    func updateBorderShape(id: String, shape: NestedBorderShape) {
+        helper.updateBorderShapeForItems(
+            itemIds: batchTargetIds(for: id),
+            shapeName: shape.name
+        )
+    }
+
+    func updateBorderStyle(id: String, style: NestedBorderStyle) {
+        helper.updateBorderStyleForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: style.name
+        )
+    }
+
+    func updateBorderColor(id: String, color: NestedColorToken) {
+        helper.updateBorderColorForItems(
+            itemIds: batchTargetIds(for: id),
+            borderColorName: color.name
+        )
+    }
+
+    func updateBorderWidth(id: String, width: NestedBorderWidth?) {
+        helper.updateBorderWidthForItems(
+            itemIds: batchTargetIds(for: id),
             borderWidthName: width?.name
         )
     }
@@ -45,17 +110,32 @@ extension NestedEditorState {
     /// Callout style plus optional title/icon overrides; nil title shows the
     /// style name and nil icon shows the style icon ("" hides the icon).
     func updateCallout(id: String, style: NestedCalloutStyle, title: String?, icon: String?) {
-        helper.updateCalloutByName(
-            itemId: id,
+        helper.updateCalloutForItems(
+            itemIds: batchTargetIds(for: id),
             calloutName: style.name,
             calloutTitle: title,
             calloutIcon: icon
         )
     }
 
+    func updateCalloutStyle(id: String, style: NestedCalloutStyle) {
+        helper.updateCalloutStyleForItems(
+            itemIds: batchTargetIds(for: id),
+            calloutName: style.name
+        )
+    }
+
+    func updateCalloutTitle(id: String, title: String?, icon: String?) {
+        helper.updateCalloutTitleForItems(
+            itemIds: batchTargetIds(for: id),
+            calloutTitle: title,
+            calloutIcon: icon
+        )
+    }
+
     func updateCalloutLayout(id: String, layout: NestedCalloutLayout?) {
-        helper.updateCalloutLayoutByName(
-            itemId: id,
+        helper.updateCalloutLayoutForItems(
+            itemIds: batchTargetIds(for: id),
             layoutName: layout?.name
         )
     }
@@ -63,31 +143,46 @@ extension NestedEditorState {
     /// Clears background, border, layout, title and icon overrides so the
     /// selected callout's preset shows through again.
     func resetCalloutToDefaults(id: String) {
-        helper.resetCalloutToDefaults(itemId: id)
+        helper.resetCalloutToDefaultsForItems(itemIds: batchTargetIds(for: id))
     }
 
     func updatePriority(id: String, priority: TaskPriority) {
-        helper.updatePriorityByName(itemId: id, priorityName: priority.name)
+        helper.updatePriorityByNameForItems(
+            itemIds: batchTargetIds(for: id),
+            priorityName: priority.name
+        )
     }
 
     /// Guide-dot value: an emoji or a `sym:<key>` symbol tag (see `GuideDot`).
     /// Nil restores the default dot; blank input is normalized to nil by the
     /// shared sanitizer behind the bridge.
     func updateGuideDot(id: String, emoji: String?) {
-        helper.updateGuideDot(itemId: id, guideDot: emoji)
+        helper.updateGuideDotForItems(
+            itemIds: batchTargetIds(for: id),
+            guideDot: emoji
+        )
     }
 
     func updateGuideDotColor(id: String, color: NestedColorToken?) {
-        helper.updateGuideDotColorByName(itemId: id, guideDotColorName: color?.name)
+        helper.updateGuideDotColorByNameForItems(
+            itemIds: batchTargetIds(for: id),
+            guideDotColorName: color?.name
+        )
     }
 
     func updateGuideStyle(id: String, style: NestedGuideStyle) {
-        helper.updateGuideStyleByName(itemId: id, styleName: style.name)
+        helper.updateGuideStyleByNameForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: style.name
+        )
     }
 
     /// Sets numbering style for direct children.
     func setNumberingStyle(id: String, styleKey: String) {
-        helper.setNumberingStyle(itemId: id, styleKey: styleKey)
+        helper.setNumberingStyleForItems(
+            itemIds: batchTargetIds(for: id),
+            styleKey: styleKey
+        )
     }
 
     /// Sets numbering style for the document's root level.
@@ -100,28 +195,49 @@ extension NestedEditorState {
         helper.setTagEnabled(itemId: id, tagId: tagId, enabled: enabled)
     }
 
+    /// Toggles one tag on every selected row, preserving each row's other tags.
+    func toggleTag(id: String, tagId: String) {
+        let currentlyOn = indexById[id]?.item.tags.contains { $0.id == tagId } ?? false
+        let ids = batchTargetIds(for: id)
+        if ids.count > 1 {
+            helper.setTagEnabledForItems(
+                itemIds: ids,
+                tagId: tagId,
+                enabled: !currentlyOn
+            )
+        } else {
+            helper.setTagEnabled(itemId: id, tagId: tagId, enabled: !currentlyOn)
+        }
+    }
+
     /// Replaces the item's full tag list, so a multi-select popover can apply
     /// several toggles without depending on a stale tree snapshot.
     func setTags(id: String, tagIds: [String]) {
-        helper.updateTags(itemId: id, tagIds: tagIds)
+        helper.updateTagsForItems(
+            itemIds: batchTargetIds(for: id),
+            tagIds: tagIds
+        )
     }
 
     func setCheckboxEnabled(id: String, enabled: Bool) {
-        helper.toggleCheckboxEnabled(itemId: id, enabled: enabled)
+        helper.toggleCheckboxEnabledForItems(
+            itemIds: batchTargetIds(for: id),
+            enabled: enabled
+        )
     }
 
     /// Enables checkboxes on every direct child that does not already have one.
     func enableCheckboxForChildren(id: String) {
-        helper.enableCheckboxForChildren(itemId: id)
+        helper.enableCheckboxForChildrenForItems(itemIds: batchTargetIds(for: id))
     }
 
     func setCheckedExact(id: String, checked: Bool) {
-        helper.toggleChecked(itemId: id, checked: checked)
+        helper.setChecked(itemIds: batchTargetIds(for: id), checked: checked)
     }
 
     func updateDates(id: String, start: Int64?, end: Int64?) {
-        helper.updateDateRangeDays(
-            itemId: id,
+        helper.updateDateRangeDaysForItems(
+            itemIds: batchTargetIds(for: id),
             startEpochDays: start.map { Int32($0) } ?? Int32.min,
             endEpochDays: end.map { Int32($0) } ?? Int32.min
         )
