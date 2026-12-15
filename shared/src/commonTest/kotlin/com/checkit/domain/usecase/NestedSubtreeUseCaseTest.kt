@@ -48,6 +48,7 @@ class NestedSubtreeUseCaseTest {
     ) : CheckItRepository by delegate {
         val inserted = mutableListOf<Pair<String, List<NestedListItem>>>()
         val deleted = mutableListOf<List<String>>()
+        val restored = mutableListOf<List<String>>()
 
         override suspend fun addNestedSubtree(documentId: String, items: List<NestedListItem>) {
             inserted += documentId to items
@@ -56,6 +57,10 @@ class NestedSubtreeUseCaseTest {
         override suspend fun deleteNestedItems(itemIds: List<String>) {
             deleteError?.let { throw it }
             deleted += itemIds
+        }
+
+        override suspend fun restoreNestedItems(itemIds: List<String>) {
+            restored += itemIds
         }
     }
 
@@ -113,6 +118,13 @@ class NestedSubtreeUseCaseTest {
             CutNestedSubtreeUseCase(repo, clipboard)(tree(), "a")
         }
         assertEquals(existing, clipboard.clip.value)
+    }
+
+    @Test
+    fun deleteUseCaseRestoreDelegatesToRepository() = runTest {
+        val repo = RecordingRepo()
+        DeleteNestedItemsUseCase(repo).restore(listOf("a", "b"))
+        assertEquals(listOf(listOf("a", "b")), repo.restored)
     }
 
     @Test

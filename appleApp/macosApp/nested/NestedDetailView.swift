@@ -711,6 +711,10 @@ struct NestedDetailView: View {
                         selectedTemplateId = state.templates.first?.id
                         showTemplates = true
                     }
+                    Divider()
+                    Button("Import Markdown…") {
+                        state.importMarkdownFile()
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .rotationEffect(.degrees(90))
@@ -719,7 +723,7 @@ struct NestedDetailView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("More options")
-                .help("More options: root numbering and templates")
+                .help("More options: root numbering, templates, and Markdown import")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)

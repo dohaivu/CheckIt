@@ -32,6 +32,7 @@ import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.parseNestedMarkdownOutline
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.computeNestedInsertPosition
 import com.checkit.domain.nested.filterNestedTreeWithContext
@@ -878,6 +879,41 @@ class NestedAppleHelper(
                 pasteSubtreeUseCase.insert(documentId, parent, tree?.flatItems.orEmpty(), dateOffsetDays)
             }.getOrDefault(emptyList())
             if (inserted.isNotEmpty() && parent != null && tree?.nodeById?.get(parent)?.item?.collapsed == true) {
+                runCatching { toggleCollapsedUseCase(parent) }
+            }
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
+        }
+    }
+
+    /**
+     * Parses Markdown from a `.md` import and inserts it as the last children
+     * of [parentId] (document root when blank) in one transaction.
+     * [onDone] receives (inserted row count, inserted root item ids).
+     */
+    fun importMarkdown(
+        documentId: String,
+        parentId: String,
+        text: String,
+        onDone: (Int, List<String>) -> Unit
+    ) {
+        val rows = parseNestedMarkdownOutline(text)
+        val parent = parentId.takeIf { it.isNotEmpty() }
+        if (rows.isEmpty()) {
+            onDone(0, emptyList())
+            return
+        }
+        scope.launch {
+            val inserted = runCatching {
+                insertOutline.insert(
+                    documentId = documentId,
+                    parentId = parent,
+                    rows = rows,
+                    currentItems = latestTrees[documentId]?.flatItems.orEmpty()
+                )
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null &&
+                latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
+            ) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
             onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })

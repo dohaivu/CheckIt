@@ -14,14 +14,14 @@ data class NestedPastedItem(
 )
 
 /** Guards so a hostile paste cannot create thousands of nested rows. */
-private const val MaxPastedOutlineRows = 2_000
-private const val MaxPastedOutlineDepth = 25
+internal const val MaxPastedOutlineRows = 2_000
+internal const val MaxPastedOutlineDepth = 25
 private const val TabColumns = 4
 
 private val PASTED_BULLET_MARKERS = charArrayOf('-', '*', '+', '•', '‣', '▪', '◦', '·')
 private val PASTED_CHECKBOX = Regex("^\\[([ xX])](?:\\s+|$)")
 
-private class PastedMarker(val text: String, val checked: Boolean?)
+internal class PastedMarker(val text: String, val checked: Boolean?)
 
 /**
  * Parses pasted Markdown-style outline text into flat pre-order rows.
@@ -147,7 +147,7 @@ fun planNestedPastedItems(
     return items
 }
 
-private fun leadingIndentWidth(line: String): Int {
+internal fun leadingIndentWidth(line: String): Int {
     var width = 0
     for (char in line) {
         when (char) {
@@ -160,7 +160,7 @@ private fun leadingIndentWidth(line: String): Int {
 }
 
 /** Parses a leading bullet/ordered marker and optional task marker. */
-private fun parsePastedMarker(trimmed: String): PastedMarker? {
+internal fun parsePastedMarker(trimmed: String): PastedMarker? {
     if (trimmed.isEmpty()) return null
     val afterMarker: String = if (trimmed[0] in PASTED_BULLET_MARKERS) {
         val rest = trimmed.substring(1)
