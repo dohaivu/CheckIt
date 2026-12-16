@@ -247,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         let status = NSMutableAttributedString(
             string: "\(time) ",
             attributes: [
-                .foregroundColor: NSColor.highlightColor,
+                .foregroundColor: NSColor.labelColor,
                 .font: digits,
             ]
         )
