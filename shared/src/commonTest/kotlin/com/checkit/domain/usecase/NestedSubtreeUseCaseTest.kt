@@ -49,6 +49,7 @@ class NestedSubtreeUseCaseTest {
         val inserted = mutableListOf<Pair<String, List<NestedListItem>>>()
         val deleted = mutableListOf<List<String>>()
         val restored = mutableListOf<List<String>>()
+        val actualMinutesAdded = mutableListOf<Pair<String, Int>>()
 
         override suspend fun addNestedSubtree(documentId: String, items: List<NestedListItem>) {
             inserted += documentId to items
@@ -61,6 +62,10 @@ class NestedSubtreeUseCaseTest {
 
         override suspend fun restoreNestedItems(itemIds: List<String>) {
             restored += itemIds
+        }
+
+        override suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {
+            actualMinutesAdded += itemId to deltaMinutes
         }
     }
 
@@ -125,6 +130,13 @@ class NestedSubtreeUseCaseTest {
         val repo = RecordingRepo()
         DeleteNestedItemsUseCase(repo).restore(listOf("a", "b"))
         assertEquals(listOf(listOf("a", "b")), repo.restored)
+    }
+
+    @Test
+    fun metricSettingsUseCaseAddsActualMinutesDelta() = runTest {
+        val repo = RecordingRepo()
+        UpdateNestedItemMetricSettingsUseCase(repo).addActualMinutes("a", 7)
+        assertEquals(listOf("a" to 7), repo.actualMinutesAdded)
     }
 
     @Test

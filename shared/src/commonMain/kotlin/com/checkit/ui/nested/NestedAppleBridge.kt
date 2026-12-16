@@ -696,6 +696,12 @@ class NestedAppleHelper(
         scope.launch { runCatching { updateItemMetricSettings(itemId, actualMinutes, policy, showTracked) } }
     }
 
+    /** Adds tracked timer minutes to [itemId]'s existing actualMinutes atomically. */
+    fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {
+        if (deltaMinutes <= 0) return
+        scope.launch { runCatching { updateItemMetricSettings.addActualMinutes(itemId, deltaMinutes) } }
+    }
+
     fun updateMetricSettingsByName(itemId: String, actualMinutes: Int, policyName: String, showTracked: Boolean) {
         scope.launch {
             runCatching {

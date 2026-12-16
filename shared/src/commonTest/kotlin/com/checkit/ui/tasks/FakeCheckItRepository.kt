@@ -1086,6 +1086,7 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun moveNestedItems(moves: List<NestedItemMove>) {}
     override suspend fun deleteNestedItems(itemIds: List<String>) {}
     override suspend fun restoreNestedItems(itemIds: List<String>) {}
+    override suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {}
 
     var lastBackupJson: String? = null
     override suspend fun exportBackupJson(): String = lastBackupJson ?: "{}"

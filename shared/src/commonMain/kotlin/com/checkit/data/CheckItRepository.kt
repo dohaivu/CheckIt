@@ -223,6 +223,8 @@ interface CheckItRepository {
     suspend fun updateNestedItemDateRange(itemId: String, startDate: LocalDate?, endDate: LocalDate?)
     suspend fun updateNestedItemTags(itemId: String, tagIds: List<String>)
     suspend fun updateNestedItemMetricSettings(itemId: String, actualMinutes: Int, metricRollupPolicy: MetricRollupPolicy, showTrackedMinutes: Boolean)
+    /** Atomically adds [deltaMinutes] to actualMinutes without touching rollup settings. */
+    suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int)
     suspend fun updateNestedItemProgress(itemId: String, progressPercent: Int?)
     suspend fun replaceNestedManualMetrics(itemId: String, metrics: List<MetricItem>)
     suspend fun setNestedItemCheckboxEnabled(itemId: String, checkboxEnabled: Boolean)
@@ -1765,6 +1767,15 @@ class RoomCheckItRepository(
             metricRollupPolicy.name,
             showTrackedMinutes,
             Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
+    override suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {
+        if (deltaMinutes <= 0) return
+        dao.updateNestedItemActualMinutesDelta(
+            itemId = itemId,
+            delta = deltaMinutes,
+            updatedAtMillis = Clock.System.now().toEpochMilliseconds()
         )
     }
 

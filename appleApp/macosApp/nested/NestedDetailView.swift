@@ -30,6 +30,8 @@ struct NestedDetailView: View {
     @State private var showCheatsheet = false
     @State private var showSaveTemplate = false
     @State private var showTemplates = false
+    @State private var showTimerSheet = false
+    @State private var timerRunning = false
     @State private var templateName = ""
     @State private var selectedTemplateId: String? = nil
     @State private var deleteTemplateId: String? = nil
@@ -55,6 +57,16 @@ struct NestedDetailView: View {
             if let item = state.selectedItem {
                 NestedDetailsSheet(state: state, item: item)
             }
+        }
+        .sheet(isPresented: $showTimerSheet) {
+            NestedTimerSheet(state: state)
+        }
+        .onAppear {
+            timerRunning = NestedItemTimer.shared.isRunning
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nestedItemTimerChanged)) { _ in
+            let running = NestedItemTimer.shared.isRunning
+            if running != timerRunning { timerRunning = running }
         }
     }
 
@@ -695,6 +707,9 @@ struct NestedDetailView: View {
                 .help("Show items that live in a date window")
                 barSeparator
                 noteLinesMenu
+                editorBtn("Timer", system: "timer", help: "Item timer", active: timerRunning) {
+                    showTimerSheet = true
+                }
                 Menu {
                     Button {
                         showRootNumbering = true

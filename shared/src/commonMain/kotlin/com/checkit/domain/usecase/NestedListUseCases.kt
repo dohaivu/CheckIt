@@ -522,6 +522,9 @@ class UpdateNestedItemMetricSettingsUseCase(
     ) = repository.updateNestedItemMetricSettings(
         itemId, actualMinutes, metricRollupPolicy, showTrackedMinutes
     )
+
+    suspend fun addActualMinutes(itemId: String, deltaMinutes: Int) =
+        repository.addNestedItemActualMinutes(itemId, deltaMinutes)
 }
 
 class ReplaceNestedManualMetricsUseCase(
