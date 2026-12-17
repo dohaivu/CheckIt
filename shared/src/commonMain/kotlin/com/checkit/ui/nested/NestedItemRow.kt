@@ -738,7 +738,7 @@ internal fun NestedItemRow(
                                     imageVector = AppSymbols.materialIcon(guideSymbolKey),
                                     contentDescription = null,
                                     tint = guideBaseColor,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 guideEmoji != null -> Text(
                                     text = guideEmoji,
