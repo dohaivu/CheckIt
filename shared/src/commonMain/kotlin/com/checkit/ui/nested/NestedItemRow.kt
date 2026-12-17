@@ -47,15 +47,19 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -82,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,6 +111,7 @@ import com.checkit.ui.noRippleClickable
 import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
 import com.checkit.ui.today
+import kotlinx.datetime.LocalDate
 
 // Palette shared with macOS NestedRowView (nestedDepthSolids).
 private val nestedDepthSolids: List<Color> = listOf(
@@ -169,7 +175,7 @@ internal fun NestedGuideStyle.toPathEffect(density: Density): PathEffect? = when
 
 @Composable
 internal fun priorityColor(priority: TaskPriority): Color =
-    priority.priorityHex()?.parseHexColorOrNull()
+    remember(priority) { priority.priorityHex()?.parseHexColorOrNull() }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
@@ -189,7 +195,8 @@ internal fun nestedTextColor(token: NestedColorToken) =
 
 @Composable
 internal fun nestedColor(token: NestedColorToken): Color =
-    token.hex()?.parseHexColorOrNull() ?: MaterialTheme.colorScheme.onSurfaceVariant
+    remember(token) { token.hex()?.parseHexColorOrNull() }
+        ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 private fun nestedPaletteColor(token: NestedColorToken): Color =
     token.hex()?.parseHexColorOrNull() ?: Color.Unspecified
@@ -243,47 +250,98 @@ internal class NestedRowActions(
 )
 
 /**
- * Resolve the immutable row inputs from the editor state. Called per visible
- * row while the list projection is rebuilt, never from inside the row itself.
+ * Heavy, tree-derived part of row inputs. Recomputed only when the visible
+ * rows or tree change, so selection/edit churn does not rebuild guide maps or
+ * re-format numbering for every row.
  */
-internal fun nestedRowSnapshot(
+internal data class NestedRowBase(
+    val item: NestedListItem,
+    val hasChildren: Boolean,
+    val depth: Int,
+    val isInCheckedBranch: Boolean,
+    val isContext: Boolean,
+    val summary: NestedMetricSummary,
+    val guideBaseColor: Color,
+    val guideBaseStyle: NestedGuideStyle,
+    val continuingLevels: Set<Int>,
+    val branchBaseColor: Color,
+    val branchGuideStyle: NestedGuideStyle,
+    val continuingGuideColors: Map<Int, Color>,
+    val continuingGuideStyles: Map<Int, NestedGuideStyle>,
+    val numberText: String?
+) {
+    fun toSnapshot(
+        selection: SelectionState,
+        selectedItemId: String?,
+        editingTextItemId: String?,
+        isAddingItem: Boolean
+    ): NestedRowSnapshot {
+        val item = item
+        val isSelected = item.id in selection.selectedIds ||
+            (!selection.isActive && selectedItemId == item.id)
+        return NestedRowSnapshot(
+            item = item,
+            hasChildren = hasChildren,
+            depth = depth,
+            isInCheckedBranch = isInCheckedBranch,
+            isContext = isContext,
+            isSelected = isSelected,
+            isEditing = editingTextItemId == item.id,
+            isSelectionActive = selection.isActive,
+            isAddingItem = isAddingItem,
+            summary = summary,
+            guideBaseColor = guideBaseColor,
+            guideBaseStyle = guideBaseStyle,
+            continuingLevels = continuingLevels,
+            branchBaseColor = branchBaseColor,
+            branchGuideStyle = branchGuideStyle,
+            continuingGuideColors = continuingGuideColors,
+            continuingGuideStyles = continuingGuideStyles,
+            numberText = numberText
+        )
+    }
+}
+
+/**
+ * Resolve the tree-derived base inputs for one visible row. Called per visible
+ * row while the outline projection is rebuilt, never from inside the row.
+ */
+internal fun nestedRowBase(
     row: VisibleNestedRow,
-    tree: NestedDocumentTree,
-    selection: SelectionState,
-    selectedItemId: String?,
-    editingTextItemId: String?,
-    isAddingItem: Boolean
-): NestedRowSnapshot {
+    tree: NestedDocumentTree
+): NestedRowBase {
     val item = row.node.item
-    val isSelected = item.id in selection.selectedIds ||
-        (!selection.isActive && selectedItemId == item.id)
     val branchBaseColor = (row.depth - 1).takeIf { it >= 0 }?.let { parentDepth ->
         row.ancestorGuideOwners[parentDepth]?.let { parentId ->
             tree.itemById[parentId]?.guideDotColor?.let(::nestedPaletteColor)
         } ?: nestedDepthColor(parentDepth)
     } ?: nestedDepthColor(0)
-    val continuingGuideColors = row.continuingGuideOwners.mapValues { (level, ownerId) ->
-        tree.itemById[ownerId]?.guideDotColor?.let(::nestedPaletteColor)
-            ?: nestedDepthColor(level)
+    val continuingGuideColors = if (row.continuingGuideOwners.isEmpty()) {
+        emptyMap()
+    } else {
+        row.continuingGuideOwners.mapValues { (level, ownerId) ->
+            tree.itemById[ownerId]?.guideDotColor?.let(::nestedPaletteColor)
+                ?: nestedDepthColor(level)
+        }
     }
     val branchGuideStyle = (row.depth - 1).takeIf { it >= 0 }?.let { parentDepth ->
         row.ancestorGuideOwners[parentDepth]?.let { parentId ->
             tree.itemById[parentId]?.guideStyle
         }
     } ?: NestedGuideStyle.Solid
-    val continuingGuideStyles = row.continuingGuideOwners.mapValues { (_, ownerId) ->
-        tree.itemById[ownerId]?.guideStyle ?: NestedGuideStyle.Solid
+    val continuingGuideStyles = if (row.continuingGuideOwners.isEmpty()) {
+        emptyMap()
+    } else {
+        row.continuingGuideOwners.mapValues { (_, ownerId) ->
+            tree.itemById[ownerId]?.guideStyle ?: NestedGuideStyle.Solid
+        }
     }
-    return NestedRowSnapshot(
+    return NestedRowBase(
         item = item,
         hasChildren = row.node.hasChildren,
         depth = row.depth,
         isInCheckedBranch = row.isInCheckedBranch,
         isContext = row.isContext,
-        isSelected = isSelected,
-        isEditing = editingTextItemId == item.id,
-        isSelectionActive = selection.isActive,
-        isAddingItem = isAddingItem,
         summary = tree.metricSummaryById[item.id] ?: NestedMetricSummary(),
         guideBaseColor = item.guideDotColor?.let(::nestedPaletteColor) ?: nestedDepthColor(row.depth),
         guideBaseStyle = item.guideStyle,
@@ -312,6 +370,25 @@ internal fun nestedRowSnapshot(
         }
     )
 }
+
+/**
+ * Resolve the immutable row inputs from the editor state. Convenience wrapper
+ * for callers that do not separately cache [NestedRowBase].
+ */
+internal fun nestedRowSnapshot(
+    row: VisibleNestedRow,
+    tree: NestedDocumentTree,
+    selection: SelectionState,
+    selectedItemId: String?,
+    editingTextItemId: String?,
+    isAddingItem: Boolean
+): NestedRowSnapshot =
+    nestedRowBase(row, tree).toSnapshot(
+        selection = selection,
+        selectedItemId = selectedItemId,
+        editingTextItemId = editingTextItemId,
+        isAddingItem = isAddingItem
+    )
 
 /**
  * Guide-emoji text style. Emoji fonts ship a tall line box; trimming keeps the glyph optically centred.
@@ -358,7 +435,9 @@ internal fun NestedItemRow(
     /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
     notePreviewLines: Int = NestedNotePreviewDefault,
     isDragActive: Boolean = false,
-    isDragged: Boolean = false
+    isDragged: Boolean = false,
+    density: Density = LocalDensity.current,
+    todayDate: LocalDate = today()
 ) {
     val item = snapshot.item
     val depth = snapshot.depth
@@ -374,7 +453,7 @@ internal fun NestedItemRow(
     val isEditing = snapshot.isEditing
     val isEmphasized = isSelected || isEditing
 
-    val focusAlpha by animateFloatAsState(
+    val focusAlpha = animateFloatAsState(
         targetValue = when (focusTier) {
             NestedFocusTier.None, NestedFocusTier.Focused -> 1f
             NestedFocusTier.Path -> 0.72f
@@ -391,7 +470,7 @@ internal fun NestedItemRow(
         item.textColor != NestedColorToken.Default -> nestedColor(item.textColor)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val itemTextColor = baseTextColor.copy(alpha = minOf(baseTextColor.alpha, focusAlpha))
+    val itemTextColor = baseTextColor
 
     val guideEmoji = GuideDot.emoji(item.guideDot)
     val guideSymbolKey = GuideDot.symbolKey(item.guideDot)
@@ -405,7 +484,6 @@ internal fun NestedItemRow(
         else -> 7.dp
     }
     val dotTop = 16.dp - dotSize / 2
-    val density = androidx.compose.ui.platform.LocalDensity.current
 
     // A callout preset supplies the frame defaults; explicit row formatting
     // overrides them. Resolved in shared code so the SwiftUI row matches.
@@ -441,11 +519,11 @@ internal fun NestedItemRow(
 
     val baseBorderColor = frameAccent
         ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    val frameBorderColor = baseBorderColor.copy(alpha = baseBorderColor.alpha * focusAlpha)
+    val frameBorderColor = baseBorderColor
     val frameShapeForPadding = visuals.shape
 
     val frameTint = if (visuals.bgToken != NestedColorToken.Default) {
-        nestedColor(visuals.bgToken).copy(alpha = visuals.bgAlpha * focusAlpha)
+        nestedColor(visuals.bgToken).copy(alpha = visuals.bgAlpha)
     } else {
         null
     }
@@ -470,22 +548,40 @@ internal fun NestedItemRow(
         else -> Color.Transparent
     }
 
-    // Reusable Path to avoid allocating a new Path instance on every draw frame
+    // Reusable Paths to avoid allocating on every draw frame.
     val branchPath = remember { Path() }
+    val guidePathEffects = remember(density) {
+        NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
+    }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = focusAlpha.value }
+            .drawWithCache {
+                val radius = 6.dp.toPx()
+                val inset = 3.dp.toPx()
+                val topRadius = if (isFirstTodayFocus) radius else 0f
+                val bottomRadius = if (isLastTodayFocus) radius else 0f
+                val dotSizePx = dotSize.toPx()
+                val dotTopPx = dotTop.toPx()
+                val dotCenterY = dotTopPx + dotSizePx / 2
+                val dotBottomY = dotTopPx + dotSizePx
+                val strokeWidth = 1.dp.toPx()
+                val curveRadius = 6.dp.toPx()
+                val stepX = 16.dp.toPx()
+                val baseX = 8.dp.toPx()
+                val branchStroke = Stroke(
+                    width = strokeWidth,
+                    cap = StrokeCap.Round,
+                    pathEffect = guidePathEffects[branchGuideStyle]
+                )
+
+                onDrawBehind {
                     if (isInTodayFocus) {
                         // Continuous wash band behind the guides and row card,
                         // matching the macOS Today Focus wash.
-                        val radius = 6.dp.toPx()
-                        val inset = 3.dp.toPx()
-                        val topRadius = if (isFirstTodayFocus) radius else 0f
-                        val bottomRadius = if (isLastTodayFocus) radius else 0f
-                        todayFocusPath.reset()
+                        todayFocusPath.rewind()
                         todayFocusPath.addRoundRect(
                             RoundRect(
                                 left = inset,
@@ -500,40 +596,30 @@ internal fun NestedItemRow(
                         )
                         drawPath(
                             path = todayFocusPath,
-                            color = todayFocusWashColor.copy(
-                                alpha = todayFocusWashColor.alpha * focusAlpha
-                            )
+                            color = todayFocusWashColor
                         )
                     }
                     if (!isDragged) {
-                        val dotSizePx = dotSize.toPx()
-                        val dotCenterY = dotTop.toPx() + dotSizePx / 2
-                        val dotBottomY = dotTop.toPx() + dotSizePx
-                        val strokeWidth = 1.dp.toPx()
-                        val curveRadius = 6.dp.toPx()
-                        val guideX: (Int) -> Float = { level -> level * 16.dp.toPx() + 8.dp.toPx() }
-
                         continuingLevels.forEach { level ->
-                            val x = guideX(level)
+                            val x = level * stepX + baseX
                             drawLine(
                                 color = nestedGuideColor(
                                     continuingGuideColors.getValue(level),
-                                    emphasized = level == spineLevel,
-                                    focusAlpha = focusAlpha
+                                    emphasized = level == spineLevel
                                 ),
                                 start = Offset(x, 0f),
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = continuingGuideStyles.getValue(level).toPathEffect(this)
+                                pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)]
                             )
                         }
 
                         if (depth > 0) {
-                            val x = guideX(depth - 1)
-                            val xDot = guideX(depth)
+                            val x = (depth - 1) * stepX + baseX
+                            val xDot = depth * stepX + baseX
                             val lineEnd = xDot - (dotSizePx / 2)
-                            branchPath.reset()
+                            branchPath.rewind()
                             if (depth - 1 in continuingLevels) {
                                 branchPath.moveTo(x, dotCenterY - curveRadius)
                             } else {
@@ -546,31 +632,27 @@ internal fun NestedItemRow(
                                 path = branchPath,
                                 color = nestedGuideColor(
                                     branchBaseColor,
-                                    emphasized = depth - 1 == spineLevel,
-                                    focusAlpha = focusAlpha
+                                    emphasized = depth - 1 == spineLevel
                                 ),
-                                style = Stroke(
-                                    width = strokeWidth,
-                                    cap = StrokeCap.Round,
-                                    pathEffect = branchGuideStyle.toPathEffect(this)
-                                )
+                                style = branchStroke
                             )
                         }
 
                         if (hasChildren && !item.collapsed) {
-                            val x = guideX(depth)
+                            val x = depth * stepX + baseX
                             drawLine(
-                                color = nestedGuideColor(guideBaseColor, emphasized = isEmphasized || isSpineRoot, focusAlpha = focusAlpha),
+                                color = nestedGuideColor(guideBaseColor, emphasized = isEmphasized || isSpineRoot),
                                 start = Offset(x, dotBottomY),
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guideBaseStyle.toPathEffect(this)
+                                pathEffect = guidePathEffects[guideBaseStyle]
                             )
                         }
                     }
                 }
-        ) {
+            }
+    ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -591,7 +673,6 @@ internal fun NestedItemRow(
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
-                        focusAlpha = focusAlpha,
                         hasGuideGlyph = hasGuideGlyph
                     )
                     val ringStroke = when {
@@ -623,8 +704,7 @@ internal fun NestedItemRow(
                                         numberText != null -> Modifier
                                             .background(
                                                 guideBaseColor.copy(
-                                                    alpha = (if (isEmphasized || isSpineRoot) 0.30f else 0.16f) *
-                                                        focusAlpha
+                                                    alpha = if (isEmphasized || isSpineRoot) 0.30f else 0.16f
                                                 ),
                                                 badgeShape
                                             )
@@ -657,7 +737,7 @@ internal fun NestedItemRow(
                                 guideSymbolKey != null -> Icon(
                                     imageVector = AppSymbols.materialIcon(guideSymbolKey),
                                     contentDescription = null,
-                                    tint = guideBaseColor.copy(alpha = focusAlpha),
+                                    tint = guideBaseColor,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 guideEmoji != null -> Text(
@@ -665,8 +745,7 @@ internal fun NestedItemRow(
                                     style = nestedGuideEmojiStyle,
                                     softWrap = false,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Visible,
-                                    modifier = Modifier.alpha(focusAlpha)
+                                    overflow = TextOverflow.Visible
                                 )
                                 numberText != null -> Text(
                                     text = numberText,
@@ -686,7 +765,7 @@ internal fun NestedItemRow(
                                             else -> 10.sp
                                         }
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = focusAlpha),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     softWrap = false,
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip
@@ -731,7 +810,7 @@ internal fun NestedItemRow(
                                 if (isRailCallout && frameAccent != null) {
                                     Modifier.drawBehind {
                                         drawRect(
-                                            color = frameAccent.copy(alpha = focusAlpha),
+                                            color = frameAccent,
                                             size = Size(railWidth.toPx(), size.height)
                                         )
                                     }
@@ -778,7 +857,6 @@ internal fun NestedItemRow(
                                     iconKey = item.effectiveCalloutIconKey(),
                                     title = item.calloutTitle ?: item.callout.displayName(),
                                     accent = frameAccent,
-                                    focusAlpha = focusAlpha,
                                     placement = visuals.titlePlacementOrDefault
                                 )
                             }
@@ -802,50 +880,47 @@ internal fun NestedItemRow(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 if (isEditing) {
-                                    var text by remember(item.id) { mutableStateOf(item.text) }
-                                    val focusRequester = remember(item.id) { FocusRequester() }
-                                    LaunchedEffect(item.id) {
-                                        text = item.text
-                                        focusRequester.requestFocus()
-                                    }
-                                    DisposableEffect(item.id) {
-                                        onDispose {
-                                            if (text != item.text) {
-                                                actions.saveItemText(item.id, text)
+                                    key(item.id) {
+                                        val state = rememberTextFieldState(item.text)
+                                        val focusRequester = remember { FocusRequester() }
+                                        val currentItemText by rememberUpdatedState(item.text)
+                                        val currentSave by rememberUpdatedState(actions.saveItemText)
+                                        var lastSavedText by remember { mutableStateOf(item.text) }
+
+                                        fun saveIfChanged() {
+                                            val current = state.text.toString()
+                                            if (current != currentItemText && current != lastSavedText) {
+                                                lastSavedText = current
+                                                currentSave(item.id, current)
                                             }
                                         }
-                                    }
-                                    val state = rememberTextFieldState(text)
-                                    LaunchedEffect(text) {
-                                        if (state.text.toString() != text) {
-                                            state.setTextAndPlaceCursorAtEnd(text)
+
+                                        LaunchedEffect(Unit) {
+                                            focusRequester.requestFocus()
                                         }
-                                    }
-                                    LaunchedEffect(state) {
-                                        androidx.compose.runtime.snapshotFlow { state.text.toString() }
-                                            .collect { newText ->
-                                                if (newText != text) {
-                                                    text = newText
-                                                }
+                                        LaunchedEffect(item.text) {
+                                            lastSavedText = item.text
+                                            if (state.text.toString() != item.text) {
+                                                state.setTextAndPlaceCursorAtEnd(item.text)
                                             }
-                                    }
-                                    BasicTextField(
-                                        state = state,
-                                        textStyle = nestedTextStyle(item.textStyle).copy(
-                                            color = nestedTextColor(item.textColor).copy(
-                                                alpha = minOf(1f, focusAlpha)
-                                            )
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                                        modifier = Modifier.fillMaxWidth()
-                                            .focusRequester(focusRequester)
-                                            .onFocusChanged { focusState ->
-                                                if (!focusState.isFocused && isEditing && text != item.text) {
-                                                    actions.saveItemText(item.id, text)
+                                        }
+                                        DisposableEffect(Unit) {
+                                            onDispose { saveIfChanged() }
+                                        }
+                                        BasicTextField(
+                                            state = state,
+                                            textStyle = nestedTextStyle(item.textStyle).copy(
+                                                color = nestedTextColor(item.textColor)
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                                            modifier = Modifier.fillMaxWidth()
+                                                .focusRequester(focusRequester)
+                                                .onFocusChanged { focusState ->
+                                                    if (!focusState.isFocused) saveIfChanged()
                                                 }
-                                            }
-                                    )
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text = remember(item.text) {
@@ -857,20 +932,13 @@ internal fun NestedItemRow(
                                         fontWeight = if (depth == 0 && !hasChildren) FontWeight.Bold else null
                                     )
                                 }
-                                Box(
-                                    modifier = if (focusAlpha < 1f) {
-                                        Modifier.alpha(focusAlpha)
-                                    } else {
-                                        Modifier
-                                    }
-                                ) {
-                                    NestedItemMetadataPreview(
-                                        item = item,
-                                        summary = snapshot.summary,
-                                        isLeaf = !hasChildren,
-                                        notePreviewLines = notePreviewLines
-                                    )
-                                }
+                                NestedItemMetadataPreview(
+                                    item = item,
+                                    summary = snapshot.summary,
+                                    isLeaf = !hasChildren,
+                                    notePreviewLines = notePreviewLines,
+                                    todayDate = todayDate
+                                )
                             }
 
                             if (item.priority != TaskPriority.None) {
@@ -878,7 +946,7 @@ internal fun NestedItemRow(
                                     imageVector = Icons.Default.Flag,
                                     contentDescription = null,
                                     tint = priorityColor(item.priority),
-                                    modifier = Modifier.size(18.dp).alpha(focusAlpha).align(Alignment.Top)
+                                    modifier = Modifier.size(18.dp).align(Alignment.Top)
                                 )
                             }
 
@@ -891,7 +959,7 @@ internal fun NestedItemRow(
                                         .clip(CircleShape)
                                         .background(
                                             MaterialTheme.colorScheme.secondaryContainer.copy(
-                                                alpha = 0.85f * focusAlpha
+                                                alpha = 0.85f
                                             )
                                         )
                                         .align(Alignment.Top)
@@ -930,7 +998,6 @@ internal fun NestedItemRow(
                                 iconKey = item.effectiveCalloutIconKey(),
                                 title = item.calloutTitle ?: item.callout.displayName(),
                                 accent = frameAccent,
-                                focusAlpha = focusAlpha,
                                 placement = visuals.titlePlacementOrDefault
                             )
                         }
@@ -963,7 +1030,6 @@ internal fun NestedItemRow(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -971,12 +1037,14 @@ internal fun NestedItemMetadataPreview(
     item: NestedListItem,
     summary: NestedMetricSummary,
     isLeaf: Boolean,
-    notePreviewLines: Int = NestedNotePreviewDefault
+    notePreviewLines: Int = NestedNotePreviewDefault,
+    todayDate: LocalDate = today()
 ) {
     val hasNote = !item.note.isNullOrBlank()
     val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
+    val primaryColor = MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (progress != null) {
             Row(
@@ -1005,27 +1073,33 @@ internal fun NestedItemMetadataPreview(
                 DateRangePill(
                     startDate = item.startDate,
                     endDate = item.endDate,
-                    hasMissedDeadline = item.hasMissedDeadline(today())
+                    hasMissedDeadline = item.hasMissedDeadline(todayDate)
                 )
             }
             if (summary.totalTaskCount > 0) {
-                SummaryChip(buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
-                        append("${summary.doneTaskCount}/${summary.totalTaskCount}")
+                val content = remember(summary.doneTaskCount, summary.totalTaskCount, primaryColor) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                            append("${summary.doneTaskCount}/${summary.totalTaskCount}")
+                        }
+                        append(" done")
                     }
-                    append(" done")
-                })
+                }
+                SummaryChip(content)
             }
             if (showTracked && summary.trackedMinutes > 0) {
-                SummaryChip(buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
-                        append("${summary.trackedMinutes}")
+                val content = remember(summary.trackedMinutes, primaryColor) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                            append("${summary.trackedMinutes}")
+                        }
+                        append(" min")
                     }
-                    append(" min")
-                })
+                }
+                SummaryChip(content)
             }
-            item.manualMetrics.filter { it.enabled }.forEach { metric ->
-                if (metric.isCompleted || metric.isValidForSave()) {
+            item.manualMetrics.forEach { metric ->
+                if (metric.enabled && (metric.isCompleted || metric.isValidForSave())) {
                     MetricChip(metric = metric)
                 }
             }
@@ -1117,43 +1191,47 @@ internal fun NewItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind {
+            .drawWithCache {
                 val dotSizePx = 7.dp.toPx()
-                val dotTop = 12.dp.toPx()
-                val dotCenterY = dotTop + dotSizePx / 2
+                val dotTopPx = 12.dp.toPx()
+                val dotCenterY = dotTopPx + dotSizePx / 2
                 val strokeWidth = 1.dp.toPx()
                 val curveRadius = 6.dp.toPx()
-                val guideX: (Int) -> Float = { level -> level * 16.dp.toPx() + 8.dp.toPx() }
+                val stepX = 16.dp.toPx()
+                val baseX = 8.dp.toPx()
+                val branchStroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
 
-                continuingLevels.forEach { level ->
-                    val x = guideX(level)
-                    drawLine(
-                        color = nestedGuideColor(level),
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = strokeWidth,
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                if (depth > 0) {
-                    val x = guideX(depth - 1)
-                    val xDot = guideX(depth)
-                    val lineEnd = xDot - (dotSizePx / 2)
-                    branchPath.reset()
-                    if (depth - 1 in continuingLevels) {
-                        branchPath.moveTo(x, dotCenterY - curveRadius)
-                    } else {
-                        branchPath.moveTo(x, 0f)
-                        branchPath.lineTo(x, dotCenterY - curveRadius)
+                onDrawBehind {
+                    continuingLevels.forEach { level ->
+                        val x = level * stepX + baseX
+                        drawLine(
+                            color = nestedGuideColor(level),
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = strokeWidth,
+                            cap = StrokeCap.Round
+                        )
                     }
-                    branchPath.quadraticTo(x, dotCenterY, x + curveRadius, dotCenterY)
-                    branchPath.lineTo(lineEnd, dotCenterY)
-                    drawPath(
-                        path = branchPath,
-                        color = nestedGuideColor(depth - 1),
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
+
+                    if (depth > 0) {
+                        val x = (depth - 1) * stepX + baseX
+                        val xDot = depth * stepX + baseX
+                        val lineEnd = xDot - (dotSizePx / 2)
+                        branchPath.rewind()
+                        if (depth - 1 in continuingLevels) {
+                            branchPath.moveTo(x, dotCenterY - curveRadius)
+                        } else {
+                            branchPath.moveTo(x, 0f)
+                            branchPath.lineTo(x, dotCenterY - curveRadius)
+                        }
+                        branchPath.quadraticTo(x, dotCenterY, x + curveRadius, dotCenterY)
+                        branchPath.lineTo(lineEnd, dotCenterY)
+                        drawPath(
+                            path = branchPath,
+                            color = nestedGuideColor(depth - 1),
+                            style = branchStroke
+                        )
+                    }
                 }
             },
     ) {
@@ -1180,17 +1258,12 @@ internal fun NewItemRow(
                 contentAlignment = Alignment.CenterStart
             ) {
                 val state = rememberTextFieldState(text)
-                LaunchedEffect(text) {
-                    if (state.text.toString() != text) {
-                        state.setTextAndPlaceCursorAtEnd(text)
-                    }
-                }
+                val currentText by rememberUpdatedState(text)
+                val currentOnTextChange by rememberUpdatedState(onTextChange)
                 LaunchedEffect(state) {
-                    androidx.compose.runtime.snapshotFlow { state.text.toString() }
+                    snapshotFlow { state.text.toString() }
                         .collect { newText ->
-                            if (newText != text) {
-                                onTextChange(newText)
-                            }
+                            if (newText != currentText) currentOnTextChange(newText)
                         }
                 }
                 BasicTextField(

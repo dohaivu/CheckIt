@@ -1,7 +1,7 @@
 package com.checkit.ui.nested
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -327,14 +327,15 @@ fun Modifier.nestedCardBorder(
     color: Color
 ): Modifier {
     if (stroke == null) return this
-    return drawBehind {
+    return drawWithCache {
         val insetPx = stroke.width / 2f
-        inset(insetPx) {
-            drawOutline(
-                outline = shape.createOutline(size, layoutDirection, this),
-                color = color,
-                style = stroke
-            )
+        val insetWidth = (size.width - insetPx * 2f).coerceAtLeast(0f)
+        val insetHeight = (size.height - insetPx * 2f).coerceAtLeast(0f)
+        val outline = shape.createOutline(Size(insetWidth, insetHeight), layoutDirection, this)
+        onDrawBehind {
+            translate(left = insetPx, top = insetPx) {
+                drawOutline(outline = outline, color = color, style = stroke)
+            }
         }
     }
 }

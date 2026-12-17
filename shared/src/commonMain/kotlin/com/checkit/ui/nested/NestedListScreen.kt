@@ -22,9 +22,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,8 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+
+private val dragBackgroundShape = RoundedCornerShape(8.dp)
 
 @Composable
 internal fun NestedListScreen(
@@ -81,10 +85,16 @@ internal fun NestedListScreen(
             settledQuery = query
         }
     }
-    val effectiveFilters = state.filters.copy(query = settledQuery)
+    val effectiveFilters = remember(state.filters, settledQuery) {
+        state.filters.copy(query = settledQuery)
+    }
     val todayDate = today()
-    val dateWindow = effectiveFilters.dateFilter?.window(todayDate)
-    val overdueBefore = effectiveFilters.dateFilter?.overdueBefore(todayDate)
+    val dateWindow = remember(effectiveFilters.dateFilter, todayDate) {
+        effectiveFilters.dateFilter?.window(todayDate)
+    }
+    val overdueBefore = remember(effectiveFilters.dateFilter, todayDate) {
+        effectiveFilters.dateFilter?.overdueBefore(todayDate)
+    }
     val outlineProjection = remember(
         unfilteredRoots,
         effectiveFilters,
@@ -280,21 +290,27 @@ internal fun NestedListScreen(
                     visibleRows
                 }
             }
-            // Resolve each row's immutable inputs once per projection/editor
-            // change. Rows then receive stable values and can skip when their
-            // own snapshot is unchanged.
+            val rowIndexById = remember(effectiveVisibleRows) {
+                HashMap<String, Int>(effectiveVisibleRows.size).apply {
+                    effectiveVisibleRows.forEachIndexed { index, row ->
+                        put(row.node.item.id, index)
+                    }
+                }
+            }
+            // Resolve heavy tree/guide/numbering inputs only when the visible
+            // rows or tree change; selection/edit flags are cheap overlays.
+            val rowBases = remember(effectiveVisibleRows, state.tree) {
+                effectiveVisibleRows.map { row -> nestedRowBase(row, state.tree) }
+            }
             val rowSnapshots = remember(
-                effectiveVisibleRows,
-                state.tree,
+                rowBases,
                 state.selection,
                 state.selectedItemId,
                 state.editingTextItemId,
                 addingItem != null
             ) {
-                effectiveVisibleRows.map { row ->
-                    nestedRowSnapshot(
-                        row = row,
-                        tree = state.tree,
+                rowBases.map { base ->
+                    base.toSnapshot(
                         selection = state.selection,
                         selectedItemId = state.selectedItemId,
                         editingTextItemId = state.editingTextItemId,
@@ -307,12 +323,18 @@ internal fun NestedListScreen(
                 state.tree,
                 state.selectedItemId,
                 effectiveVisibleRows,
+                rowIndexById,
                 state.selection.isActive
             ) {
                 if (state.selection.isActive) {
                     null
                 } else {
-                    selectionBranchOf(effectiveVisibleRows, state.tree, state.selectedItemId)
+                    selectionBranchOf(
+                        effectiveVisibleRows,
+                        state.tree,
+                        state.selectedItemId,
+                        rowIndexById
+                    )
                 }
             }
             // Focus Selection still dims outside its branch; Today Focus is a
@@ -327,39 +349,42 @@ internal fun NestedListScreen(
                     emptySet()
                 }
             }
-            val todayFocusWashRanges = remember(effectiveVisibleRows, state.todayFocusIds) {
+            val todayFocusWashRanges = remember(effectiveVisibleRows, rowIndexById, state.todayFocusIds) {
                 if (state.todayFocusIds.isEmpty()) {
                     emptyList()
                 } else {
-                    focusRangesOf(effectiveVisibleRows, state.todayFocusIds)
+                    focusRangesOf(effectiveVisibleRows, state.todayFocusIds, rowIndexById)
                 }
             }
 
-            fun updateDropTarget(current: DragDropState) {
-                val resolved = resolveDropTarget(
-                    tree = state.tree,
-                    rows = effectiveVisibleRows,
-                    layoutInfo = listState.layoutInfo,
-                    drag = current,
-                    density = density
-                )
-                if (resolved != null) {
-                    current.targetParentId = resolved.parentId
-                    current.targetIndex = resolved.index
-                    current.indicatorRowId = resolved.rowId
-                    current.below = resolved.below
-                    current.indicatorDepth = resolved.depth
-                    current.hasResolved = true
+            val updateDropTargetHolder = rememberUpdatedState<(DragDropState) -> Unit>(
+                { current ->
+                    val resolved = resolveDropTarget(
+                        tree = state.tree,
+                        rows = effectiveVisibleRows,
+                        layoutInfo = listState.layoutInfo,
+                        drag = current,
+                        density = density,
+                        rowIndexById = rowIndexById
+                    )
+                    if (resolved != null) {
+                        current.targetParentId = resolved.parentId
+                        current.targetIndex = resolved.index
+                        current.indicatorRowId = resolved.rowId
+                        current.below = resolved.below
+                        current.indicatorDepth = resolved.depth
+                        current.hasResolved = true
+                    }
                 }
-            }
+            )
 
             // Edge auto-scroll while dragging with proportional velocity and real-time drop target updates.
             LaunchedEffect(drag?.itemId) {
                 val active = drag ?: return@LaunchedEffect
+                val edge = with(density) { 56.dp.toPx() }
+                val maxVelocity = with(density) { 16.dp.toPx() }
                 while (true) {
                     val info = listState.layoutInfo
-                    val edge = with(density) { 56.dp.toPx() }
-                    val maxVelocity = with(density) { 16.dp.toPx() }
                     val viewportY = active.pointerViewportY
                     val scrolled = when {
                         viewportY < edge && listState.canScrollBackward -> {
@@ -375,7 +400,7 @@ internal fun NestedListScreen(
                         else -> false
                     }
                     if (scrolled) {
-                        updateDropTarget(active)
+                        updateDropTargetHolder.value(active)
                     }
                     delay(16.milliseconds)
                 }
@@ -386,7 +411,7 @@ internal fun NestedListScreen(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
             ) {
                 if (addingItem != null && addingItem.draft.anchorId == null) {
-                    item(key = "new-root") {
+                    item(key = "new-root", contentType = "new-item") {
                         NewItemRow(
                             depth = 0,
                             text = addingItem.draft.text,
@@ -399,7 +424,7 @@ internal fun NestedListScreen(
                 }
                 if (effectiveVisibleRows.isEmpty()) {
                     if (addingItem == null || addingItem.draft.anchorId != null) {
-                        item(key = "empty-list") {
+                        item(key = "empty-list", contentType = "empty-state") {
                             val hasOtherFilter = state.filters.query.isNotBlank() ||
                                 state.filters.dateFilter != null ||
                                 state.filters.selectedTagIds.isNotEmpty() ||
@@ -431,108 +456,117 @@ internal fun NestedListScreen(
                     }
                 } else {
                     itemsIndexed(
-                        effectiveVisibleRows,
-                        key = { _, row -> row.node.item.id }
+                        items = effectiveVisibleRows,
+                        key = { _, row -> row.node.item.id },
+                        contentType = { _, _ -> "nested-row" }
                     ) { index, row ->
-                        val isDragged = drag?.itemId == row.node.item.id
-                        val indicator = drag?.takeIf { it.indicatorRowId == row.node.item.id }
-                        Box(
+                        val rowSnapshot = rowSnapshots[index]
+                        val isDragged by remember(row.node.item.id) {
+                            derivedStateOf { drag?.itemId == row.node.item.id }
+                        }
+                        val indicator by remember(row.node.item.id) {
+                            derivedStateOf { drag?.takeIf { it.indicatorRowId == row.node.item.id } }
+                        }
+                        val activeIndicator = indicator
+                        val isDragActive = rowSnapshot.isSelected && drag != null
+                        val draggedState = if (isDragged) drag else null
+                        val dragShadowElevationPx = with(density) { 8.dp.toPx() }
+                        Column(
                             modifier = Modifier
                                 .animateItem()
                                 .zIndex(if (isDragged) 2f else 0f)
                         ) {
-                            Column {
-                                if (indicator != null && !indicator.below) {
-                                    DropIndicatorLine(indicator.indicatorDepth)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .graphicsLayer {
-                                            translationY = if (isDragged) drag?.totalDragY ?: 0f else 0f
-                                            translationX = if (isDragged) drag?.totalDragX ?: 0f else 0f
-                                            shadowElevation =
-                                                if (isDragged) with(density) { 8.dp.toPx() } else 0f
-                                            alpha = if (isDragged) 0.92f else 1f
-                                        }
-                                        .then(
-                                            if (isDragged) {
-                                                Modifier.background(
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    RoundedCornerShape(8.dp)
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .pointerInput(row.node.item.id) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = { startOffset ->
-                                                    if (!viewModel.canStartDrag()) return@detectDragGesturesAfterLongPress
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    val entry = listState.layoutInfo.visibleItemsInfo
-                                                        .firstOrNull { it.key == row.node.item.id }
-                                                    val initialY = (entry?.offset ?: 0) + startOffset.y.roundToInt()
-                                                    val newState = DragDropState(
-                                                        itemId = row.node.item.id,
-                                                        initialDepth = row.depth
-                                                    ).apply {
-                                                        pointerViewportY = initialY
-                                                        indicatorDepth = row.depth
-                                                    }
-                                                    drag = newState
-                                                    updateDropTarget(newState)
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    val current = drag ?: return@detectDragGesturesAfterLongPress
-                                                    current.totalDragY += amount.y
-                                                    current.totalDragX += amount.x
-                                                    current.pointerViewportY += amount.y.roundToInt()
-                                                    updateDropTarget(current)
-                                                },
-                                                onDragEnd = {
-                                                    val finished = drag
-                                                    drag = null
-                                                    if (finished != null && finished.hasResolved) {
-                                                        viewModel.moveItemTo(
-                                                            finished.itemId,
-                                                            finished.targetParentId,
-                                                            finished.targetIndex
-                                                        )
-                                                    }
-                                                },
-                                                onDragCancel = { drag = null }
+                            if (activeIndicator != null && !activeIndicator.below) {
+                                DropIndicatorLine(activeIndicator.indicatorDepth)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = draggedState?.totalDragY ?: 0f
+                                        translationX = draggedState?.totalDragX ?: 0f
+                                        shadowElevation = if (isDragged) dragShadowElevationPx else 0f
+                                        alpha = if (isDragged) 0.92f else 1f
+                                    }
+                                    .then(
+                                        if (isDragged) {
+                                            Modifier.background(
+                                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                dragBackgroundShape
                                             )
+                                        } else {
+                                            Modifier
                                         }
-                                ) {
-                                    NestedItemRow(
-                                        snapshot = rowSnapshots[index],
-                                        actions = rowActions,
-                                        spineLevel = selectionBranch
-                                            ?.takeIf { branch ->
-                                                index in branch.range &&
-                                                    branch.rootId != row.node.item.id
-                                            }
-                                            ?.depth,
-                                        isSpineRoot = selectionBranch?.rootId == row.node.item.id,
-                                        focusTier = focusTier(
-                                            index = index,
-                                            itemId = row.node.item.id,
-                                            ranges = focusRanges,
-                                            ancestorIds = focusAncestors
-                                        ),
-                                        isInTodayFocus = todayFocusWashRanges.any { index in it },
-                                        isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
-                                        isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
-                                        notePreviewLines = state.notePreviewLines,
-                                        isDragActive = drag != null,
-                                        isDragged = isDragged
                                     )
-                                }
-                                if (indicator != null && indicator.below) {
-                                    DropIndicatorLine(indicator.indicatorDepth)
-                                }
+                                    .pointerInput(row.node.item.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { startOffset ->
+                                                if (!viewModel.canStartDrag()) return@detectDragGesturesAfterLongPress
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val entry = listState.layoutInfo.visibleItemsInfo
+                                                    .firstOrNull { it.key == row.node.item.id }
+                                                val initialY = (entry?.offset ?: 0) + startOffset.y.roundToInt()
+                                                val newState = DragDropState(
+                                                    itemId = row.node.item.id,
+                                                    initialDepth = row.depth
+                                                ).apply {
+                                                    pointerViewportY = initialY
+                                                    indicatorDepth = row.depth
+                                                }
+                                                drag = newState
+                                                updateDropTargetHolder.value(newState)
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                val current = drag ?: return@detectDragGesturesAfterLongPress
+                                                current.totalDragY += amount.y
+                                                current.totalDragX += amount.x
+                                                current.pointerViewportY += amount.y.roundToInt()
+                                                updateDropTargetHolder.value(current)
+                                            },
+                                            onDragEnd = {
+                                                val finished = drag
+                                                drag = null
+                                                if (finished != null && finished.hasResolved) {
+                                                    viewModel.moveItemTo(
+                                                        finished.itemId,
+                                                        finished.targetParentId,
+                                                        finished.targetIndex
+                                                    )
+                                                }
+                                            },
+                                            onDragCancel = { drag = null }
+                                        )
+                                    }
+                            ) {
+                                NestedItemRow(
+                                    snapshot = rowSnapshot,
+                                    actions = rowActions,
+                                    spineLevel = selectionBranch
+                                        ?.takeIf { branch ->
+                                            index in branch.range &&
+                                                branch.rootId != row.node.item.id
+                                        }
+                                        ?.depth,
+                                    isSpineRoot = selectionBranch?.rootId == row.node.item.id,
+                                    focusTier = focusTier(
+                                        index = index,
+                                        itemId = row.node.item.id,
+                                        ranges = focusRanges,
+                                        ancestorIds = focusAncestors
+                                    ),
+                                    isInTodayFocus = todayFocusWashRanges.any { index in it },
+                                    isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
+                                    isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
+                                    notePreviewLines = state.notePreviewLines,
+                                    isDragActive = isDragActive,
+                                    isDragged = isDragged,
+                                    density = density,
+                                    todayDate = todayDate
+                                )
+                            }
+                            if (activeIndicator != null && activeIndicator.below) {
+                                DropIndicatorLine(activeIndicator.indicatorDepth)
                             }
                         }
                         if (addingItem != null && addingItem.draft.anchorId == row.node.item.id) {
@@ -547,7 +581,7 @@ internal fun NestedListScreen(
                         }
                     }
 
-                    item {
+                    item(key = "list-footer", contentType = "footer") {
                         Spacer(modifier = Modifier.height(40.dp))
                     }
                 }
@@ -670,11 +704,16 @@ internal fun NestedListScreen(
         val selectedId = state.selectedItemId
         val node = selectedId?.let { state.tree.nodeById[it] }
         if (selectedId != null && node != null) {
-            val destinations = moveDestinations(state.tree.flatItems, selectedId)
+            val destinations = remember(state.tree, selectedId) {
+                moveDestinations(state.tree.flatItems, selectedId)
+            }
+            val childCounts = remember(state.tree) {
+                state.tree.nodeById.mapValues { it.value.children.size }
+            }
             MoveToDialog(
                 itemText = node.item.text.ifBlank { "Untitled item" },
                 destinations = destinations,
-                childCounts = state.tree.nodeById.mapValues { it.value.children.size },
+                childCounts = childCounts,
                 onDismiss = { showMoveDialog = false },
                 onApply = { destinationId ->
                     viewModel.moveUnderSelected(destinationId)
