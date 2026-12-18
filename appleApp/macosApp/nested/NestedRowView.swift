@@ -22,6 +22,8 @@ func nestedRowFont(_ styleName: String) -> Font {
     case "Title": .title2.weight(.bold)
     case "Heading": .title3.weight(.semibold)
     case "Subheading": .headline
+    case "Italic": .body.italic()
+    case "Caption": .caption
     case "Monostyled": .system(.body, design: .monospaced)
     default: .body
     }
@@ -574,15 +576,17 @@ struct NestedRowView: View, Equatable {
     }
 
     private var nestedTextColor: Color {
+        // Android parity: italic rows recede by ~28% while keeping their hue.
+        let italicAlpha: Double = item.textStyle == .italic ? 0.72 : 1.0
         // Context rows (kept only to hold matches under their ancestors)
         // recede so working rows carry the eye; selecting one restores ink.
         if row.isContext && !isEmphasized {
-            return Color.secondary.opacity(min(0.6, focusOpacity))
+            return Color.secondary.opacity(min(0.6, focusOpacity) * italicAlpha)
         }
         // Android parity (NestedListScreen): rows in a checked branch (self
         // or any ancestor checked) fade to onSurfaceVariant at 0.68 alpha.
         if row.isInCheckedBranch {
-            return Color.secondary.opacity(min(0.68, focusOpacity))
+            return Color.secondary.opacity(min(0.68, focusOpacity) * italicAlpha)
         }
         // Explicit light-theme ink: .primary would turn white in dark mode
         // and vanish on the paper canvas. Warm charcoal is softer than pure
@@ -590,7 +594,7 @@ struct NestedRowView: View, Equatable {
         let base = item.textColor == NestedColorToken.default_
             ? nestedInkColor
             : nestedTokenColor(item.textColor)
-        return base.opacity(focusOpacity)
+        return base.opacity(focusOpacity * italicAlpha)
     }
 
     /// Focus selection dims everything outside the selection branch. Path

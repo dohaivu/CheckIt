@@ -79,6 +79,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -184,14 +185,22 @@ internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
     NestedTextStyle.Heading -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
     NestedTextStyle.Subheading -> MaterialTheme.typography.titleMedium
     NestedTextStyle.Body -> MaterialTheme.typography.bodyMedium
+    NestedTextStyle.Italic -> MaterialTheme.typography.bodyMedium.copy(
+        fontStyle = FontStyle.Italic
+    )
+    NestedTextStyle.Caption -> MaterialTheme.typography.bodySmall
     NestedTextStyle.Monostyled -> MaterialTheme.typography.bodyMedium.copy(
         fontFamily = FontFamily.Monospace
     )
 }
 
+private const val italicTextAlpha = 0.72f
+
 @Composable
-internal fun nestedTextColor(token: NestedColorToken) =
-    if (token == NestedColorToken.Default) MaterialTheme.colorScheme.onSurface else nestedColor(token)
+internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
+    val base = if (token == NestedColorToken.Default) MaterialTheme.colorScheme.onSurface else nestedColor(token)
+    return if (style == NestedTextStyle.Italic) base.copy(alpha = base.alpha * italicTextAlpha) else base
+}
 
 @Composable
 internal fun nestedColor(token: NestedColorToken): Color =
@@ -470,7 +479,11 @@ internal fun NestedItemRow(
         item.textColor != NestedColorToken.Default -> nestedColor(item.textColor)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val itemTextColor = baseTextColor
+    val itemTextColor = if (item.textStyle == NestedTextStyle.Italic) {
+        baseTextColor.copy(alpha = baseTextColor.alpha * italicTextAlpha)
+    } else {
+        baseTextColor
+    }
 
     val guideEmoji = GuideDot.emoji(item.guideDot)
     val guideSymbolKey = GuideDot.symbolKey(item.guideDot)
@@ -910,7 +923,7 @@ internal fun NestedItemRow(
                                         BasicTextField(
                                             state = state,
                                             textStyle = nestedTextStyle(item.textStyle).copy(
-                                                color = nestedTextColor(item.textColor)
+                                                color = nestedTextColor(item.textColor, item.textStyle)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),

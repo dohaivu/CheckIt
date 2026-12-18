@@ -23,6 +23,8 @@ enum class NestedTextStyle {
     Heading,
     Subheading,
     Body,
+    Italic,
+    Caption,
     Monostyled
 }
 

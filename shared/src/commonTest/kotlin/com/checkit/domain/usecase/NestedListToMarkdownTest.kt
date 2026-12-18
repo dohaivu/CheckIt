@@ -135,6 +135,8 @@ class NestedListToMarkdownTest {
         assertEquals("- ***Title***", export(NestedTextStyle.Title, "Title"))
         assertEquals("- **Heading**", export(NestedTextStyle.Heading, "Heading"))
         assertEquals("- *Subheading*", export(NestedTextStyle.Subheading, "Subheading"))
+        assertEquals("- _Italic note_", export(NestedTextStyle.Italic, "Italic note"))
+        assertEquals("- Caption", export(NestedTextStyle.Caption, "Caption"))
         assertEquals("- `Mono`", export(NestedTextStyle.Monostyled, "Mono"))
     }
 

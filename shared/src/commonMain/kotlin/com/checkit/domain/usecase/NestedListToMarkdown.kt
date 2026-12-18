@@ -90,6 +90,8 @@ fun NestedItemNode.toMarkdown(
         NestedTextStyle.Heading -> "**$rawText**"
         NestedTextStyle.Subheading -> "*$rawText*"
         NestedTextStyle.Monostyled -> "`$rawText`"
+        NestedTextStyle.Italic -> "_${rawText}_"
+        NestedTextStyle.Caption,
         NestedTextStyle.Body -> rawText
     }
     builder.append(formattedText)

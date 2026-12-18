@@ -554,7 +554,9 @@ struct NestedFormattingBar: View {
     @State private var showColorPicker = false
 
     /// Menu order for text styles (largest first, monostyled last).
-    private let textStyles: [NestedTextStyle] = [.title, .heading, .subheading, .body, .monostyled]
+    private let textStyles: [NestedTextStyle] = [
+        .title, .heading, .subheading, .body, .italic, .caption, .monostyled
+    ]
 
     /// Filled-flag tint from the shared TaskPriority palette (None → secondary).
     private func priorityTint(_ priority: TaskPriority) -> Color {
