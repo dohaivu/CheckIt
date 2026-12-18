@@ -48,7 +48,7 @@ struct NestedDocumentOutlineView: View {
                                 state.jumpToOutlineItem(id: entry.id)
                             } label: {
                                 Text(renderInlineMarkdown(entry.title))
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 12, weight: entry.depth == 0 ? .bold : .regular))
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                     .frame(maxWidth: .infinity, alignment: .leading)

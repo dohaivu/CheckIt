@@ -1000,7 +1000,7 @@ struct NestedRowView: View, Equatable {
                 }
                 if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary).italic()
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
                 }
             }

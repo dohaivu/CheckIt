@@ -490,20 +490,20 @@ struct NestedDetailView: View {
                     state.indentSelected()
                 }
                 .disabled(sel == nil)
-                editorBtn("Up", system: "chevron.up", help: "Move up (Cmd+Up)", shortcut: "⌘↑") {
+                editorBtn("Up", system: "chevron.up", help: "Move up (Cmd+Up)") {
                     state.moveSelectedUp()
                 }
                 .disabled(sel == nil)
-                editorBtn("Down", system: "chevron.down", help: "Move down (Cmd+Down)", shortcut: "⌘↓") {
+                editorBtn("Down", system: "chevron.down", help: "Move down (Cmd+Down)") {
                     state.moveSelectedDown()
                 }
                 .disabled(sel == nil)
                 barSeparator
-                editorBtn("Child", system: "plus", help: "Add child (Cmd+Return)", shortcut: "⌘↵") {
+                editorBtn("Child", system: "plus", help: "Add child (Cmd+Return)") {
                     if let id = sel { state.startAddChild(of: id) }
                 }
                 .disabled(sel == nil)
-                editorBtn("Sibling", system: "text.badge.plus", help: "Add sibling below (Shift+Return)", shortcut: "⇧↵") {
+                editorBtn("Sibling", system: "text.badge.plus", help: "Add sibling below (Shift+Return)") {
                     if let id = sel { state.startAddSibling(of: id) }
                 }
                 .disabled(sel == nil)
