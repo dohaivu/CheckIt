@@ -813,6 +813,20 @@ class NestedAppleHelper(
         }
     }
 
+    fun expandSubtreesToLevel(documentId: String, scopeIds: List<String>, level: Int) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            runCatching { setItemsCollapsed.expandToLevel(items, scopeIds, level) }
+        }
+    }
+
+    fun collapseSubtreesToLevel(documentId: String, scopeIds: List<String>, level: Int) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            runCatching { setItemsCollapsed.collapseToLevel(items, scopeIds, level) }
+        }
+    }
+
     /**
      * Expands only the collapsed ancestors of [itemId] so a hidden search
      * match can be revealed without expanding the whole branch.

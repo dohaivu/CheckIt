@@ -359,6 +359,24 @@ extension NestedEditorState {
         helper.collapseSubtrees(documentId: selectedDocId, scopeIds: collapseScopeRoots())
     }
 
+    func expandTo(level: Int) {
+        guard !selectedDocId.isEmpty else { return }
+        helper.expandSubtreesToLevel(
+            documentId: selectedDocId,
+            scopeIds: collapseScopeRoots(),
+            level: Int32(level)
+        )
+    }
+
+    func collapseTo(level: Int) {
+        guard !selectedDocId.isEmpty else { return }
+        helper.collapseSubtreesToLevel(
+            documentId: selectedDocId,
+            scopeIds: collapseScopeRoots(),
+            level: Int32(level)
+        )
+    }
+
     func toggleCheck(id: String, checked: Bool) { helper.toggleChecked(itemId: id, checked: checked) }
 
     func confirmDeleteSelected() {

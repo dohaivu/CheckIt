@@ -443,13 +443,43 @@ struct NestedDetailView: View {
                 .accessibilityLabel("Today Focus")
                 .accessibilityValue(state.todayFocusIds.isEmpty ? "Off" : "On")
                 .help("Today Focus: wash the marked subtrees and keep them in Working mode")
-                editorBtn("Expand All", system: "chevron.down.2", help: "Expand all (ShiftCtrl→)") {
+                Menu {
+                    Button("Expand to Level 1") { state.expandTo(level: 1) }
+                    Button("Expand to Level 2") { state.expandTo(level: 2) }
+                    Button("Expand to Level 3") { state.expandTo(level: 3) }
+                } label: {
+                    HStack(spacing: 2) {
+                        EditorBarButtonLabel(system: "chevron.down.2", shortcut: nil, active: false)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                } primaryAction: {
                     state.expandAll()
                 }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Expand All")
+                .help("Expand all (ShiftCtrl→); more options: expand to level 1–3")
                 .disabled(!hasCollapsible)
-                editorBtn("Collapse All", system: "chevron.up.2", help: "Collapse all (ShiftCtrl←)") {
+                Menu {
+                    Button("Collapse to Level 1") { state.collapseTo(level: 1) }
+                    Button("Collapse to Level 2") { state.collapseTo(level: 2) }
+                    Button("Collapse to Level 3") { state.collapseTo(level: 3) }
+                } label: {
+                    HStack(spacing: 2) {
+                        EditorBarButtonLabel(system: "chevron.up.2", shortcut: nil, active: false)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                } primaryAction: {
                     state.collapseAll()
                 }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityLabel("Collapse All")
+                .help("Collapse all (ShiftCtrl←); more options: collapse to level 1–3")
                 .disabled(!hasCollapsible)
                 barSeparator
                 editorBtn("Outdent", system: "arrow.left.to.line", help: "Outdent (Shift+Tab)") {

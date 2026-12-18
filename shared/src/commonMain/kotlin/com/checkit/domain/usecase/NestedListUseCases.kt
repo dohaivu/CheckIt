@@ -622,6 +622,95 @@ fun collapsibleIdsInScopes(
     return out.toList()
 }
 
+/**
+ * Relative depths for items within [scopeRootIds] (scope roots are depth 0).
+ * Empty scopes mean the whole document, with roots/orphans at depth 0.
+ */
+private fun relativeDepthsInScopes(
+    items: List<NestedListItem>,
+    scopeRootIds: List<String>
+): Map<String, Int> {
+    if (items.isEmpty()) return emptyMap()
+    val byId = items.associateBy { it.id }
+    val childrenByParent = items.groupBy { it.parentId }
+    val depths = LinkedHashMap<String, Int>()
+    val queue = ArrayDeque<String>()
+
+    fun drain() {
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            val depth = depths[id] ?: 0
+            childrenByParent[id].orEmpty().forEach { child ->
+                if (child.id !in depths) {
+                    depths[child.id] = depth + 1
+                    queue.addLast(child.id)
+                }
+            }
+        }
+    }
+
+    if (scopeRootIds.isNotEmpty()) {
+        scopeRootIds.forEach { id ->
+            if (id in byId && id !in depths) {
+                depths[id] = 0
+                queue.addLast(id)
+            }
+        }
+        drain()
+    } else {
+        items.filter { it.parentId == null || it.parentId !in byId }.forEach { item ->
+            if (item.id !in depths) {
+                depths[item.id] = 0
+                queue.addLast(item.id)
+            }
+        }
+        drain()
+        // Orphans/cycles not reachable from normal roots still participate.
+        for (item in items) {
+            if (item.id !in depths) {
+                depths[item.id] = 0
+                queue.addLast(item.id)
+                drain()
+            }
+        }
+    }
+    return depths
+}
+
+/**
+ * Ids whose collapsed state must change for expand/collapse to [level].
+ *
+ * Levels count from 1 at scope roots. Expand-to-level ensures rows through
+ * [level] are visible by expanding non-leaf parents above it (deeper open
+ * state is preserved). Collapse-to-level expands ancestors above [level] and
+ * collapses non-leaf parents at [level] and deeper.
+ */
+fun collapsibleIdsInScopesToLevel(
+    items: List<NestedListItem>,
+    scopeRootIds: List<String>,
+    level: Int,
+    collapsed: Boolean
+): List<String> {
+    if (items.isEmpty() || level < 1) return emptyList()
+    val depths = relativeDepthsInScopes(items, scopeRootIds)
+    if (depths.isEmpty()) return emptyList()
+    val childrenByParent = items.groupBy { it.parentId }
+    val out = ArrayList<String>()
+    for (item in items) {
+        val depth = depths[item.id] ?: continue
+        if (childrenByParent[item.id].orEmpty().isEmpty()) continue
+        val targetCollapsed: Boolean
+        if (collapsed) {
+            targetCollapsed = depth >= level - 1
+        } else {
+            if (depth >= level - 1) continue
+            targetCollapsed = false
+        }
+        if (item.collapsed != targetCollapsed) out.add(item.id)
+    }
+    return out
+}
+
 class SetNestedItemsCollapsedUseCase(
     private val repository: CheckItRepository
 ) {
@@ -633,6 +722,28 @@ class SetNestedItemsCollapsedUseCase(
         val ids = collapsibleIdsInScopes(items, scopeRootIds, collapsed)
         if (ids.isEmpty()) return
         repository.setNestedItemsCollapsed(ids, collapsed)
+    }
+
+    /** Expands non-leaf parents above [level] without collapsing deeper rows. */
+    suspend fun expandToLevel(
+        items: List<NestedListItem>,
+        scopeRootIds: List<String>,
+        level: Int
+    ) {
+        val ids = collapsibleIdsInScopesToLevel(items, scopeRootIds, level, collapsed = false)
+        if (ids.isEmpty()) return
+        repository.setNestedItemsCollapsed(ids, false)
+    }
+
+    /** Expands ancestors above [level] and collapses levels [level]+. */
+    suspend fun collapseToLevel(
+        items: List<NestedListItem>,
+        scopeRootIds: List<String>,
+        level: Int
+    ) {
+        val ids = collapsibleIdsInScopesToLevel(items, scopeRootIds, level, collapsed = true)
+        if (ids.isEmpty()) return
+        repository.setNestedItemsCollapsed(ids, true)
     }
 
     /**
