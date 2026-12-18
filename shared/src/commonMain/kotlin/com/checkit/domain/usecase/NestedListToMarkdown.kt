@@ -1,5 +1,6 @@
 package com.checkit.domain.usecase
 
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
@@ -81,8 +82,17 @@ fun NestedItemNode.toMarkdown(
         else -> "- "
     }
 
-    builder.append(prefix)
-    builder.append(bullet)
+    when (item.block) {
+        NestedBlockKind.Outline -> {
+            builder.append(prefix)
+            builder.append(bullet)
+        }
+        NestedBlockKind.Paragraph -> builder.append(prefix)
+        NestedBlockKind.Quote -> {
+            builder.append(prefix)
+            builder.append("> ")
+        }
+    }
 
     val rawText = item.text.trim().ifEmpty { "Untitled" }
     val formattedText = when (item.textStyle) {

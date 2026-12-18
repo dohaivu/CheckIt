@@ -21,6 +21,7 @@ import com.checkit.domain.JournalEntry
 import com.checkit.domain.ListItem
 import com.checkit.domain.ListSection
 import com.checkit.domain.NoteItem
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedBorderShape
@@ -204,6 +205,7 @@ interface CheckItRepository {
     suspend fun updateNestedItemText(itemId: String, text: String)
     suspend fun updateNestedItemNote(itemId: String, note: String?)
     suspend fun updateNestedItemLabel(itemId: String, label: String?)
+    suspend fun updateNestedItemBlock(itemId: String, block: NestedBlockKind)
     suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken)
     suspend fun updateNestedItemBorder(itemId: String, borderShape: NestedBorderShape, borderStyle: NestedBorderStyle, borderColor: NestedColorToken, borderWidth: NestedBorderWidth?)
     suspend fun updateNestedItemCallout(itemId: String, callout: NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?)
@@ -1632,6 +1634,14 @@ class RoomCheckItRepository(
         )
     }
 
+    override suspend fun updateNestedItemBlock(itemId: String, block: NestedBlockKind) {
+        dao.updateNestedItemBlock(
+            itemId,
+            block.name,
+            Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
     override suspend fun updateNestedItemFormatting(
         itemId: String,
         textStyle: NestedTextStyle,
@@ -1690,8 +1700,11 @@ class RoomCheckItRepository(
     }
 
     override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        val isQuote = style.block == NestedBlockKind.Quote
+        val callout = if (isQuote) NestedCalloutStyle.None else style.callout
         dao.applyNestedItemStyle(
             itemId = itemId,
+            block = style.block.name,
             textStyle = style.textStyle.name,
             textColor = style.textColor.name,
             backgroundColor = style.backgroundColor.name,
@@ -1699,10 +1712,12 @@ class RoomCheckItRepository(
             borderStyle = style.borderStyle.name,
             borderColor = style.borderColor.name,
             borderWidth = style.borderWidth?.name,
-            callout = style.callout.name,
-            calloutTitle = style.callout.normalizedTitle(style.calloutTitle),
-            calloutIcon = style.callout.normalizedIcon(style.calloutIcon),
-            calloutLayout = style.calloutLayout?.takeIf { style.callout != NestedCalloutStyle.None }?.name,
+            callout = callout.name,
+            calloutTitle = callout.normalizedTitle(style.calloutTitle),
+            calloutIcon = callout.normalizedIcon(style.calloutIcon),
+            calloutLayout = style.calloutLayout
+                ?.takeIf { callout != NestedCalloutStyle.None }
+                ?.name,
             guideDot = sanitizeGuideDot(style.guideDot),
             guideDotColor = style.guideDotColor?.name,
             guideStyle = style.guideStyle.name,
@@ -1911,9 +1926,15 @@ class RoomCheckItRepository(
         val itemTagLinks = mutableListOf<NestedItemTagEntity>()
 
         preparedItems.forEach { item ->
-            val calloutStyle = runCatching {
-                NestedCalloutStyle.valueOf(item.callout)
-            }.getOrDefault(NestedCalloutStyle.None)
+            val blockKind = runCatching { NestedBlockKind.valueOf(item.block) }
+                .getOrDefault(NestedBlockKind.Outline)
+            val calloutStyle = if (blockKind == NestedBlockKind.Quote) {
+                NestedCalloutStyle.None
+            } else {
+                runCatching {
+                    NestedCalloutStyle.valueOf(item.callout)
+                }.getOrDefault(NestedCalloutStyle.None)
+            }
             itemEntities.add(
                 NestedListItemEntity(
                     id = item.id,
@@ -1926,7 +1947,8 @@ class RoomCheckItRepository(
                     checkboxEnabled = item.checkboxEnabled,
                     checked = item.checked,
                     completedAtMillis = item.completedAtMillis,
-                    collapsed = item.collapsed,
+                    collapsed = if (blockKind == NestedBlockKind.Outline) item.collapsed else false,
+                    block = blockKind.name,
                     textStyle = runCatching { NestedTextStyle.valueOf(item.textStyle) }.getOrDefault(NestedTextStyle.Body).name,
                     textColor = runCatching { NestedColorToken.valueOf(item.textColor) }.getOrDefault(NestedColorToken.Default).name,
                     backgroundColor = runCatching { NestedColorToken.valueOf(item.backgroundColor) }.getOrDefault(NestedColorToken.Default).name,
@@ -2334,6 +2356,7 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     checked = checked,
     completedAtMillis = completedAtMillis,
     collapsed = collapsed,
+    block = block.name,
     textStyle = textStyle.name,
     textColor = textColor.name,
     backgroundColor = backgroundColor.name,
@@ -2368,9 +2391,15 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
 private fun NestedListItemEntity.toNestedListItem(
     tags: List<TagItem> = emptyList()
 ): NestedListItem {
-    val calloutStyle = runCatching {
-        com.checkit.domain.nested.NestedCalloutStyle.valueOf(callout)
-    }.getOrDefault(com.checkit.domain.nested.NestedCalloutStyle.None)
+    val blockKind = runCatching { NestedBlockKind.valueOf(block) }
+        .getOrDefault(NestedBlockKind.Outline)
+    val calloutStyle = if (blockKind == NestedBlockKind.Quote) {
+        NestedCalloutStyle.None
+    } else {
+        runCatching {
+            com.checkit.domain.nested.NestedCalloutStyle.valueOf(callout)
+        }.getOrDefault(com.checkit.domain.nested.NestedCalloutStyle.None)
+    }
     return NestedListItem(
         id = id,
         documentId = documentId,
@@ -2382,7 +2411,8 @@ private fun NestedListItemEntity.toNestedListItem(
         checkboxEnabled = checkboxEnabled,
         checked = checked,
         completedAtMillis = completedAtMillis,
-        collapsed = collapsed,
+        collapsed = if (blockKind == NestedBlockKind.Outline) collapsed else false,
+        block = blockKind,
         textStyle = runCatching { com.checkit.domain.nested.NestedTextStyle.valueOf(textStyle) }.getOrDefault(com.checkit.domain.nested.NestedTextStyle.Body),
         textColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(textColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
         backgroundColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(backgroundColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),

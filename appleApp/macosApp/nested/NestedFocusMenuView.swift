@@ -230,9 +230,15 @@ private struct NestedFocusRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             indentGuides
-            guideDot
-                .frame(width: Layout.dotColumnWidth, height: Layout.dotColumnHeight, alignment: .center)
-                .padding(.top, Layout.dotTopPadding)
+            Group {
+                if item.block == .outline {
+                    guideDot
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: Layout.dotColumnWidth, height: Layout.dotColumnHeight, alignment: .center)
+            .padding(.top, Layout.dotTopPadding)
             contentRow
         }
         .background(alignment: .topLeading) {
@@ -356,7 +362,7 @@ private struct NestedFocusRowView: View {
 
     private var contentRow: some View {
         HStack(alignment: .top, spacing: 5) {
-            if item.checkboxEnabled {
+            if item.checkboxEnabled && item.block == .outline {
                 Image(systemName: item.checked ? "checkmark.square.fill" : "square")
                     .font(.system(size: 12))
                     .foregroundStyle(item.checked ? Color.accentColor : .secondary)
@@ -390,7 +396,7 @@ private struct NestedFocusRowView: View {
 
     private var text: some View {
         Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-            .font(nestedRowFont(item.textStyle.name))
+            .font(nestedRowFont(item.textStyle.name, block: item.block))
             .foregroundStyle(textColor)
             .strikethrough(item.checked)
             .lineLimit(2)
@@ -399,10 +405,11 @@ private struct NestedFocusRowView: View {
 
     private var textColor: Color {
         if item.checked { return .secondary }
-        if item.textColor != NestedColorToken.default_ {
-            return nestedTokenColor(item.textColor)
-        }
-        return .primary
+        let base: Color = item.textColor != NestedColorToken.default_
+            ? nestedTokenColor(item.textColor)
+            : .primary
+        let quiet = item.textStyle == .italic || item.block == .quote
+        return base.opacity(quiet ? 0.72 : 1.0)
     }
 
     /// Rich-text markers stripped, used for the tooltip and VoiceOver.

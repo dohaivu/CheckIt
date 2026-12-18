@@ -75,6 +75,7 @@ class NestedSyncDocumentTest {
             checkboxEnabled = true,
             checked = false,
             completedAtMillis = 150L,
+            block = "Quote",
             textStyle = "Header",
             textColor = "Blue",
             backgroundColor = "Default",
@@ -116,6 +117,7 @@ class NestedSyncDocumentTest {
         assertEquals("2%", remote?.note)
         assertEquals("🔥 TOP 3", remote?.label)
         assertTrue(remote?.checkboxEnabled ?: false)
+        assertEquals("Quote", remote?.block)
         assertEquals("Header", remote?.textStyle)
         assertEquals("Cloud", remote?.borderShape)
         assertEquals("Dashed", remote?.borderStyle)

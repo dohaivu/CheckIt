@@ -558,6 +558,9 @@ struct NestedFormattingBar: View {
         .title, .heading, .subheading, .body, .italic, .caption, .monostyled
     ]
 
+    /// Row block shapes in picker order.
+    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote]
+
     /// Filled-flag tint from the shared TaskPriority palette (None → secondary).
     private func priorityTint(_ priority: TaskPriority) -> Color {
         if let hex = priority.priorityHex(), let color = Color(nestedHex: hex) {
@@ -601,7 +604,8 @@ struct NestedFormattingBar: View {
             } label: {
                 NestedMenuTrigger(
                     symbol: "textformat.size",
-                    tint: item.textStyle == NestedTextStyle.body ? .secondary : .accentColor
+                    tint: (item.textStyle == NestedTextStyle.body && item.block == NestedBlockKind.outline)
+                        ? .secondary : .accentColor
                 )
             }
             .buttonStyle(.borderless)
@@ -611,7 +615,11 @@ struct NestedFormattingBar: View {
                 NestedTextStylePickerView(
                     item: item,
                     hasChildren: hasChildren,
+                    blocks: blocks,
                     textStyles: textStyles,
+                    onBlock: { block in
+                        state.updateBlock(id: item.id, block: block)
+                    },
                     onStyle: { style in
                         state.updateTextStyle(id: item.id, style: style)
                     },
@@ -1399,7 +1407,9 @@ struct NestedColorPickerView: View {
 struct NestedTextStylePickerView: View {
     let item: NestedListItem
     let hasChildren: Bool
+    let blocks: [NestedBlockKind]
     let textStyles: [NestedTextStyle]
+    let onBlock: (NestedBlockKind) -> Void
     let onStyle: (NestedTextStyle) -> Void
     let onToggleCheckbox: () -> Void
     let onAddChildCheckboxes: () -> Void
@@ -1410,6 +1420,14 @@ struct NestedTextStylePickerView: View {
             ForEach(textStyles, id: \.self) { style in
                 NestedPickerRow(title: style.name, selected: style == item.textStyle) {
                     onStyle(style)
+                }
+            }
+            Divider()
+                .padding(.vertical, 4)
+            NestedPickerHeader(title: "Block")
+            ForEach(blocks, id: \.self) { block in
+                NestedPickerRow(title: block.name, selected: block == item.block) {
+                    onBlock(block)
                 }
             }
             Divider()

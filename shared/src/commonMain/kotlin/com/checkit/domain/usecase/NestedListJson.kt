@@ -6,6 +6,7 @@ import com.checkit.domain.TagItem
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
@@ -96,6 +97,7 @@ data class NestedItemExportData(
     val checked: Boolean = false,
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
+    val block: String = "Outline",
     val textStyle: String = "Body",
     val textColor: String = "Default",
     val backgroundColor: String = "Default",
@@ -151,6 +153,7 @@ fun NestedItemNode.toExportData(): NestedItemExportData =
         checked = item.checked,
         completedAtMillis = item.completedAtMillis,
         collapsed = item.collapsed,
+        block = item.block.name,
         textStyle = item.textStyle.name,
         textColor = item.textColor.name,
         backgroundColor = item.backgroundColor.name,
@@ -194,6 +197,14 @@ fun NestedItemExportData.toNestedItemNode(
 ): NestedItemNode {
     val parsedStart = startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val parsedEnd = endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val blockKind = runCatching { NestedBlockKind.valueOf(block) }
+        .getOrDefault(NestedBlockKind.Outline)
+    val calloutStyle = if (blockKind == NestedBlockKind.Quote) {
+        NestedCalloutStyle.None
+    } else {
+        runCatching { NestedCalloutStyle.valueOf(callout) }
+            .getOrDefault(NestedCalloutStyle.None)
+    }
     return NestedItemNode(
         item = NestedListItem(
             id = id,
@@ -207,6 +218,7 @@ fun NestedItemExportData.toNestedItemNode(
             checked = checked,
             completedAtMillis = completedAtMillis,
             collapsed = collapsed,
+            block = blockKind,
             textStyle = runCatching { NestedTextStyle.valueOf(textStyle) }
                 .getOrDefault(NestedTextStyle.Body),
             textColor = runCatching { NestedColorToken.valueOf(textColor) }
@@ -222,13 +234,12 @@ fun NestedItemExportData.toNestedItemNode(
             borderWidth = borderWidth?.let {
                 runCatching { NestedBorderWidth.valueOf(it) }.getOrNull()
             },
-            callout = runCatching { NestedCalloutStyle.valueOf(callout) }
-                .getOrDefault(NestedCalloutStyle.None),
-            calloutTitle = calloutTitle,
-            calloutIcon = calloutIcon,
-            calloutLayout = calloutLayout?.let {
-                runCatching { NestedCalloutLayout.valueOf(it) }.getOrNull()
-            },
+            callout = calloutStyle,
+            calloutTitle = calloutStyle.normalizedTitle(calloutTitle),
+            calloutIcon = calloutStyle.normalizedIcon(calloutIcon),
+            calloutLayout = calloutLayout
+                ?.takeIf { calloutStyle != NestedCalloutStyle.None }
+                ?.let { runCatching { NestedCalloutLayout.valueOf(it) }.getOrNull() },
             guideDotColor = guideDotColor?.let {
                 runCatching { NestedColorToken.valueOf(it) }.getOrNull()
             },

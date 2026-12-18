@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -67,12 +68,15 @@ import com.checkit.ui.theme.AppSymbols
 internal fun NestedTypographyMenu(
     item: NestedListItem,
     hasChildren: Boolean,
+    onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isActive = item.textStyle != NestedTextStyle.Body || item.checkboxEnabled
+    val isActive = item.block != NestedBlockKind.Outline ||
+        item.textStyle != NestedTextStyle.Body ||
+        item.checkboxEnabled
     Box {
         FormattingMenuTrigger(
             icon = Icons.Default.FormatSize,
@@ -88,6 +92,20 @@ internal fun NestedTypographyMenu(
                     onClick = {
                         expanded = false
                         onFormattingChange(style, item.textColor, item.backgroundColor)
+                    }
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+            MenuSectionHeader("Block")
+            NestedBlockKind.entries.forEach { block ->
+                NestedMenuItem(
+                    label = block.name,
+                    modifier = selectedRowModifier(block == item.block),
+                    onClick = {
+                        expanded = false
+                        onBlockChange(block)
                     }
                 )
             }

@@ -1047,6 +1047,10 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun updateNestedItemText(itemId: String, text: String) {}
     override suspend fun updateNestedItemNote(itemId: String, note: String?) {}
     override suspend fun updateNestedItemLabel(itemId: String, label: String?) {}
+    val blockByItemId = mutableMapOf<String, com.checkit.domain.nested.NestedBlockKind>()
+    override suspend fun updateNestedItemBlock(itemId: String, block: com.checkit.domain.nested.NestedBlockKind) {
+        blockByItemId[itemId] = block
+    }
     override suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {}
     override suspend fun updateNestedItemBorder(itemId: String, borderShape: com.checkit.domain.nested.NestedBorderShape, borderStyle: com.checkit.domain.nested.NestedBorderStyle, borderColor: NestedColorToken, borderWidth: com.checkit.domain.nested.NestedBorderWidth?) {}
     override suspend fun updateNestedItemCallout(itemId: String, callout: com.checkit.domain.nested.NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?) {}

@@ -17,15 +17,16 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
-func nestedRowFont(_ styleName: String) -> Font {
+func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
+    if block == .quote { return .body.italic() }
     switch styleName {
-    case "Title": .title2.weight(.bold)
-    case "Heading": .title3.weight(.semibold)
-    case "Subheading": .headline
-    case "Italic": .body.italic()
-    case "Caption": .caption
-    case "Monostyled": .system(.body, design: .monospaced)
-    default: .body
+    case "Title": return .title2.weight(.bold)
+    case "Heading": return .title3.weight(.semibold)
+    case "Subheading": return .headline
+    case "Italic": return .body.italic()
+    case "Caption": return .caption
+    case "Monostyled": return .system(.body, design: .monospaced)
+    default: return .body
     }
 }
 
@@ -285,6 +286,10 @@ struct NestedRowView: View, Equatable {
 
     private var item: NestedListItem { row.node.item }
 
+    private var isOutlineBlock: Bool { item.block == .outline }
+
+    private var isQuoteBlock: Bool { item.block == .quote }
+
     /// Row title with the optional search overlay applied after the cached
     /// markdown render, so markdown styling and search highlight coexist.
     private var rowText: AttributedString {
@@ -328,7 +333,9 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if row.node.hasChildren {
+                if !isOutlineBlock {
+                    Color.clear.frame(width: 16, height: 24)
+                } else if row.node.hasChildren {
                     Button {
                         state.toggleCollapse(id: item.id)
                     } label: {
@@ -355,7 +362,7 @@ struct NestedRowView: View, Equatable {
                     )
                 }
                 HStack(alignment: .top, spacing: 6) {
-                    if item.checkboxEnabled {
+                    if item.checkboxEnabled && isOutlineBlock {
                         Button {
                             state.toggleCheck(id: item.id, checked: !item.checked)
                         } label: {
@@ -395,7 +402,7 @@ struct NestedRowView: View, Equatable {
                     if isEditing {
                         TextField("", text: $editText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(nestedRowFont(item.textStyle.name))
+                            .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .focused($fieldFocused)
                             .onAppear {
                                 editText = item.text
@@ -460,7 +467,7 @@ struct NestedRowView: View, Equatable {
                             .writingToolsBehavior(.complete)
                     } else {
                         Text(rowText)
-                            .font(nestedRowFont(item.textStyle.name))
+                            .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough(item.checked)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -509,7 +516,7 @@ struct NestedRowView: View, Equatable {
             // Same 16pt grid x as the guides. The toggle is a circle in a 16pt
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
-            if row.node.hasChildren && !item.collapsed {
+            if isOutlineBlock && row.node.hasChildren && !item.collapsed {
                 NestedGuideLine()
                     .stroke(
                         nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
@@ -564,7 +571,7 @@ struct NestedRowView: View, Equatable {
                 .fill(nestedDepthColor(row.depth))
                 .frame(width: 7, height: 7)
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-                .font(nestedRowFont(item.textStyle.name))
+                .font(nestedRowFont(item.textStyle.name, block: item.block))
                 .foregroundStyle(nestedTextColor)
                 .lineLimit(1)
         }
@@ -576,8 +583,8 @@ struct NestedRowView: View, Equatable {
     }
 
     private var nestedTextColor: Color {
-        // Android parity: italic rows recede by ~28% while keeping their hue.
-        let italicAlpha: Double = item.textStyle == .italic ? 0.72 : 1.0
+        // Android parity: italic and quote rows recede by ~28% while keeping their hue.
+        let italicAlpha: Double = (item.textStyle == .italic || isQuoteBlock) ? 0.72 : 1.0
         // Context rows (kept only to hold matches under their ancestors)
         // recede so working rows carry the eye; selecting one restores ink.
         if row.isContext && !isEmphasized {
@@ -821,8 +828,8 @@ struct NestedRowView: View, Equatable {
     private var rowBackground: Color {
         if isEditing { return nestedEditingColor }
         if isSelected { return nestedSelectedColor }
-        // Rail draws only its bar; the card stays transparent like Compose.
-        if isRailCallout { return .clear }
+        // Quote blocks and rail callouts draw only a bar; card stays transparent.
+        if isQuoteBlock || isRailCallout { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
             return nestedTokenColor(token).opacity(Double(visuals.bgAlpha) * focusOpacity)
@@ -845,7 +852,10 @@ struct NestedRowView: View, Equatable {
         case NestedBorderShape.cutcorner, NestedBorderShape.leaf: extra = 3
         default: extra = 0
         }
-        // Rail draws into the leading edge, so keep the content clear of it.
+        // Quote blocks and rails draw into the leading edge, so keep content clear.
+        if isQuoteBlock {
+            return extra + 3 + 6
+        }
         if isRailCallout {
             return extra + CGFloat(visuals.borderWidthDp) + 6
         }
@@ -890,7 +900,14 @@ struct NestedRowView: View, Equatable {
 
     @ViewBuilder
     private var rowBorderOverlay: some View {
-        if isRailCallout {
+        if isQuoteBlock {
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.55 * focusOpacity))
+                    .frame(width: 3)
+                Spacer(minLength: 0)
+            }
+        } else if isRailCallout {
             HStack(spacing: 0) {
                 Rectangle()
                     .fill(effectiveCalloutAccent)

@@ -122,6 +122,7 @@ import com.checkit.domain.usecase.UpdateJournalEntryUseCase
 import com.checkit.domain.usecase.UpdateListUseCase
 import com.checkit.domain.usecase.UpdateSectionUseCase
 import com.checkit.domain.usecase.UpdateNestedItemDateRangeUseCase
+import com.checkit.domain.usecase.UpdateNestedItemBlockUseCase
 import com.checkit.domain.usecase.UpdateNestedItemFormattingUseCase
 import com.checkit.domain.usecase.UpdateNestedItemBorderUseCase
 import com.checkit.domain.usecase.UpdateNestedItemCalloutUseCase
@@ -297,6 +298,7 @@ val provideInteractorModule = module {
     single { UpdateNestedItemTextUseCase(get()) }
     single { UpdateNestedItemNoteUseCase(get()) }
     single { UpdateNestedItemLabelUseCase(get()) }
+    single { UpdateNestedItemBlockUseCase(get()) }
     single { UpdateNestedItemFormattingUseCase(get()) }
     single { UpdateNestedItemBorderUseCase(get()) }
     single { UpdateNestedItemCalloutUseCase(get()) }
@@ -346,6 +348,7 @@ val provideInteractorModule = module {
             updateItemText = get(),
             updateItemNote = get(),
             updateItemLabel = get(),
+            updateItemBlock = get(),
             updateItemFormatting = get(),
             updateItemBorder = get(),
             updateItemCallout = get(),
@@ -532,6 +535,7 @@ val provideViewModelModule = module {
             updateItemTextUseCase = get(),
             updateItemNoteUseCase = get(),
             updateItemLabelUseCase = get(),
+            updateItemBlockUseCase = get(),
             updateItemFormattingUseCase = get(),
             updateItemBorderUseCase = get(),
             updateItemCalloutUseCase = get(),

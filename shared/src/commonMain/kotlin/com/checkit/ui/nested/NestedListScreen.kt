@@ -593,6 +593,9 @@ internal fun NestedListScreen(
                         NestedFormattingBar(
                             item = selectedItem,
                             hasChildren = state.tree.nodeById[selectedItem.id]?.hasChildren == true,
+                            onBlockChange = { block ->
+                                viewModel.updateItemBlock(selectedItem.id, block)
+                            },
                             onFormattingChange = { style, textColor, backgroundColor ->
                                 viewModel.updateItemFormatting(selectedItem.id, style, textColor, backgroundColor)
                             },

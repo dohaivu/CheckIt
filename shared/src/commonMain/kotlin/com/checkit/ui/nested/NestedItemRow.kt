@@ -95,6 +95,7 @@ import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.nested.EffectiveRowVisuals
 import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
@@ -450,6 +451,9 @@ internal fun NestedItemRow(
 ) {
     val item = snapshot.item
     val depth = snapshot.depth
+    val isOutlineBlock = item.block == NestedBlockKind.Outline
+    val isQuoteBlock = item.block == NestedBlockKind.Quote
+    val effectiveTextStyle = if (isQuoteBlock) NestedTextStyle.Italic else item.textStyle
     val hasChildren = snapshot.hasChildren
     val continuingLevels = snapshot.continuingLevels
     val guideBaseColor = snapshot.guideBaseColor
@@ -479,7 +483,7 @@ internal fun NestedItemRow(
         item.textColor != NestedColorToken.Default -> nestedColor(item.textColor)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val itemTextColor = if (item.textStyle == NestedTextStyle.Italic) {
+    val itemTextColor = if (effectiveTextStyle == NestedTextStyle.Italic) {
         baseTextColor.copy(alpha = baseTextColor.alpha * italicTextAlpha)
     } else {
         baseTextColor
@@ -488,7 +492,7 @@ internal fun NestedItemRow(
     val guideEmoji = GuideDot.emoji(item.guideDot)
     val guideSymbolKey = GuideDot.symbolKey(item.guideDot)
     val hasGuideGlyph = guideEmoji != null || guideSymbolKey != null
-    val numberText = snapshot.numberText
+    val numberText = if (isOutlineBlock) snapshot.numberText else null
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
         hasGuideGlyph -> 18.dp
@@ -501,6 +505,7 @@ internal fun NestedItemRow(
     // A callout preset supplies the frame defaults; explicit row formatting
     // overrides them. Resolved in shared code so the SwiftUI row matches.
     val visuals: EffectiveRowVisuals = remember(
+        item.block,
         item.callout,
         item.calloutLayout,
         item.backgroundColor,
@@ -542,6 +547,14 @@ internal fun NestedItemRow(
     }
 
     val railWidth = visuals.borderWidthDp.dp
+    val quoteBarWidth = 3.dp
+    val hasLeftRail = (isRailCallout && frameAccent != null) || isQuoteBlock
+    val leftRailWidth = if (isQuoteBlock) quoteBarWidth else railWidth
+    val leftRailColor: Color? = if (isQuoteBlock) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    } else {
+        frameAccent
+    }
     // The Tab badge is fixed-height so its vertical center can sit exactly on
     // the card's top border. Shared with NestedCalloutVisuals.
     val tabChipHalf = NestedCalloutTabBadgeHeight / 2
@@ -628,7 +641,7 @@ internal fun NestedItemRow(
                             )
                         }
 
-                        if (depth > 0) {
+                        if (depth > 0 && isOutlineBlock) {
                             val x = (depth - 1) * stepX + baseX
                             val xDot = depth * stepX + baseX
                             val lineEnd = xDot - (dotSizePx / 2)
@@ -651,7 +664,7 @@ internal fun NestedItemRow(
                             )
                         }
 
-                        if (hasChildren && !item.collapsed) {
+                        if (isOutlineBlock && hasChildren && !item.collapsed) {
                             val x = depth * stepX + baseX
                             drawLine(
                                 color = nestedGuideColor(guideBaseColor, emphasized = isEmphasized || isSpineRoot),
@@ -677,12 +690,13 @@ internal fun NestedItemRow(
                         .width(24.dp)
                         .height(36.dp)
                         .noRippleClickable(
-                            enabled = hasChildren,
+                            enabled = hasChildren && isOutlineBlock,
                             onClick = { actions.toggleCollapsed(item.id) },
                             onDoubleClick = { actions.zoomToItem(item.id) }
                         ),
                     contentAlignment = Alignment.TopStart
                 ) {
+                    if (isOutlineBlock) {
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
@@ -792,6 +806,7 @@ internal fun NestedItemRow(
                             }
                         }
                     }
+                    }
                 }
 
                 Box(
@@ -806,7 +821,7 @@ internal fun NestedItemRow(
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
-                                if (isRailCallout) {
+                                if (isRailCallout || isQuoteBlock) {
                                     // The rail replaces the card, but selection and
                                     // editing still need their chrome behind the text.
                                     Modifier
@@ -820,11 +835,11 @@ internal fun NestedItemRow(
                                 }
                             )
                             .then(
-                                if (isRailCallout && frameAccent != null) {
+                                if (hasLeftRail && leftRailColor != null) {
                                     Modifier.drawBehind {
                                         drawRect(
-                                            color = frameAccent,
-                                            size = Size(railWidth.toPx(), size.height)
+                                            color = leftRailColor,
+                                            size = Size(leftRailWidth.toPx(), size.height)
                                         )
                                     }
                                 } else {
@@ -858,7 +873,7 @@ internal fun NestedItemRow(
                                 bottom = 6.dp + frameShapeForPadding.verticalContentPadding()
                             )
                             .then(
-                                if (isRailCallout) Modifier.padding(start = railWidth + 6.dp) else Modifier
+                                if (hasLeftRail) Modifier.padding(start = leftRailWidth + 6.dp) else Modifier
                             )
                     ) {
                         if (calloutSpec != null && frameAccent != null && !isTabCallout) {
@@ -880,7 +895,7 @@ internal fun NestedItemRow(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (item.checkboxEnabled) {
+                            if (item.checkboxEnabled && isOutlineBlock) {
                                 Checkbox(
                                     checked = item.checked,
                                     onCheckedChange = { actions.toggleChecked(item.id) },
@@ -922,8 +937,8 @@ internal fun NestedItemRow(
                                         }
                                         BasicTextField(
                                             state = state,
-                                            textStyle = nestedTextStyle(item.textStyle).copy(
-                                                color = nestedTextColor(item.textColor, item.textStyle)
+                                            textStyle = nestedTextStyle(effectiveTextStyle).copy(
+                                                color = nestedTextColor(item.textColor, effectiveTextStyle)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -939,10 +954,10 @@ internal fun NestedItemRow(
                                         text = remember(item.text) {
                                             renderInlineMarkdown(item.text)
                                         },
-                                        style = nestedTextStyle(item.textStyle),
-                                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                                        style = nestedTextStyle(effectiveTextStyle),
+                                        textDecoration = if (item.checked && isOutlineBlock) TextDecoration.LineThrough else TextDecoration.None,
                                         color = itemTextColor,
-                                        fontWeight = if (depth == 0 && !hasChildren) FontWeight.Bold else null
+                                        fontWeight = if (isOutlineBlock && depth == 0 && !hasChildren) FontWeight.Bold else null
                                     )
                                 }
                                 NestedItemMetadataPreview(

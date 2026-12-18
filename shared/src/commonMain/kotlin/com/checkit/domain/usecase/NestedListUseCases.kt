@@ -2,6 +2,7 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
@@ -399,6 +400,13 @@ class UpdateNestedItemLabelUseCase(
 ) {
     suspend operator fun invoke(itemId: String, label: String?) =
         repository.updateNestedItemLabel(itemId, label)
+}
+
+class UpdateNestedItemBlockUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, block: NestedBlockKind) =
+        repository.updateNestedItemBlock(itemId, block)
 }
 
 class UpdateNestedItemFormattingUseCase(

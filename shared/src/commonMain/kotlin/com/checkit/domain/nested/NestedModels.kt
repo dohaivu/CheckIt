@@ -29,6 +29,21 @@ enum class NestedTextStyle {
 }
 
 /**
+ * Presentation shape of one row. Persisted by [name] in Room and sync
+ * payloads; unknown values read back as [Outline].
+ *
+ * [Outline] is the standard guide-dot list row. [Paragraph] and [Quote] are
+ * prose blocks that omit their own guide marker, branch and collapse toggle
+ * (children are still allowed). [Quote] also drops any callout frame and
+ * renders with a leading quote bar and italic, quiet typography.
+ */
+enum class NestedBlockKind {
+    Outline,
+    Paragraph,
+    Quote
+}
+
+/**
  * Concrete row colors shared by nested formatting and `=={cN}==` highlight
  * tokens (see [HighlightPalette]).
  *
@@ -477,6 +492,7 @@ data class NestedListItem(
     /** When the item was last checked; null when never checked or unchecked. */
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
+    val block: NestedBlockKind = NestedBlockKind.Outline,
     val textStyle: NestedTextStyle = NestedTextStyle.Body,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
@@ -535,6 +551,21 @@ data class NestedListItem(
      * both platforms render the same frame.
      */
     fun resolveVisuals(): EffectiveRowVisuals {
+        // A quote block is a pure typographic blockquote: never draw a callout
+        // card, border or preset wash, even if stale formatting flags remain.
+        if (block == NestedBlockKind.Quote) {
+            return EffectiveRowVisuals(
+                calloutSpec = null,
+                layout = null,
+                titlePlacement = null,
+                shape = NestedBorderShape.Rectangle,
+                borderStyle = NestedBorderStyle.None,
+                borderWidthDp = EffectiveRowVisuals.DEFAULT_BORDER_WIDTH_DP,
+                borderToken = NestedColorToken.Default,
+                bgToken = NestedColorToken.Default,
+                bgAlpha = 0f
+            )
+        }
         val spec = callout.spec()
 
         // A layout override only means something with a callout; defensive

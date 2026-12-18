@@ -132,6 +132,7 @@ import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedGuideStyle
@@ -297,6 +298,7 @@ internal fun NestedMenuItem(
 internal fun NestedFormattingBar(
     item: NestedListItem,
     hasChildren: Boolean,
+    onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
     onBorderChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Unit,
     onCalloutChange: (NestedCalloutStyle, String?, String?) -> Unit,
@@ -344,6 +346,7 @@ internal fun NestedFormattingBar(
             NestedTypographyMenu(
                 item = item,
                 hasChildren = hasChildren,
+                onBlockChange = onBlockChange,
                 onFormattingChange = onFormattingChange,
                 onToggleCheckbox = onToggleCheckbox,
                 onEnableCheckboxForChildren = onEnableCheckboxForChildren

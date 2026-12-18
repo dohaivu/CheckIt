@@ -8,6 +8,7 @@ import com.checkit.auth.GoogleAccountManager
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
@@ -47,6 +48,7 @@ import com.checkit.domain.usecase.SetNestedItemsCheckedUseCase
 import com.checkit.domain.usecase.SetNestedItemsCollapsedUseCase
 import com.checkit.domain.usecase.ToggleNestedItemCollapsedUseCase
 import com.checkit.domain.usecase.resolveCollapseScopeRoots
+import com.checkit.domain.usecase.UpdateNestedItemBlockUseCase
 import com.checkit.domain.usecase.UpdateNestedItemDateRangeUseCase
 import com.checkit.domain.usecase.UpdateNestedItemFormattingUseCase
 import com.checkit.domain.usecase.UpdateNestedItemBorderUseCase
@@ -231,6 +233,7 @@ class NestedListsViewModel(
     private val updateItemTextUseCase: UpdateNestedItemTextUseCase,
     private val updateItemNoteUseCase: UpdateNestedItemNoteUseCase,
     private val updateItemLabelUseCase: UpdateNestedItemLabelUseCase,
+    private val updateItemBlockUseCase: UpdateNestedItemBlockUseCase,
     private val updateItemFormattingUseCase: UpdateNestedItemFormattingUseCase,
     private val updateItemBorderUseCase: UpdateNestedItemBorderUseCase,
     private val updateItemCalloutUseCase: UpdateNestedItemCalloutUseCase,
@@ -1005,6 +1008,10 @@ class NestedListsViewModel(
 
     fun updateItemLabel(itemId: String, label: String?) {
         viewModelScope.launch { updateItemLabelUseCase(itemId, label) }
+    }
+
+    fun updateItemBlock(itemId: String, block: NestedBlockKind) {
+        viewModelScope.launch { updateItemBlockUseCase(itemId, block) }
     }
 
     fun updateItemFormatting(itemId: String, style: NestedTextStyle, text: NestedColorToken, bg: NestedColorToken) {

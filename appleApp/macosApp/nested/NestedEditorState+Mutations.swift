@@ -44,6 +44,15 @@ extension NestedEditorState {
         )
     }
 
+    /// Row block shape (Outline / Paragraph / Quote). Quote clears callouts
+    /// and any stale callout overrides in the shared repository.
+    func updateBlock(id: String, block: NestedBlockKind) {
+        helper.updateBlockByNameForItems(
+            itemIds: batchTargetIds(for: id),
+            blockName: block.name
+        )
+    }
+
     func updateTextStyle(id: String, style: NestedTextStyle) {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),

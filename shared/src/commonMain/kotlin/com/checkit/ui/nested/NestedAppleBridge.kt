@@ -2,6 +2,7 @@ package com.checkit.ui.nested
 
 import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
@@ -66,6 +67,7 @@ import com.checkit.domain.usecase.SetNestedItemCheckboxEnabledUseCase
 import com.checkit.domain.usecase.SetNestedItemsCheckedUseCase
 import com.checkit.domain.usecase.SetNestedItemsCollapsedUseCase
 import com.checkit.domain.usecase.ToggleNestedItemCollapsedUseCase
+import com.checkit.domain.usecase.UpdateNestedItemBlockUseCase
 import com.checkit.domain.usecase.UpdateNestedItemDateRangeUseCase
 import com.checkit.domain.usecase.UpdateNestedItemFormattingUseCase
 import com.checkit.domain.usecase.UpdateNestedItemBorderUseCase
@@ -146,6 +148,7 @@ class NestedAppleHelper(
     private val updateItemText: UpdateNestedItemTextUseCase,
     private val updateItemNote: UpdateNestedItemNoteUseCase,
     private val updateItemLabel: UpdateNestedItemLabelUseCase,
+    private val updateItemBlock: UpdateNestedItemBlockUseCase,
     private val updateItemFormatting: UpdateNestedItemFormattingUseCase,
     private val updateItemBorder: UpdateNestedItemBorderUseCase,
     private val updateItemCallout: UpdateNestedItemCalloutUseCase,
@@ -365,6 +368,17 @@ class NestedAppleHelper(
 
     fun updateFormatting(itemId: String, style: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {
         scope.launch { runCatching { updateItemFormatting(itemId, style, textColor, backgroundColor) } }
+    }
+
+    /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
+    fun updateBlockByName(itemId: String, blockName: String) {
+        val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
+        scope.launch { runCatching { updateItemBlock(itemId, block) } }
+    }
+
+    fun updateBlockByNameForItems(itemIds: List<String>, blockName: String) {
+        val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
+        applyToItems(itemIds) { updateItemBlock(it, block) }
     }
 
     /** String-based overloads so Swift never touches reserved-word enum cases. */

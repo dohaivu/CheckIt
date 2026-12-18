@@ -54,6 +54,7 @@ object NestedSyncDocument {
     const val FIELD_CHECKBOX_ENABLED = "checkboxEnabled"
     const val FIELD_CHECKED = "checked"
     const val FIELD_COMPLETED_AT = "completedAtMillis"
+    const val FIELD_BLOCK = "block"
     const val FIELD_TEXT_STYLE = "textStyle"
     const val FIELD_TEXT_COLOR = "textColor"
     const val FIELD_BACKGROUND_COLOR = "backgroundColor"
@@ -108,6 +109,7 @@ object NestedSyncDocument {
         checkboxEnabled: Boolean,
         checked: Boolean,
         completedAtMillis: Long? = null,
+        block: String = "Outline",
         textStyle: String,
         textColor: String,
         backgroundColor: String,
@@ -146,6 +148,7 @@ object NestedSyncDocument {
         FIELD_CHECKBOX_ENABLED to checkboxEnabled,
         FIELD_CHECKED to checked,
         FIELD_COMPLETED_AT to completedAtMillis,
+        FIELD_BLOCK to block,
         FIELD_TEXT_STYLE to textStyle,
         FIELD_TEXT_COLOR to textColor,
         FIELD_BACKGROUND_COLOR to backgroundColor,
@@ -212,6 +215,7 @@ object NestedSyncDocument {
             checkboxEnabled = map[FIELD_CHECKBOX_ENABLED] as? Boolean ?: false,
             checked = map[FIELD_CHECKED] as? Boolean ?: false,
             completedAtMillis = (map[FIELD_COMPLETED_AT] as? Number)?.toLong(),
+            block = map[FIELD_BLOCK] as? String ?: "Outline",
             textStyle = map[FIELD_TEXT_STYLE] as? String ?: "Body",
             textColor = map[FIELD_TEXT_COLOR] as? String ?: "Default",
             backgroundColor = map[FIELD_BACKGROUND_COLOR] as? String ?: "Default",
@@ -375,6 +379,7 @@ data class RemoteNestedItem(
     val checkboxEnabled: Boolean,
     val checked: Boolean,
     val completedAtMillis: Long? = null,
+    val block: String = "Outline",
     val textStyle: String,
     val textColor: String,
     val backgroundColor: String,

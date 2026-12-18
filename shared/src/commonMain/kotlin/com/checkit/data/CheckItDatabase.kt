@@ -623,6 +623,8 @@ data class NestedListItemEntity(
     /** When the item was last checked; cleared on uncheck. */
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
+    /** Presentation shape name; "Outline" is the standard guide-dot row. */
+    val block: String = "Outline",
     val textStyle: String = "Body",
     val textColor: String = "Default",
     val backgroundColor: String = "Default",
@@ -768,7 +770,7 @@ data class RoutineLogEntity(
         RoutineLogEntity::class,
         QuickNoteEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 @ConstructedBy(CheckItDatabaseConstructor::class)
@@ -959,13 +961,22 @@ private val NestedItemGuideStyleMigration17To18 = object : Migration(17, 18) {
     }
 }
 
+/** v18 -> v19: adds the per-row block shape; existing rows stay outline rows. */
+private val NestedItemBlockMigration18To19 = object : Migration(18, 19) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "ALTER TABLE nested_list_items ADD COLUMN block TEXT NOT NULL DEFAULT 'Outline'"
+        )
+    }
+}
+
 fun buildCheckItDatabase(
     builder: RoomDatabase.Builder<CheckItDatabase>
 ): CheckItDatabase {
     return builder
         .fallbackToDestructiveMigration(false)
         .fallbackToDestructiveMigrationOnDowngrade(false)
-        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17, NestedItemGuideStyleMigration17To18)
+        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17, NestedItemGuideStyleMigration17To18, NestedItemBlockMigration18To19)
         .setQueryCoroutineContext(Dispatchers.IO)
         .setDriver(BundledSQLiteDriver())
         .addCallback(object : RoomDatabase.Callback() {

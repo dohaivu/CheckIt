@@ -73,7 +73,16 @@ fun buildNestedTree(items: List<NestedListItem>): List<NestedItemNode> {
     // number never depends on where a divergent row happens to be shown.
     val ordinalById = HashMap<String, Int>(items.size)
     sortedChildren.values.forEach { group ->
-        group.forEachIndexed { index, item -> ordinalById[item.id] = index + 1 }
+        var nextOrdinal = 1
+        group.forEach { item ->
+            if (item.block == NestedBlockKind.Outline) {
+                ordinalById[item.id] = nextOrdinal++
+            } else {
+                // Prose blocks are not numbered list items; keep a safe
+                // fallback ordinal without consuming a number slot.
+                ordinalById[item.id] = nextOrdinal
+            }
+        }
     }
     val nodesById = HashMap<String, NestedItemNode>(items.size)
     val expanded = HashSet<String>(items.size)
