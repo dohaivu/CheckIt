@@ -1469,15 +1469,15 @@ struct NestedDetailView: View {
                     DispatchQueue.main.async { focusedRow = id }
                 }
             }
-            .onChange(of: state.searchRevealToken) { _, _ in
-                guard let id = state.searchRevealId else { return }
+            .onChange(of: state.revealRowToken) { _, _ in
+                guard let id = state.revealRowId else { return }
                 // Let the expanded row reach the LazyVStack before scrolling.
                 DispatchQueue.main.async {
                     guard state.visibleRows.contains(where: { $0.id == id }) else { return }
                     withAnimation { proxy.scrollTo(id) }
                     // Keep Return/Shift+Return working in the search field.
                     if !searchFocused && !state.isGoToOpen { focusedRow = id }
-                    state.consumeSearchReveal()
+                    state.consumeRowReveal()
                 }
             }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in

@@ -341,7 +341,7 @@ final class NestedEditorState {
             guard oldValue != searchMode else { return }
             UserDefaults.standard.set(searchMode.rawValue, forKey: "nested.searchMode")
             currentSearchMatchIndex = -1
-            searchRevealId = nil
+            revealRowId = nil
             requestVisibleRowsRecompute()
         }
     }
@@ -362,7 +362,7 @@ final class NestedEditorState {
         didSet {
             guard oldValue != appliedQuery else { return }
             currentSearchMatchIndex = -1
-            searchRevealId = nil
+            revealRowId = nil
             if searchMode == .highlight {
                 refreshSearchHighlights()
             } else {
@@ -378,9 +378,9 @@ final class NestedEditorState {
     /// Index into `searchMatchIds`; -1 means the user has not jumped yet.
     var currentSearchMatchIndex: Int = -1
     /// Row the next match jump should scroll to once it becomes visible.
-    var searchRevealId: String? = nil
+    var revealRowId: String? = nil
     /// Bumped when a pending reveal becomes visible; the outline view scrolls.
-    var searchRevealToken: Int = 0
+    var revealRowToken: Int = 0
     /// Command-palette state. `goToQuery` is public for the palette field.
     var isGoToOpen = false
     var goToQuery: String = "" {
@@ -855,7 +855,7 @@ final class NestedEditorState {
             if !searchMatchIds.isEmpty { searchMatchIds = [] }
             if !searchHighlights.isEmpty { searchHighlights = [:] }
             if currentSearchMatchIndex != -1 { currentSearchMatchIndex = -1 }
-            if searchRevealId != nil { searchRevealId = nil }
+            if revealRowId != nil { revealRowId = nil }
             if !todayFocusItems.isEmpty { todayFocusItems = [] }
             recomputeSelectionFocus()
             recomputeTodayFocusRanges()
@@ -915,7 +915,7 @@ final class NestedEditorState {
         refreshTodayFocusItems(tree: tree)
         recomputeSelectionFocus()
         recomputeTodayFocusRanges()
-        markSearchRevealIfVisible()
+        markRowRevealIfVisible()
     }
 
     func refreshTodayFocusItems(tree: NestedDocumentTree) {

@@ -26,14 +26,14 @@ struct NestedListsWindowView: View {
     // MARK: - Window sizing
 
     /// Smallest content size that shows all three panes without clipping:
-    /// sidebar (200) + detail (760) + inspector (350 default) plus the two
+    /// sidebar (240) + detail (760) + inspector (350 default) plus the two
     /// dividers, with a little headroom. The inspector can grow beyond 350
     /// when the window allows.
-    static let minContentWidth: CGFloat = 1360
+    static let minContentWidth: CGFloat = 1400
     static let minContentHeight: CGFloat = 680
     /// Default content size — wide enough to open with every pane visible.
     static let defaultContentSize = NSSize(width: 1440, height: 820)
-    private static let sidebarWidth: CGFloat = 200
+    private static let sidebarWidth: CGFloat = 240
     private static let detailMinWidth: CGFloat = 760
     private static let inspectorDefaultWidth: CGFloat = 350
     private static let inspectorMinWidth: CGFloat = 260
@@ -132,7 +132,7 @@ struct NestedListsWindowView: View {
     private var sidebarColumn: some View {
         VStack(spacing: 0) {
             if state.showSidebar {
-                NestedSidebarView(state: state)
+                NestedSidebarPanelView(state: state)
             }
         }
         .frame(width: state.showSidebar ? Self.sidebarWidth : 0)

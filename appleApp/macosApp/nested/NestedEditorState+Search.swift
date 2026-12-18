@@ -21,7 +21,7 @@ extension NestedEditorState {
             matches: matches,
             currentId: currentMatchId
         )
-        markSearchRevealIfVisible()
+        markRowRevealIfVisible()
     }
 
     /// Result rows for [query] in document order, including collapsed
@@ -74,13 +74,13 @@ extension NestedEditorState {
         return entry
     }
 
-    func markSearchRevealIfVisible() {
-        guard let id = searchRevealId, visibleRowIndex(id) != nil else { return }
-        searchRevealToken &+= 1
+    func markRowRevealIfVisible() {
+        guard let id = revealRowId, visibleRowIndex(id) != nil else { return }
+        revealRowToken &+= 1
     }
 
-    func consumeSearchReveal() {
-        searchRevealId = nil
+    func consumeRowReveal() {
+        revealRowId = nil
     }
 
     /// Commit the debounced query immediately (Return in the search field).
@@ -109,9 +109,9 @@ extension NestedEditorState {
         let id = searchMatchIds[next]
         updateCurrentSearchHighlight(newId: id)
         helper.expandAncestors(documentId: selectedDocId, itemId: id)
-        searchRevealId = id
+        revealRowId = id
         selectedId = id
-        markSearchRevealIfVisible()
+        markRowRevealIfVisible()
     }
 
     /// Jumping only moves the stronger highlight; a full row rebuild would

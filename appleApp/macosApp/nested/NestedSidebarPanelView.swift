@@ -1,12 +1,17 @@
 //
-//  NestedSidebarView.swift
-//  macosApp — document sidebar and list-sync controls.
+//  NestedSidebarPanelView.swift
+//  macosApp — tabbed sidebar: document list and document outline map.
 //
 
 import SwiftUI
 import AppKit
 import Shared
 import UniformTypeIdentifiers
+
+private enum NestedSidebarTab: Hashable {
+    case documents
+    case outline
+}
 
 /// Force-sync direction chosen from the sidebar context menu.
 private enum NestedSidebarForceAction {
@@ -19,11 +24,12 @@ private struct NestedSidebarForceRequest {
     let document: NestedDocument
 }
 
-struct NestedSidebarView: View {
+struct NestedSidebarPanelView: View {
     let state: NestedEditorState
     @ObservedObject private var sync = NestedFirestoreSync.shared
     @ObservedObject private var account = QuickNoteGoogleSignIn.shared
 
+    @State private var selectedTab: NestedSidebarTab = .documents
     @State private var showNewDoc = false
     @State private var newDocTitle = ""
     @State private var renameDoc: NestedDocument? = nil
@@ -33,7 +39,23 @@ struct NestedSidebarView: View {
     @State private var forceRequest: NestedSidebarForceRequest? = nil
 
     var body: some View {
-        sidebar
+        VStack(spacing: 0) {
+            Picker("Sidebar Section", selection: $selectedTab) {
+                Text("Documents").tag(NestedSidebarTab.documents)
+                Text("Outline").tag(NestedSidebarTab.outline)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            Divider()
+            switch selectedTab {
+            case .documents:
+                documentsSidebar
+            case .outline:
+                NestedDocumentOutlineView(state: state)
+            }
+        }
         .sheet(isPresented: $showNewDoc) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("New document").font(.headline)
@@ -102,7 +124,7 @@ struct NestedSidebarView: View {
     /// The width is pinned (not `minWidth`/`idealWidth`/`maxWidth`) so the
     /// split view can't re-derive it from the sidebar's content — otherwise
     /// selecting a different document shifts the divider as the fitting width
-    private var sidebar: some View {
+    private var documentsSidebar: some View {
         VStack(spacing: 0) {
             List(state.documents, id: \.id, selection: docSelection) { doc in
                 Label(doc.title.isEmpty ? "Untitled document" : doc.title, systemImage: "list.bullet")

@@ -68,7 +68,7 @@ extension NestedEditorState {
         goToSelectedIndex = -1
         goToIsSearching = false
         if !commit {
-            searchRevealId = nil
+            revealRowId = nil
             selectedId = goToPreviousSelectionId
         }
         goToPreviousSelectionId = nil
@@ -88,7 +88,7 @@ extension NestedEditorState {
         // Typing never jumps by itself: drop any previous arrow preview and
         // return to the row selected before the palette opened.
         goToSelectedIndex = -1
-        searchRevealId = nil
+        revealRowId = nil
         if selectedId != goToPreviousSelectionId {
             selectedId = goToPreviousSelectionId
         }
@@ -150,7 +150,7 @@ extension NestedEditorState {
         if goToResults != results { goToResults = results }
         goToSelectedIndex = -1
         if results.isEmpty {
-            searchRevealId = nil
+            revealRowId = nil
         }
     }
 
@@ -168,8 +168,8 @@ extension NestedEditorState {
     func previewGoToResult(_ result: NestedGoToResult) {
         selectedId = result.id
         helper.expandAncestors(documentId: selectedDocId, itemId: result.id)
-        searchRevealId = result.id
-        markSearchRevealIfVisible()
+        revealRowId = result.id
+        markRowRevealIfVisible()
     }
 
     /// Keep the selection branch and Focus Selection snapshot in sync. The
