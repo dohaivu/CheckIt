@@ -239,6 +239,11 @@ internal data class NestedRowSnapshot(
     val continuingGuideColors: Map<Int, Color>,
     val continuingGuideStyles: Map<Int, NestedGuideStyle>,
     /**
+     * False when the direct parent is a Paragraph/Quote block with no guide
+     * dot, so the branch connector into this row is omitted.
+     */
+    val parentHasGuideDot: Boolean,
+    /**
      * Ordinal to draw in the guide slot, or null for a dot. Resolved here so
      * an explicit [NestedListItem.guideDot] emoji still wins.
      */
@@ -278,6 +283,7 @@ internal data class NestedRowBase(
     val branchGuideStyle: NestedGuideStyle,
     val continuingGuideColors: Map<Int, Color>,
     val continuingGuideStyles: Map<Int, NestedGuideStyle>,
+    val parentHasGuideDot: Boolean,
     val numberText: String?
 ) {
     fun toSnapshot(
@@ -307,6 +313,7 @@ internal data class NestedRowBase(
             branchGuideStyle = branchGuideStyle,
             continuingGuideColors = continuingGuideColors,
             continuingGuideStyles = continuingGuideStyles,
+            parentHasGuideDot = parentHasGuideDot,
             numberText = numberText
         )
     }
@@ -346,6 +353,21 @@ internal fun nestedRowBase(
             tree.itemById[ownerId]?.guideStyle ?: NestedGuideStyle.Solid
         }
     }
+    // A vertical guide is owned by the ancestor at that depth. Hide only the
+    // line whose owner has no guide dot (Paragraph/Quote); guide-dot ancestors
+    // keep drawing through prose rows. Missing owners preserve legacy behavior.
+    val visibleContinuingLevels = row.continuingLevels.filterTo(HashSet()) { level ->
+        val ownerId = row.continuingGuideOwners[level] ?: return@filterTo true
+        val owner = tree.itemById[ownerId] ?: return@filterTo true
+        owner.block == NestedBlockKind.Outline
+    }
+    val parentHasGuideDot = if (row.depth == 0) {
+        true
+    } else {
+        val parentId = row.ancestorGuideOwners[row.depth - 1] ?: item.parentId
+        val parent = parentId?.let { tree.itemById[it] }
+        parent == null || parent.block == NestedBlockKind.Outline
+    }
     return NestedRowBase(
         item = item,
         hasChildren = row.node.hasChildren,
@@ -355,11 +377,12 @@ internal fun nestedRowBase(
         summary = tree.metricSummaryById[item.id] ?: NestedMetricSummary(),
         guideBaseColor = item.guideDotColor?.let(::nestedPaletteColor) ?: nestedDepthColor(row.depth),
         guideBaseStyle = item.guideStyle,
-        continuingLevels = row.continuingLevels,
+        continuingLevels = visibleContinuingLevels,
         branchBaseColor = branchBaseColor,
         branchGuideStyle = branchGuideStyle,
         continuingGuideColors = continuingGuideColors,
         continuingGuideStyles = continuingGuideStyles,
+        parentHasGuideDot = parentHasGuideDot,
         numberText = if (item.guideDot == null) {
             val style = if (item.parentId == null) {
                 tree.document.numberingStyle
@@ -462,6 +485,7 @@ internal fun NestedItemRow(
     val branchGuideStyle = snapshot.branchGuideStyle
     val continuingGuideColors = snapshot.continuingGuideColors
     val continuingGuideStyles = snapshot.continuingGuideStyles
+    val parentHasGuideDot = snapshot.parentHasGuideDot
     val isSelected = snapshot.isSelected
     val isEditing = snapshot.isEditing
     val isEmphasized = isSelected || isEditing
@@ -641,7 +665,7 @@ internal fun NestedItemRow(
                             )
                         }
 
-                        if (depth > 0 && isOutlineBlock) {
+                        if (depth > 0 && isOutlineBlock && parentHasGuideDot) {
                             val x = (depth - 1) * stepX + baseX
                             val xDot = depth * stepX + baseX
                             val lineEnd = xDot - (dotSizePx / 2)

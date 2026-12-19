@@ -100,6 +100,9 @@ struct NestedRow: Identifiable, Equatable {
     let ancestorGuideColors: [NestedColorToken?]
     /// Stroke styles owned by ancestor spines, indexed by their depth.
     let ancestorGuideStyles: [NestedGuideStyle]
+    /// Block kind of each ancestor, indexed by depth; only outline ancestors
+    /// contribute a vertical guide line.
+    let ancestorBlocks: [NestedBlockKind]
     let node: NestedItemNode
     /// Self or any ancestor checked (Android `isInCheckedBranch` parity).
     let isInCheckedBranch: Bool
@@ -123,6 +126,7 @@ struct NestedRow: Identifiable, Equatable {
             && lhs.depth == rhs.depth
             && lhs.ancestorGuideColors == rhs.ancestorGuideColors
             && lhs.ancestorGuideStyles == rhs.ancestorGuideStyles
+            && lhs.ancestorBlocks == rhs.ancestorBlocks
             && lhs.isInCheckedBranch == rhs.isInCheckedBranch
             && lhs.isContext == rhs.isContext
             && lhs.summaryRenderKey == rhs.summaryRenderKey
@@ -795,6 +799,7 @@ final class NestedEditorState {
         let ancestorChecked: Bool
         let ancestorGuideColors: [NestedColorToken?]
         let ancestorGuideStyles: [NestedGuideStyle]
+        let ancestorBlocks: [NestedBlockKind]
     }
 
     struct DateFilterResolution {
@@ -973,7 +978,8 @@ final class NestedEditorState {
                 depth: 0,
                 ancestorChecked: false,
                 ancestorGuideColors: [],
-                ancestorGuideStyles: []
+                ancestorGuideStyles: [],
+                ancestorBlocks: []
             )
         }
         while let seed = stack.popLast() {
@@ -982,6 +988,7 @@ final class NestedEditorState {
             let inCheckedBranch = seed.ancestorChecked || seed.node.item.checked
             let childGuideColors = seed.ancestorGuideColors + [seed.node.item.guideDotColor]
             let childGuideStyles = seed.ancestorGuideStyles + [seed.node.item.guideStyle]
+            let childBlocks = seed.ancestorBlocks + [seed.node.item.block]
             for child in seed.node.children.reversed() {
                 stack.append(
                     PendingNestedRow(
@@ -989,7 +996,8 @@ final class NestedEditorState {
                         depth: seed.depth + 1,
                         ancestorChecked: inCheckedBranch,
                         ancestorGuideColors: childGuideColors,
-                        ancestorGuideStyles: childGuideStyles
+                        ancestorGuideStyles: childGuideStyles,
+                        ancestorBlocks: childBlocks
                     )
                 )
             }
@@ -1018,6 +1026,7 @@ final class NestedEditorState {
                     depth: seed.depth,
                     ancestorGuideColors: seed.ancestorGuideColors,
                     ancestorGuideStyles: seed.ancestorGuideStyles,
+                    ancestorBlocks: seed.ancestorBlocks,
                     node: seed.node,
                     isInCheckedBranch: seed.ancestorChecked || seed.node.item.checked,
                     isContext: contextIds.contains(id),

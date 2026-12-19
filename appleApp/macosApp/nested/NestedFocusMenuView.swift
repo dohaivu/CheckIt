@@ -256,22 +256,29 @@ private struct NestedFocusRowView: View {
         .accessibilityLabel(accessibilityText)
     }
 
+    @ViewBuilder
     private var indentGuides: some View {
         ForEach(0..<row.depth, id: \.self) { level in
-            NestedGuideLine()
-                .stroke(
-                    nestedGuideColor(
-                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level])
-                    ),
-                    style: StrokeStyle(
-                        lineWidth: 1,
-                        lineCap: .round,
-                        dash: row.ancestorGuideStyles[level].guideDash
-                    )
-                )
-                .frame(width: 1)
-                .padding(.leading, Layout.guideInset)
-                .frame(width: Layout.indentStep, alignment: .leading)
+            Group {
+                if row.ancestorBlocks[level] == .outline {
+                    NestedGuideLine()
+                        .stroke(
+                            nestedGuideColor(
+                                nestedGuideBaseColor(level, override: row.ancestorGuideColors[level])
+                            ),
+                            style: StrokeStyle(
+                                lineWidth: 1,
+                                lineCap: .round,
+                                dash: row.ancestorGuideStyles[level].guideDash
+                            )
+                        )
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 1)
+            .padding(.leading, Layout.guideInset)
+            .frame(width: Layout.indentStep, alignment: .leading)
         }
     }
 
@@ -438,7 +445,7 @@ private struct NestedFocusRowView: View {
 
     @ViewBuilder
     private var continuationGuide: some View {
-        if row.hasChildren {
+        if row.hasChildren && item.block == .outline {
             NestedGuideLine()
                 .stroke(
                     nestedGuideColor(guideBaseColor),

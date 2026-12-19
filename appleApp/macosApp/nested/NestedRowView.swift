@@ -308,21 +308,30 @@ struct NestedRowView: View, Equatable {
         HStack(alignment: .top, spacing: 0) {
             // Indent guides, sharing one x per depth (slightly right of
             // cell center) — the toggle column below uses the same grid.
+            // Hide only the line owned by a non-outline ancestor; guide-dot
+            // ancestors keep drawing through prose rows. Empty slots preserve
+            // the tree indentation.
             ForEach(0..<row.depth, id: \.self) { level in
-                let style = row.ancestorGuideStyles[level]
-                NestedGuideLine()
-                    .stroke(
-                        nestedGuideColor(
-                            nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                            emphasized: level == spineLevel
-                        ),
-                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
-                    )
-                    .frame(width: 1)
-                    .padding(.leading, 10)
-                    .frame(width: 16, alignment: .leading)
-                    .opacity(focusOpacity)
-                    .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                Group {
+                    if row.ancestorBlocks[level] == .outline {
+                        let style = row.ancestorGuideStyles[level]
+                        NestedGuideLine()
+                            .stroke(
+                                nestedGuideColor(
+                                    nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                                    emphasized: level == spineLevel
+                                ),
+                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                            )
+                            .opacity(focusOpacity)
+                            .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 1)
+                .padding(.leading, 10)
+                .frame(width: 16, alignment: .leading)
             }
             // Collapse toggle: chevron wrapped in an outside circle (parents)
             // or a small filled dot (leaves), matching the attachment where
