@@ -362,7 +362,7 @@ private struct NestedFocusRowView: View {
             }
         } else {
             Circle()
-                .fill(guideBaseColor)
+                .fill(nestedDotColor(guideBaseColor, isLeafDot: true))
                 .frame(width: 5.5, height: 5.5)
         }
     }

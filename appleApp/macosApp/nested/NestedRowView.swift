@@ -174,6 +174,7 @@ let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 
 let nestedGuideSubtleOpacity = 0.18
 let nestedGuideStrongOpacity = 0.92
 let nestedDotSubtleOpacity = 0.5
+let nestedLeafDotSubtleOpacity = 0.35
 
 /// Horizontal indent per outline depth. Single source so the row guides,
 /// drop indicator, and `resolveDropTarget` depth snapping cannot drift.
@@ -198,8 +199,8 @@ func nestedDotForDepth(_ depth: Int, emphasized: Bool = false) -> Color {
     nestedDotColor(nestedDepthColor(depth), emphasized: emphasized)
 }
 
-func nestedDotColor(_ color: Color, emphasized: Bool = false) -> Color {
-    color.opacity(emphasized ? 1.0 : nestedDotSubtleOpacity)
+func nestedDotColor(_ color: Color, emphasized: Bool = false, isLeafDot: Bool = false) -> Color {
+    color.opacity(emphasized ? 1.0 : (isLeafDot ? nestedLeafDotSubtleOpacity : nestedDotSubtleOpacity))
 }
 
 func nestedGuideBaseColor(_ depth: Int, override: NestedColorToken?) -> Color {
@@ -750,8 +751,8 @@ struct NestedRowView: View, Equatable {
                 }
             } else {
                 Circle()
-                    .fill(nestedDotColor(guideBaseColor, emphasized: dotEmphasis))
-                    .frame(width: 7, height: 7)
+                    .fill(nestedDotColor(guideBaseColor, emphasized: dotEmphasis, isLeafDot: true))
+                    .frame(width: 6, height: 6)
             }
         }
         .frame(width: 16, height: 24)

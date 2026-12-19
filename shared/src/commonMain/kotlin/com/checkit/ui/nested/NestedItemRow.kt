@@ -127,6 +127,7 @@ private const val nestedGuideSubtleAlpha = 0.18f
 private const val nestedGuideStrongAlpha = 0.92f
 private const val nestedDotSubtleAlpha = 0.5f
 private const val nestedDotGuideEmojiSubtleAlpha = 0.35f
+private const val nestedLeafDotSubtleAlpha = 0.35f
 
 internal fun nestedDepthColor(depth: Int): Color =
     nestedDepthSolids[depth % nestedDepthSolids.size]
@@ -143,12 +144,14 @@ internal fun nestedDotColor(
     color: Color,
     emphasized: Boolean = false,
     focusAlpha: Float = 1f,
-    hasGuideGlyph: Boolean = false
+    hasGuideGlyph: Boolean = false,
+    isLeafDot: Boolean = false
 ): Color =
     color.copy(
         alpha = when {
             emphasized -> 1f
             hasGuideGlyph -> nestedDotGuideEmojiSubtleAlpha
+            isLeafDot -> nestedLeafDotSubtleAlpha
             else -> nestedDotSubtleAlpha
         } * focusAlpha
     )
@@ -533,7 +536,7 @@ internal fun NestedItemRow(
         hasGuideGlyph -> 18.dp
         numberText != null -> 18.dp
         hasChildren -> 14.dp
-        else -> 7.dp
+        else -> 6.dp
     }
     val dotTop = 16.dp - dotSize / 2
 
@@ -759,7 +762,8 @@ internal fun NestedItemRow(
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
-                        hasGuideGlyph = hasGuideGlyph
+                        hasGuideGlyph = hasGuideGlyph,
+                        isLeafDot = !hasChildren && numberText == null
                     )
                     val ringStroke = when {
                         hasGuideGlyph && (isEmphasized || isSpineRoot) -> 1.25.dp
