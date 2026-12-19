@@ -328,7 +328,7 @@ class AutoAddTodayTasksToMyDayUseCaseTest {
     fun skipsMonthlyTaskWhenTodayIsNotItsDayOfMonth() = runTest {
         val today = today()
         val yesterday = today.minus(1, DateTimeUnit.DAY)
-        val monthlyRule = RepeatRule.monthly(yesterday.dayOfMonth)
+        val monthlyRule = RepeatRule.monthly(yesterday.day)
         val repository = FakeCheckItRepository(
             initialBoard = TaskBoard(
                 tasks = listOf(task(id = "1", doDate = yesterday, repeatRule = monthlyRule))
@@ -347,7 +347,7 @@ class AutoAddTodayTasksToMyDayUseCaseTest {
     fun addsMonthlyTaskOnItsDayOfMonth() = runTest {
         val today = today()
         val yesterday = today.minus(1, DateTimeUnit.DAY)
-        val monthlyRule = RepeatRule.monthly(today.dayOfMonth)
+        val monthlyRule = RepeatRule.monthly(today.day)
         val repository = FakeCheckItRepository(
             initialBoard = TaskBoard(
                 tasks = listOf(task(id = "1", doDate = yesterday, repeatRule = monthlyRule))

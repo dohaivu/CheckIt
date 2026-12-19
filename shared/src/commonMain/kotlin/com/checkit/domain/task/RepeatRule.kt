@@ -72,7 +72,7 @@ data class RepeatRule(
         RepeatFrequency.None -> false
         RepeatFrequency.Daily -> true
         RepeatFrequency.Weekly -> date.dayOfWeek in weekdays
-        RepeatFrequency.Monthly -> date.dayOfMonth == resolveDayOfMonth(date)
+        RepeatFrequency.Monthly -> date.day == resolveDayOfMonth(date)
     }
 
     /**
@@ -139,7 +139,7 @@ internal fun DayOfWeek.shortLabel(): String = name.take(2)
 /** Last day of this date's month, in 1..31. */
 internal fun LocalDate.lastDayOfMonth(): Int {
     val firstOfNextMonth = LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH)
-    return firstOfNextMonth.minus(1, DateTimeUnit.DAY).dayOfMonth
+    return firstOfNextMonth.minus(1, DateTimeUnit.DAY).day
 }
 
 /** User-facing summary for pills, chips and list rows. */

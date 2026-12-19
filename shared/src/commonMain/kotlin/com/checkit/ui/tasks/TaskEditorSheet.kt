@@ -543,7 +543,7 @@ private fun TaskFormContent(
             RepeatPicker(
                 selected = form.repeatRule,
                 onRepeatChange = onRepeatChange,
-                anchorDayOfMonth = form.doDate?.dayOfMonth,
+                anchorDayOfMonth = form.doDate?.day,
                 anchorWeekday = form.doDate?.dayOfWeek,
                 enabled = enabled
             )
