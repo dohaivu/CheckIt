@@ -1,6 +1,7 @@
 package com.checkit.ui.nested
 
 import com.checkit.domain.MetricItem
+import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
@@ -1314,7 +1315,7 @@ internal fun nestedRowDataFor(
             ?: tree.document.numberingStyle
         val numberText = if (
             item.block == NestedBlockKind.Outline &&
-            item.guideDot == null &&
+            (item.guideDot == null || GuideDot.isNoDot(item.guideDot)) &&
             numberingStyle != NestedNumberingStyle.None
         ) {
             formatNestedNumber(

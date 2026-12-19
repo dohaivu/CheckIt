@@ -385,7 +385,10 @@ internal fun nestedRowBase(
         continuingGuideColors = continuingGuideColors,
         continuingGuideStyles = continuingGuideStyles,
         parentHasGuideDot = parentHasGuideDot,
-        numberText = if (item.block == NestedBlockKind.Outline && item.guideDot == null) {
+        numberText = if (
+            item.block == NestedBlockKind.Outline &&
+            (item.guideDot == null || GuideDot.isNoDot(item.guideDot))
+        ) {
             val style = if (item.parentId == null) {
                 tree.document.numberingStyle
             } else {
@@ -519,6 +522,12 @@ internal fun NestedItemRow(
     val guideSymbolKey = GuideDot.symbolKey(item.guideDot)
     val hasGuideGlyph = guideEmoji != null || guideSymbolKey != null
     val numberText = snapshot.numberText
+    // Numbering takes precedence, and parent rows keep their collapse ring.
+    val hidesLeafDot = isOutlineBlock &&
+        GuideDot.isNoDot(item.guideDot) &&
+        !hasChildren &&
+        numberText == null
+    val lacksBranchGlyph = !isOutlineBlock || hidesLeafDot
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
         hasGuideGlyph -> 18.dp
@@ -673,7 +682,7 @@ internal fun NestedItemRow(
                         // child instead of dropping it between siblings.
                         if (
                             depth > 0 &&
-                            !isOutlineBlock &&
+                            lacksBranchGlyph &&
                             parentHasGuideDot &&
                             depth - 1 !in continuingLevels
                         ) {
@@ -691,7 +700,7 @@ internal fun NestedItemRow(
                             )
                         }
 
-                        if (depth > 0 && isOutlineBlock && parentHasGuideDot) {
+                        if (depth > 0 && isOutlineBlock && parentHasGuideDot && !hidesLeafDot) {
                             val x = (depth - 1) * stepX + baseX
                             val xDot = depth * stepX + baseX
                             val lineEnd = xDot - (dotSizePx / 2)
@@ -746,7 +755,7 @@ internal fun NestedItemRow(
                         ),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    if (isOutlineBlock) {
+                    if (isOutlineBlock && !hidesLeafDot) {
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,

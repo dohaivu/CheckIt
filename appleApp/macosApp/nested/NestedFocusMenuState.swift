@@ -273,7 +273,9 @@ final class NestedFocusMenuState: ObservableObject {
                 .flatMap { nodesById[$0]?.item.numberingStyle }
                 ?? tree.document.numberingStyle
             let numberText: String? =
-                (item.block == .outline && item.guideDot == nil && numberingStyle != NestedNumberingStyle.none)
+                (item.block == .outline &&
+                 (item.guideDot == nil || GuideDot.shared.isNoDot(raw: item.guideDot)) &&
+                 numberingStyle != NestedNumberingStyle.none)
                 ? NestedModelsKt.formatNestedNumber(
                     style: numberingStyle,
                     ordinal: nodesById[item.id]?.ordinal ?? 1,

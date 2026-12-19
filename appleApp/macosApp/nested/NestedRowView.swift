@@ -290,6 +290,15 @@ struct NestedRowView: View, Equatable {
 
     private var isQuoteBlock: Bool { item.block == .quote }
 
+    /// A leaf row can opt out of the default dot; numbering and parent rings
+    /// still take precedence.
+    private var hidesLeafDot: Bool {
+        isOutlineBlock &&
+            !row.node.hasChildren &&
+            row.numberText == nil &&
+            GuideDot.shared.isNoDot(raw: item.guideDot)
+    }
+
     /// Row title with the optional search overlay applied after the cached
     /// markdown render, so markdown styling and search highlight coexist.
     private var rowText: AttributedString {
@@ -342,7 +351,7 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if !isOutlineBlock {
+                if !isOutlineBlock || hidesLeafDot {
                     Color.clear.frame(width: 16, height: 24)
                 } else if row.node.hasChildren {
                     Button {

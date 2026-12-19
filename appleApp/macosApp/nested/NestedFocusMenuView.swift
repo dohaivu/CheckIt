@@ -227,11 +227,18 @@ private struct NestedFocusRowView: View {
         nestedGuideBaseColor(row.depth, override: item.guideDotColor)
     }
 
+    private var hidesLeafDot: Bool {
+        item.block == .outline &&
+            !row.hasChildren &&
+            row.numberText == nil &&
+            GuideDot.shared.isNoDot(raw: item.guideDot)
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             indentGuides
             Group {
-                if item.block == .outline {
+                if item.block == .outline && !hidesLeafDot {
                     guideDot
                 } else {
                     Color.clear

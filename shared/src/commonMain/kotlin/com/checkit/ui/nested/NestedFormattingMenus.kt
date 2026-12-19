@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.DropdownMenu
@@ -528,12 +529,19 @@ internal fun GuideMenu(
     val guideTint = guideDotColor?.let { nestedColor(it) } ?: subtleInactiveColor
     val emoji = GuideDot.emoji(guideDot)
     val symbolKey = GuideDot.symbolKey(guideDot)
+    val noDot = GuideDot.isNoDot(guideDot)
     Box {
         IconButton(
             onClick = { expanded = true },
             modifier = Modifier.size(32.dp)
         ) {
             when {
+                noDot -> Icon(
+                    imageVector = Icons.Default.RemoveCircle,
+                    contentDescription = "Guide dot and color",
+                    tint = guideTint,
+                    modifier = Modifier.size(18.dp)
+                )
                 symbolKey != null -> Icon(
                     imageVector = AppSymbols.materialIcon(symbolKey),
                     contentDescription = "Guide dot and color",
@@ -571,6 +579,13 @@ internal fun GuideMenu(
                     ) {
                         expanded = false
                         onDotChange(null)
+                    }
+                    SelectableChip(
+                        label = "No leaf dot",
+                        selected = noDot
+                    ) {
+                        expanded = false
+                        onDotChange(GuideDot.NoDot)
                     }
                     SelectableChip(
                         label = if (emoji == null) "Choose emoji…" else "Change emoji…",

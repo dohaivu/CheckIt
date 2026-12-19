@@ -5,7 +5,9 @@ import com.checkit.domain.nested.NESTED_GUIDE_DOT_MAX_LENGTH
 import com.checkit.domain.nested.sanitizeGuideDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class NestedGuideDotTest {
 
@@ -81,6 +83,17 @@ class NestedGuideDotTest {
         assertNull(GuideDot.symbolKey("sym:🚀"))
         assertNull(GuideDot.symbolKey("sym:"))
         assertNull(GuideDot.symbolKey("sym:" + "a".repeat(NESTED_GUIDE_DOT_MAX_LENGTH + 1)))
+    }
+
+    @Test
+    fun noDotSentinelIsPreservedAndNotDecodedAsGlyph() {
+        assertEquals(GuideDot.NoDot, sanitizeGuideDot(" no-dot "))
+        assertEquals(GuideDot.NoDot, sanitizeGuideDot("NO-DOT"))
+        assertNull(GuideDot.emoji(GuideDot.NoDot))
+        assertNull(GuideDot.symbolKey(GuideDot.NoDot))
+        assertTrue(GuideDot.isNoDot(GuideDot.NoDot))
+        assertFalse(GuideDot.isNoDot(null))
+        assertFalse(GuideDot.isNoDot("🔥"))
     }
 
     @Test

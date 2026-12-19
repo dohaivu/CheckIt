@@ -723,7 +723,9 @@ struct NestedFormattingBar: View {
                 showGuidePicker.toggle()
             } label: {
                 NestedMenuTrigger(
-                    symbol: GuideDot.shared.symbolKey(raw: item.guideDot).map { appSymbol($0) } ?? "smallcircle.filled.circle",
+                    symbol: GuideDot.shared.isNoDot(raw: item.guideDot)
+                        ? "nosign"
+                        : GuideDot.shared.symbolKey(raw: item.guideDot).map { appSymbol($0) } ?? "smallcircle.filled.circle",
                     emoji: GuideDot.shared.emoji(raw: item.guideDot),
                     tint: {
                         if let color = item.guideDotColor {
@@ -1296,6 +1298,9 @@ struct NestedGuidePickerView: View {
             NestedPickerColumn(title: "Dot") {
                 NestedPickerRow(title: "Default dot", selected: item.guideDot == nil) {
                     onGuideDot(nil)
+                }
+                NestedPickerRow(title: "No leaf dot", selected: GuideDot.shared.isNoDot(raw: item.guideDot)) {
+                    onGuideDot(GuideDot.shared.NoDot)
                 }
                 NestedPickerRow(title: GuideDot.shared.emoji(raw: item.guideDot) == nil ? "Choose emoji…" : "Change emoji…", selected: GuideDot.shared.emoji(raw: item.guideDot) != nil) {
                     onShowEmojiPicker()

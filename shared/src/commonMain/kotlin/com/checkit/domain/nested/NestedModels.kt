@@ -531,8 +531,9 @@ data class NestedListItem(
      * Emoji or `AppSymbols` key drawn in the row's guide dot instead of the
      * default ring/dot. Null keeps the standard guide. Symbol keys are stored
      * as `sym:<key>` (see [GuideDot]) so both kinds share this single field.
-     * Normalize writes with [sanitizeGuideDot] so a row cannot be used as a
-     * free-text field.
+     * [GuideDot.NoDot] hides the default dot on a leaf row while numbering
+     * still takes precedence. Normalize writes with [sanitizeGuideDot] so a
+     * row cannot be used as a free-text field.
      */
     val guideDot: String? = null,
     /**
@@ -779,17 +780,28 @@ object GuideDot {
     /** Reserved prefix; emoji strings never contain it. */
     const val SymbolPrefix = "sym:"
 
-    /** Decodes a symbol key, or null when [raw] holds emoji/default or is malformed. */
+    /**
+     * Sentinel for hiding the default leaf dot. Kept in the same persisted
+     * field so old rows and sync payloads need no schema change.
+     */
+    const val NoDot = "no-dot"
+
+    /** True when [raw] selects the hidden-leaf-dot option. */
+    fun isNoDot(raw: String?): Boolean = sanitizeGuideDot(raw) == NoDot
+
+    /** Decodes a symbol key, or null when [raw] holds emoji/default/no-dot or is malformed. */
     fun symbolKey(raw: String?): String? {
         val sanitized = sanitizeGuideDot(raw) ?: return null
         return sanitized.takeIf { it.startsWith(SymbolPrefix) }
             ?.removePrefix(SymbolPrefix)
     }
 
-    /** Decodes an emoji, or null when [raw] holds a symbol/default. */
+    /** Decodes an emoji, or null when [raw] holds a symbol/default/no-dot. */
     fun emoji(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
-        return sanitizeGuideDot(trimmed)?.takeIf { !it.startsWith(SymbolPrefix) }
+        return sanitizeGuideDot(trimmed)?.takeIf {
+            !it.startsWith(SymbolPrefix) && it != NoDot
+        }
     }
 
     /** Storage value for a picked symbol key. */
@@ -809,6 +821,7 @@ object GuideDot {
 fun sanitizeGuideDot(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
+    if (trimmed.equals(GuideDot.NoDot, ignoreCase = true)) return GuideDot.NoDot
     val isSymbol = trimmed.startsWith(GuideDot.SymbolPrefix)
     val decoded = if (isSymbol) trimmed.removePrefix(GuideDot.SymbolPrefix) else trimmed
     if (isSymbol && !decoded.matches(NESTED_GUIDE_DOT_SYMBOL_KEY_REGEX)) return null
