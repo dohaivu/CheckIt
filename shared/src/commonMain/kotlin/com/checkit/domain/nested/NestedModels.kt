@@ -43,6 +43,14 @@ enum class NestedBlockKind {
     Quote
 }
 
+/** Quote blocks are pure prose and never keep a callout preset. */
+fun NestedBlockKind.normalizedCallout(callout: NestedCalloutStyle): NestedCalloutStyle =
+    if (this == NestedBlockKind.Quote) NestedCalloutStyle.None else callout
+
+/** Non-outline blocks have no collapse toggle, so they never stay collapsed. */
+fun NestedBlockKind.normalizedCollapsed(collapsed: Boolean): Boolean =
+    collapsed && this == NestedBlockKind.Outline
+
 /**
  * Concrete row colors shared by nested formatting and `=={cN}==` highlight
  * tokens (see [HighlightPalette]).

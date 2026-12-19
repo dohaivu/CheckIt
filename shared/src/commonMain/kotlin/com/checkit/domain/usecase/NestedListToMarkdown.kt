@@ -95,14 +95,20 @@ fun NestedItemNode.toMarkdown(
     }
 
     val rawText = item.text.trim().ifEmpty { "Untitled" }
-    val formattedText = when (item.textStyle) {
-        NestedTextStyle.Title -> "***$rawText***"
-        NestedTextStyle.Heading -> "**$rawText**"
-        NestedTextStyle.Subheading -> "*$rawText*"
-        NestedTextStyle.Monostyled -> "`$rawText`"
-        NestedTextStyle.Italic -> "_${rawText}_"
-        NestedTextStyle.Caption,
-        NestedTextStyle.Body -> rawText
+    // Quote blocks render as italic prose regardless of the stored text style,
+    // so keep their Markdown as a plain blockquote line to match.
+    val formattedText = if (item.block == NestedBlockKind.Quote) {
+        rawText
+    } else {
+        when (item.textStyle) {
+            NestedTextStyle.Title -> "***$rawText***"
+            NestedTextStyle.Heading -> "**$rawText**"
+            NestedTextStyle.Subheading -> "*$rawText*"
+            NestedTextStyle.Monostyled -> "`$rawText`"
+            NestedTextStyle.Italic -> "_${rawText}_"
+            NestedTextStyle.Caption,
+            NestedTextStyle.Body -> rawText
+        }
     }
     builder.append(formattedText)
 

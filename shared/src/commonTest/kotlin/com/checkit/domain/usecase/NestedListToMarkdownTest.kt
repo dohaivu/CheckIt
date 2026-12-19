@@ -153,6 +153,17 @@ class NestedListToMarkdownTest {
             "> Quoted text",
             NestedItemNode(item = item("1", "Quoted text", block = NestedBlockKind.Quote)).toMarkdown()
         )
+        assertEquals(
+            "> Quoted heading",
+            NestedItemNode(
+                item = item(
+                    "1",
+                    "Quoted heading",
+                    style = NestedTextStyle.Heading,
+                    block = NestedBlockKind.Quote
+                )
+            ).toMarkdown()
+        )
     }
 
     @Test

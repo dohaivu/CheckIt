@@ -196,6 +196,8 @@ internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
 }
 
 private const val italicTextAlpha = 0.72f
+private const val quoteBarAlpha = 0.55f
+private val quoteBarWidth = 3.dp
 
 @Composable
 internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
@@ -383,7 +385,7 @@ internal fun nestedRowBase(
         continuingGuideColors = continuingGuideColors,
         continuingGuideStyles = continuingGuideStyles,
         parentHasGuideDot = parentHasGuideDot,
-        numberText = if (item.guideDot == null) {
+        numberText = if (item.block == NestedBlockKind.Outline && item.guideDot == null) {
             val style = if (item.parentId == null) {
                 tree.document.numberingStyle
             } else {
@@ -516,7 +518,7 @@ internal fun NestedItemRow(
     val guideEmoji = GuideDot.emoji(item.guideDot)
     val guideSymbolKey = GuideDot.symbolKey(item.guideDot)
     val hasGuideGlyph = guideEmoji != null || guideSymbolKey != null
-    val numberText = if (isOutlineBlock) snapshot.numberText else null
+    val numberText = snapshot.numberText
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
         hasGuideGlyph -> 18.dp
@@ -570,12 +572,10 @@ internal fun NestedItemRow(
         null
     }
 
-    val railWidth = visuals.borderWidthDp.dp
-    val quoteBarWidth = 3.dp
-    val hasLeftRail = (isRailCallout && frameAccent != null) || isQuoteBlock
-    val leftRailWidth = if (isQuoteBlock) quoteBarWidth else railWidth
+    val hasLeftRailLayout = isRailCallout || isQuoteBlock
+    val leftRailWidth = if (isQuoteBlock) quoteBarWidth else visuals.borderWidthDp.dp
     val leftRailColor: Color? = if (isQuoteBlock) {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = quoteBarAlpha)
     } else {
         frameAccent
     }
@@ -845,7 +845,7 @@ internal fun NestedItemRow(
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
-                                if (isRailCallout || isQuoteBlock) {
+                                if (hasLeftRailLayout) {
                                     // The rail replaces the card, but selection and
                                     // editing still need their chrome behind the text.
                                     Modifier
@@ -859,7 +859,7 @@ internal fun NestedItemRow(
                                 }
                             )
                             .then(
-                                if (hasLeftRail && leftRailColor != null) {
+                                if (leftRailColor != null) {
                                     Modifier.drawBehind {
                                         drawRect(
                                             color = leftRailColor,
@@ -897,7 +897,7 @@ internal fun NestedItemRow(
                                 bottom = 6.dp + frameShapeForPadding.verticalContentPadding()
                             )
                             .then(
-                                if (hasLeftRail) Modifier.padding(start = leftRailWidth + 6.dp) else Modifier
+                                if (hasLeftRailLayout) Modifier.padding(start = leftRailWidth + 6.dp) else Modifier
                             )
                     ) {
                         if (calloutSpec != null && frameAccent != null && !isTabCallout) {

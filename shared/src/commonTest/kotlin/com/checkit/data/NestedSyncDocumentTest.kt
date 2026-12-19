@@ -75,7 +75,7 @@ class NestedSyncDocumentTest {
             checkboxEnabled = true,
             checked = false,
             completedAtMillis = 150L,
-            block = "Quote",
+            block = "Paragraph",
             textStyle = "Header",
             textColor = "Blue",
             backgroundColor = "Default",
@@ -117,7 +117,7 @@ class NestedSyncDocumentTest {
         assertEquals("2%", remote?.note)
         assertEquals("🔥 TOP 3", remote?.label)
         assertTrue(remote?.checkboxEnabled ?: false)
-        assertEquals("Quote", remote?.block)
+        assertEquals("Paragraph", remote?.block)
         assertEquals("Header", remote?.textStyle)
         assertEquals("Cloud", remote?.borderShape)
         assertEquals("Dashed", remote?.borderStyle)
@@ -136,6 +136,48 @@ class NestedSyncDocumentTest {
         assertEquals(listOf("tag-1", "tag-2"), remote?.tagIds)
         assertEquals(50, remote?.progressPercent)
         assertFalse(remote?.deleted ?: true)
+    }
+
+    @Test
+    fun quoteBlockDropsCalloutInSyncMap() {
+        val map = NestedSyncDocument.itemToMap(
+            id = "item-1",
+            documentId = "doc-1",
+            parentId = null,
+            position = 0,
+            text = "Quote",
+            note = null,
+            checkboxEnabled = false,
+            checked = false,
+            block = "Quote",
+            textStyle = "Body",
+            textColor = "Default",
+            backgroundColor = "Default",
+            callout = "Caution",
+            calloutTitle = "Old",
+            calloutIcon = "warning",
+            calloutLayout = "Tab",
+            startDateEpochDays = null,
+            endDateEpochDays = null,
+            priority = "None",
+            actualMinutes = 0,
+            metricRollupPolicy = "IncludeChildren",
+            showTrackedMinutes = false,
+            progressPercent = null,
+            manualMetricsJson = "[]",
+            tagIds = emptyList(),
+            createdAtMillis = 100L,
+            updatedAtMillis = 200L,
+            deleted = false,
+        )
+        assertEquals("None", map[NestedSyncDocument.FIELD_CALLOUT])
+        assertNull(map[NestedSyncDocument.FIELD_CALLOUT_TITLE])
+        assertNull(map[NestedSyncDocument.FIELD_CALLOUT_ICON])
+        assertNull(map[NestedSyncDocument.FIELD_CALLOUT_LAYOUT])
+        val decoded = NestedSyncDocument.itemFromMap("doc-1", map)
+        assertEquals("Quote", decoded?.block)
+        assertEquals("None", decoded?.callout)
+        assertNull(decoded?.calloutTitle)
     }
 
     @Test

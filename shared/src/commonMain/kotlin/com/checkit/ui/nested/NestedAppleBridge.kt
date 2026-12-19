@@ -1312,7 +1312,11 @@ internal fun nestedRowDataFor(
         val numberingStyle = item.parentId
             ?.let { tree.nodeById[it]?.item?.numberingStyle }
             ?: tree.document.numberingStyle
-        val numberText = if (item.guideDot == null && numberingStyle != NestedNumberingStyle.None) {
+        val numberText = if (
+            item.block == NestedBlockKind.Outline &&
+            item.guideDot == null &&
+            numberingStyle != NestedNumberingStyle.None
+        ) {
             formatNestedNumber(
                 style = numberingStyle,
                 ordinal = node.ordinal,

@@ -478,7 +478,7 @@ struct NestedRowView: View, Equatable {
                         Text(rowText)
                             .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .foregroundStyle(nestedTextColor)
-                            .strikethrough(item.checked)
+                            .strikethrough(item.checked && isOutlineBlock)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }

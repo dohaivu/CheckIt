@@ -1304,8 +1304,8 @@ interface CheckItDao {
     @Query("""
         UPDATE nested_list_items
         SET callout = CASE WHEN block = 'Quote' THEN 'None' ELSE :callout END,
-            calloutTitle = CASE WHEN block = 'Quote' OR :callout = 'None' THEN NULL ELSE :calloutTitle END,
-            calloutIcon = CASE WHEN block = 'Quote' OR :callout = 'None' THEN NULL ELSE :calloutIcon END,
+            calloutTitle = CASE WHEN block = 'Quote' THEN NULL ELSE :calloutTitle END,
+            calloutIcon = CASE WHEN block = 'Quote' THEN NULL ELSE :calloutIcon END,
             calloutLayout = CASE WHEN block = 'Quote' OR :callout = 'None' THEN NULL ELSE calloutLayout END,
             updatedAtMillis = :updatedAtMillis,
             dirty = 1
@@ -1363,6 +1363,7 @@ interface CheckItDao {
     @Query("""
         UPDATE nested_list_items
         SET block = :block,
+            collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
             textStyle = :textStyle,
             textColor = :textColor,
             backgroundColor = :backgroundColor,

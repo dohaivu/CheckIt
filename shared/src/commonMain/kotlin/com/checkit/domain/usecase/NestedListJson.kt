@@ -18,6 +18,8 @@ import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TaskPriority
+import com.checkit.domain.nested.normalizedCallout
+import com.checkit.domain.nested.normalizedCollapsed
 import com.checkit.domain.nested.normalizedIcon
 import com.checkit.domain.nested.normalizedTitle
 import kotlin.time.Clock
@@ -199,12 +201,10 @@ fun NestedItemExportData.toNestedItemNode(
     val parsedEnd = endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val blockKind = runCatching { NestedBlockKind.valueOf(block) }
         .getOrDefault(NestedBlockKind.Outline)
-    val calloutStyle = if (blockKind == NestedBlockKind.Quote) {
-        NestedCalloutStyle.None
-    } else {
+    val calloutStyle = blockKind.normalizedCallout(
         runCatching { NestedCalloutStyle.valueOf(callout) }
             .getOrDefault(NestedCalloutStyle.None)
-    }
+    )
     return NestedItemNode(
         item = NestedListItem(
             id = id,
@@ -217,7 +217,7 @@ fun NestedItemExportData.toNestedItemNode(
             checkboxEnabled = checkboxEnabled,
             checked = checked,
             completedAtMillis = completedAtMillis,
-            collapsed = collapsed,
+            collapsed = blockKind.normalizedCollapsed(collapsed),
             block = blockKind,
             textStyle = runCatching { NestedTextStyle.valueOf(textStyle) }
                 .getOrDefault(NestedTextStyle.Body),

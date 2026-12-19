@@ -10,9 +10,13 @@ import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedCalloutTitlePlacement
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.normalizedCallout
+import com.checkit.domain.nested.normalizedCollapsed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Explicit row formatting layers over the callout preset: the preset supplies
@@ -281,6 +285,21 @@ class NestedRowVisualsTest {
         assertEquals(NestedColorToken.Default, visuals.borderToken)
         assertEquals(NestedColorToken.Default, visuals.bgToken)
         assertEquals(0f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun blockInvariantHelpersOnlyAffectQuoteAndNonOutline() {
+        assertEquals(
+            NestedCalloutStyle.None,
+            NestedBlockKind.Quote.normalizedCallout(NestedCalloutStyle.Warning)
+        )
+        assertEquals(
+            NestedCalloutStyle.Warning,
+            NestedBlockKind.Paragraph.normalizedCallout(NestedCalloutStyle.Warning)
+        )
+        assertFalse(NestedBlockKind.Quote.normalizedCollapsed(true))
+        assertFalse(NestedBlockKind.Paragraph.normalizedCollapsed(true))
+        assertTrue(NestedBlockKind.Outline.normalizedCollapsed(true))
     }
 
     @Test

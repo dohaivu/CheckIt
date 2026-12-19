@@ -256,7 +256,6 @@ private struct NestedFocusRowView: View {
         .accessibilityLabel(accessibilityText)
     }
 
-    @ViewBuilder
     private var indentGuides: some View {
         ForEach(0..<row.depth, id: \.self) { level in
             Group {
@@ -405,7 +404,7 @@ private struct NestedFocusRowView: View {
         Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
             .font(nestedRowFont(item.textStyle.name, block: item.block))
             .foregroundStyle(textColor)
-            .strikethrough(item.checked)
+            .strikethrough(item.checked && item.block == .outline)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
