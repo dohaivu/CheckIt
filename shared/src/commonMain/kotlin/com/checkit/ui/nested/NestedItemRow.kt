@@ -576,8 +576,10 @@ internal fun NestedItemRow(
     val leftRailWidth = if (isQuoteBlock) quoteBarWidth else visuals.borderWidthDp.dp
     val leftRailColor: Color? = if (isQuoteBlock) {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = quoteBarAlpha)
-    } else {
+    } else if (hasLeftRailLayout) {
         frameAccent
+    } else {
+        null
     }
     // The Tab badge is fixed-height so its vertical center can sit exactly on
     // the card's top border. Shared with NestedCalloutVisuals.
@@ -662,6 +664,30 @@ internal fun NestedItemRow(
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
                                 pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)]
+                            )
+                        }
+
+                        // Dotless prose rows have no branch connector to
+                        // terminate an outline parent's guide line. Keep that
+                        // line full-height when they are the parent's last
+                        // child instead of dropping it between siblings.
+                        if (
+                            depth > 0 &&
+                            !isOutlineBlock &&
+                            parentHasGuideDot &&
+                            depth - 1 !in continuingLevels
+                        ) {
+                            val x = (depth - 1) * stepX + baseX
+                            drawLine(
+                                color = nestedGuideColor(
+                                    branchBaseColor,
+                                    emphasized = depth - 1 == spineLevel
+                                ),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = strokeWidth,
+                                cap = StrokeCap.Round,
+                                pathEffect = guidePathEffects[branchGuideStyle]
                             )
                         }
 
