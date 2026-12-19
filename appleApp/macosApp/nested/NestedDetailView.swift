@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 
 struct NestedDetailView: View {
     @Bindable var state: NestedEditorState
-    @ObservedObject private var sync = NestedFirestoreSync.shared
     private var stateBinding: Bindable<NestedEditorState> { Bindable(state) }
 
     @FocusState private var focusedRow: String?
@@ -198,9 +197,9 @@ struct NestedDetailView: View {
                 }
             }
             Spacer()
-            tagSyncStatus
+            NestedSyncStatusView(selectedDocId: state.selectedDocId)
             barSeparator
-            nestedSyncStatus
+            searchControls
             barSeparator
             paneToggle(
                 system: "sidebar.right",
@@ -234,86 +233,6 @@ struct NestedDetailView: View {
 
     // MARK: - Editor bar
 
-    /// Manual tag force-pull + status. Tags sync independently of documents.
-    @ViewBuilder
-    private var tagSyncStatus: some View {
-        let tagSync = sync.tagUiState
-        let isSyncing = tagSync.status == .syncing
-        Group {
-            Text("Tags:")
-            switch tagSync.status {
-            case .syncing:
-                Text("Syncing…")
-            case .synced:
-                if let message = tagSync.message {
-                    Text(message)
-                } else if let at = tagSync.lastSyncedAt {
-                    Text(at.formatted(date: .omitted, time: .shortened))
-                } else {
-                    Text("Synced")
-                }
-            case .offline:
-                Text("Offline")
-            case .error:
-                Text(tagSync.message ?? "Sync failed.")
-            case .idle:
-                EmptyView()
-            }
-            Button {
-                NestedFirestoreSync.shared.syncTagsNow()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Sync tags from cloud")
-            .disabled(isSyncing)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-
-    /// Manual sync button + status for the open document (no auto-sync).
-    @ViewBuilder
-    private var nestedSyncStatus: some View {
-        let docId = state.selectedDocId
-        let isSyncing = sync.uiState.status == .syncing && sync.uiState.documentId == docId
-        Group {
-            switch sync.uiState.status {
-            case .syncing where sync.uiState.documentId == docId:
-                Text(sync.uiState.operation == .forcePush ? "Force pushing…"
-                     : sync.uiState.operation == .forcePull ? "Force pulling…"
-                     : "Syncing…")
-                    .font(.caption).foregroundStyle(.secondary)
-            case .synced where sync.uiState.documentId == docId:
-                if let message = sync.uiState.message {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
-                } else if let at = sync.uiState.lastSyncedAt {
-                    Text("Synced \(at.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("Synced").font(.caption).foregroundStyle(.secondary)
-                }
-            case .offline where sync.uiState.documentId == docId:
-                Text("Offline — saved on this device").font(.caption).foregroundStyle(.secondary)
-            case .error where sync.uiState.documentId == docId:
-                Text(sync.uiState.message ?? "Sync failed.")
-                    .font(.caption).foregroundStyle(.secondary)
-            default:
-                EmptyView()
-            }
-            Button {
-                NestedFirestoreSync.shared.syncNow(documentId: docId)
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Sync this document")
-            .disabled(docId.isEmpty || isSyncing)
-        }
-    }
-
     private var editorBar: some View {
         let sel = state.selectedId
         let node = sel.flatMap { state.indexById[$0] }
@@ -335,53 +254,6 @@ struct NestedDetailView: View {
                     help: "Redo (⇧⌘Z)"
                 ) { state.redo() }
                 .disabled(!state.canRedo)
-                barSeparator
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .imageScale(.small)
-                    TextField("Search items", text: stateBinding.searchQuery)
-                        .textFieldStyle(.plain)
-                        .frame(width: 130)
-                        .focused($searchFocused)
-                        .onKeyPress(.escape) {
-                            // Resign first; claiming row focus must hop a tick
-                            // or the two writes race and focus lands nowhere
-                            // (dead keyboard), same pattern as the row handoffs.
-                            searchFocused = false
-                            DispatchQueue.main.async {
-                                if let id = state.selectedId {
-                                    focusedRow = id
-                                }
-                            }
-                            return .handled
-                        }
-                        .onKeyPress(keys: [.return]) { press in
-                            state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
-                            return .handled
-                        }
-                    if !state.searchQuery.isEmpty {
-                        Button {
-                            state.searchQuery = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .imageScale(.small)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear search")
-                    }
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)))
-                .accessibilityLabel("Search items")
-                .help("Search items (⌘F)")
-                searchModeButton
-                goToButton
-                if !state.appliedQuery.isEmpty {
-                    searchMatchControls
-                }
                 barSeparator
                 editorBtn("Zoom In", system: "plus.magnifyingglass", help: "Zoom in (⌘=)") {
                     state.zoomInSelected()
@@ -806,6 +678,61 @@ struct NestedDetailView: View {
     }
 
     // MARK: - Search controls
+
+    private var searchControls: some View {
+        HStack(spacing: 4) {
+            searchField
+            searchModeButton
+            goToButton
+            if !state.appliedQuery.isEmpty {
+                searchMatchControls
+            }
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .imageScale(.small)
+            TextField("Search items", text: stateBinding.searchQuery)
+                .textFieldStyle(.plain)
+                .frame(width: 130)
+                .focused($searchFocused)
+                .onKeyPress(.escape) {
+                    // Resign first; claiming row focus must hop a tick
+                    // or the two writes race and focus lands nowhere
+                    // (dead keyboard), same pattern as the row handoffs.
+                    searchFocused = false
+                    DispatchQueue.main.async {
+                        if let id = state.selectedId {
+                            focusedRow = id
+                        }
+                    }
+                    return .handled
+                }
+                .onKeyPress(keys: [.return]) { press in
+                    state.advanceSearchMatch(forward: !press.modifiers.contains(.shift))
+                    return .handled
+                }
+            if !state.searchQuery.isEmpty {
+                Button {
+                    state.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .imageScale(.small)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+            }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)))
+        .accessibilityLabel("Search items")
+        .help("Search items (⌘F)")
+    }
 
     private var searchModeButton: some View {
         Button {
@@ -2125,6 +2052,106 @@ struct NestedDetailView: View {
         }
     }
 
+
+// MARK: - Sync status view
+
+/// Tag and document sync status, kept separate from the zoom breadcrumb row.
+private struct NestedSyncStatusView: View {
+    let selectedDocId: String
+    @ObservedObject private var sync = NestedFirestoreSync.shared
+
+    var body: some View {
+        HStack(spacing: 4) {
+            tagSyncStatus
+            separator
+            nestedSyncStatus
+        }
+    }
+
+    private var separator: some View {
+        Divider().frame(height: 18)
+    }
+
+    /// Manual tag force-pull + status. Tags sync independently of documents.
+    @ViewBuilder
+    private var tagSyncStatus: some View {
+        let tagSync = sync.tagUiState
+        let isSyncing = tagSync.status == .syncing
+        Group {
+            Text("Tags:")
+            switch tagSync.status {
+            case .syncing:
+                Text("Syncing…")
+            case .synced:
+                if let message = tagSync.message {
+                    Text(message)
+                } else if let at = tagSync.lastSyncedAt {
+                    Text(at.formatted(date: .omitted, time: .shortened))
+                } else {
+                    Text("Synced")
+                }
+            case .offline:
+                Text("Offline")
+            case .error:
+                Text(tagSync.message ?? "Sync failed.")
+            case .idle:
+                EmptyView()
+            }
+            Button {
+                NestedFirestoreSync.shared.syncTagsNow()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Sync tags from cloud")
+            .disabled(isSyncing)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    /// Manual sync button + status for the open document (no auto-sync).
+    @ViewBuilder
+    private var nestedSyncStatus: some View {
+        let docId = selectedDocId
+        let isSyncing = sync.uiState.status == .syncing && sync.uiState.documentId == docId
+        Group {
+            switch sync.uiState.status {
+            case .syncing where sync.uiState.documentId == docId:
+                Text(sync.uiState.operation == .forcePush ? "Force pushing…"
+                     : sync.uiState.operation == .forcePull ? "Force pulling…"
+                     : "Syncing…")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .synced where sync.uiState.documentId == docId:
+                if let message = sync.uiState.message {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
+                } else if let at = sync.uiState.lastSyncedAt {
+                    Text("Synced \(at.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Synced").font(.caption).foregroundStyle(.secondary)
+                }
+            case .offline where sync.uiState.documentId == docId:
+                Text("Offline — saved on this device").font(.caption).foregroundStyle(.secondary)
+            case .error where sync.uiState.documentId == docId:
+                Text(sync.uiState.message ?? "Sync failed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            default:
+                EmptyView()
+            }
+            Button {
+                NestedFirestoreSync.shared.syncNow(documentId: docId)
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Sync this document")
+            .disabled(docId.isEmpty || isSyncing)
+        }
+    }
+}
 
 // MARK: - Editor bar button
 
