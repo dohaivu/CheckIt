@@ -69,7 +69,7 @@ import com.checkit.ui.components.EditorOverflowMenu
 import com.checkit.ui.components.LabelTextField
 import com.checkit.ui.components.ListPicker
 import com.checkit.ui.components.MarkdownTextField
-import com.checkit.ui.components.MarkdownVisualTransformation
+import com.checkit.ui.components.MarkdownOutputTransformation
 import com.checkit.ui.components.MetricsSection
 import com.checkit.ui.components.PriorityPicker
 import com.checkit.ui.components.RepeatPicker
@@ -501,7 +501,7 @@ private fun TaskFormContent(
             ),
             maxLines = 5,
             enabled = enabled,
-            visualTransformation = remember { MarkdownVisualTransformation() }
+            outputTransformation = remember { MarkdownOutputTransformation() }
         )
 
         SubtaskChecklist(

@@ -8,7 +8,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import checkit.shared.generated.resources.Res
@@ -53,6 +52,7 @@ fun AppOutlinedTextField(
     clearEnabled: Boolean = false,
     readOnly: Boolean = false,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    outputTransformation: OutputTransformation? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
     isError: Boolean = false
@@ -84,43 +84,41 @@ fun AppOutlinedTextField(
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        decorator = TextFieldDecorator { innerTextField ->
-            OutlinedTextFieldDefaults.DecorationBox(
-                value = state.text.toString(),
-                innerTextField = innerTextField,
-                enabled = enabled,
-                singleLine = maxLines == 1,
-                isError = isError,
-                placeholder = if (placeholder != null) {
-                    {
-                        Text(
-                            text = placeholder,
-                            style = placeholderStyle
-                        )
-                    }
-                } else null,
-                trailingIcon = trailingIcon ?: if (clearEnabled) {
-                    {
-                        if (state.text.isNotEmpty()) {
-                            IconButton(
-                                onClick = { state.setTextAndPlaceCursorAtEnd("") },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = stringResource(Res.string.clear_text),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+        outputTransformation = outputTransformation,
+        decorator = OutlinedTextFieldDefaults.decorator(
+            state = state,
+            enabled = enabled,
+            lineLimits = lineLimits,
+            outputTransformation = outputTransformation,
+            interactionSource = interactionSource,
+            isError = isError,
+            placeholder = if (placeholder != null) {
+                {
+                    Text(
+                        text = placeholder,
+                        style = placeholderStyle
+                    )
+                }
+            } else null,
+            trailingIcon = trailingIcon ?: if (clearEnabled) {
+                {
+                    if (state.text.isNotEmpty()) {
+                        IconButton(
+                            onClick = { state.setTextAndPlaceCursorAtEnd("") },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = stringResource(Res.string.clear_text),
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
-                } else null,
-                visualTransformation = VisualTransformation.None,
-                interactionSource = interactionSource,
-                contentPadding = contentPadding,
-                colors = colors,
-            )
-        }
+                }
+            } else null,
+            contentPadding = contentPadding,
+            colors = colors,
+        )
     )
 }
 
@@ -167,7 +165,7 @@ fun AppOutlinedTextField(
     clearEnabled: Boolean = false,
     readOnly: Boolean = false,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    outputTransformation: OutputTransformation? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
     isError: Boolean = false
@@ -201,6 +199,7 @@ fun AppOutlinedTextField(
         clearEnabled = clearEnabled,
         readOnly = readOnly,
         interactionSource = interactionSource,
+        outputTransformation = outputTransformation,
         trailingIcon = trailingIcon,
         contentPadding = contentPadding,
         isError = isError
@@ -224,7 +223,7 @@ fun AppOutlinedTextField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    outputTransformation: OutputTransformation? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
     isError: Boolean = false
 ) {
@@ -259,6 +258,7 @@ fun AppOutlinedTextField(
         enabled = enabled,
         readOnly = readOnly,
         interactionSource = interactionSource,
+        outputTransformation = outputTransformation,
         contentPadding = contentPadding,
         isError = isError
     )

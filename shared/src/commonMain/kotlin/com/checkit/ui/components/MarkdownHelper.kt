@@ -1,5 +1,7 @@
 package com.checkit.ui.components
 
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -9,9 +11,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.markdown.MarkdownFence
@@ -33,23 +32,35 @@ fun String?.asMarkdownAnnotatedString(): AnnotatedString {
     }
 }
 
-class MarkdownVisualTransformation : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val rawText = text.text
-        val transformed = buildAnnotatedString {
-            // Keep the raw source; only add display styles over it.
-            append(rawText)
-            parseMarkdownSourceStyles(rawText).forEach { span ->
-                addStyle(
-                    style = span.toSpanStyle(),
-                    start = span.start.coerceIn(0, rawText.length),
-                    end = span.end.coerceIn(0, rawText.length)
-                )
-            }
+class MarkdownOutputTransformation : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        val rawText = asCharSequence().toString()
+        if (rawText.isEmpty()) return
+        // Keep the raw source; only add display styles over it.
+        buildMarkdownSourceStyleRanges(rawText).forEach { range ->
+            addStyle(
+                spanStyle = range.item,
+                start = range.start,
+                end = range.end
+            )
         }
-        return TransformedText(transformed, OffsetMapping.Identity)
     }
 }
+
+internal fun buildMarkdownSourceStyleRanges(rawText: String): List<AnnotatedString.Range<SpanStyle>> =
+    parseMarkdownSourceStyles(rawText).mapNotNull { span ->
+        val start = span.start.coerceIn(0, rawText.length)
+        val end = span.end.coerceIn(0, rawText.length)
+        if (end > start) {
+            AnnotatedString.Range(
+                item = span.toSpanStyle(),
+                start = start,
+                end = end
+            )
+        } else {
+            null
+        }
+    }
 
 /** Maps a shared source-style kind to its Compose display style. */
 private fun MarkdownSourceStyleSpan.toSpanStyle(): SpanStyle = when (kind) {

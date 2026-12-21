@@ -1,7 +1,8 @@
 package com.checkit.ui.components
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.toTextFieldBuffer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,17 +77,25 @@ class MarkdownParsingTest {
     }
 
     @Test
-    fun markdownVisualTransformation_appliesStrikethroughStyle() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("This is ~~strikethrough~~ text")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_appliesStrikethroughStyle() {
+        val raw = "This is ~~strikethrough~~ text"
+        val ranges = buildMarkdownSourceStyleRanges(raw)
 
-        assertEquals("This is ~~strikethrough~~ text", transformed.text.text)
-
-        val strikeSpan = transformed.text.spanStyles.firstOrNull { it.item.textDecoration == TextDecoration.LineThrough }
+        val strikeSpan = ranges.firstOrNull { it.item.textDecoration == TextDecoration.LineThrough }
         assertTrue(strikeSpan != null, "Expected a line-through span style")
         assertEquals(8, strikeSpan.start)
         assertEquals(25, strikeSpan.end) // Includes raw "~~strikethrough~~"
+    }
+
+    @Test
+    fun markdownOutputTransformation_preservesRawText() {
+        val raw = "This is **bold** and ~~strike~~"
+        val buffer = TextFieldState(raw).toTextFieldBuffer()
+        with(MarkdownOutputTransformation()) {
+            buffer.transformOutput()
+        }
+
+        assertEquals(raw, buffer.asCharSequence().toString())
     }
 
     @Test
@@ -200,27 +209,20 @@ class MarkdownParsingTest {
     }
 
     @Test
-    fun markdownVisualTransformation_appliesColoredHighlightStyle() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("Go =={c5}now==")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_appliesColoredHighlightStyle() {
+        val ranges = buildMarkdownSourceStyleRanges("Go =={c5}now==")
 
-        assertEquals("Go =={c5}now==", transformed.text.text)
-
-        val highlightSpan = transformed.text.spanStyles.firstOrNull { it.item.color == Color(0xFF16A34A) }
+        val highlightSpan = ranges.firstOrNull { it.item.color == Color(0xFF16A34A) }
         assertTrue(highlightSpan != null, "Expected a colored highlight span style")
         assertEquals(3, highlightSpan.start)
         assertEquals(14, highlightSpan.end) // Includes raw "=={c5}now=="
     }
 
     @Test
-    fun markdownVisualTransformation_leavesUnknownColorTokenUnstyled() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("=={c99}hi==")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_leavesUnknownColorTokenUnstyled() {
+        val ranges = buildMarkdownSourceStyleRanges("=={c99}hi==")
 
-        assertEquals("=={c99}hi==", transformed.text.text)
-        assertTrue(transformed.text.spanStyles.isEmpty())
+        assertTrue(ranges.isEmpty())
     }
 
     @Test
@@ -234,14 +236,10 @@ class MarkdownParsingTest {
     }
 
     @Test
-    fun markdownVisualTransformation_appliesHighlightStyle() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("This is ==highlight== text")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_appliesHighlightStyle() {
+        val ranges = buildMarkdownSourceStyleRanges("This is ==highlight== text")
 
-        assertEquals("This is ==highlight== text", transformed.text.text)
-
-        val highlightSpan = transformed.text.spanStyles.firstOrNull { it.item.color == MarkdownHighlightColor }
+        val highlightSpan = ranges.firstOrNull { it.item.color == MarkdownHighlightColor }
         assertTrue(highlightSpan != null, "Expected a highlight span style")
         assertEquals(8, highlightSpan.start)
         assertEquals(21, highlightSpan.end) // Includes raw "==highlight=="
@@ -304,28 +302,20 @@ class MarkdownParsingTest {
     }
 
     @Test
-    fun markdownVisualTransformation_appliesUnderscoreItalicStyle() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("This is _italic_ text")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_appliesUnderscoreItalicStyle() {
+        val ranges = buildMarkdownSourceStyleRanges("This is _italic_ text")
 
-        assertEquals("This is _italic_ text", transformed.text.text)
-
-        val italicSpan = transformed.text.spanStyles.firstOrNull { it.item.fontStyle == FontStyle.Italic }
+        val italicSpan = ranges.firstOrNull { it.item.fontStyle == FontStyle.Italic }
         assertTrue(italicSpan != null, "Expected an italic span style")
         assertEquals(7, italicSpan.start)
         assertEquals(16, italicSpan.end) // Includes leading boundary plus raw "_italic_"
     }
 
     @Test
-    fun markdownVisualTransformation_appliesQuoteStyle() {
-        val transformation = MarkdownVisualTransformation()
-        val input = AnnotatedString("> A blockquote line")
-        val transformed = transformation.filter(input)
+    fun markdownOutputTransformation_appliesQuoteStyle() {
+        val ranges = buildMarkdownSourceStyleRanges("> A blockquote line")
 
-        assertEquals("> A blockquote line", transformed.text.text)
-
-        val italicSpan = transformed.text.spanStyles.firstOrNull { it.item.fontStyle == FontStyle.Italic }
+        val italicSpan = ranges.firstOrNull { it.item.fontStyle == FontStyle.Italic }
         assertTrue(italicSpan != null, "Expected italic style for quote line")
         assertEquals(0, italicSpan.start)
         assertEquals(19, italicSpan.end)

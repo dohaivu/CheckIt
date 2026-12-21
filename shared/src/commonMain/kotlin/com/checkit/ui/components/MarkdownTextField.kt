@@ -567,7 +567,7 @@ internal fun MarkdownTextField(
                 enabled = enabled,
                 readOnly = readOnly,
                 interactionSource = interactionSource,
-                visualTransformation = remember { MarkdownVisualTransformation() },
+                outputTransformation = remember { MarkdownOutputTransformation() },
                 contentPadding = contentPadding,
                 modifier = textFieldModifier
                     .focusRequester(state.focusRequester)

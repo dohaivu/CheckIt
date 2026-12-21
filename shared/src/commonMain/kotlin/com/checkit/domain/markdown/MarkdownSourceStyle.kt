@@ -4,7 +4,7 @@ package com.checkit.domain.markdown
  * Display-style kinds for a *live* markdown editor, where the raw source
  * (markers included) stays visible but is styled as you type.
  *
- * This is the shared computation behind Android's `MarkdownVisualTransformation`
+ * This is the shared computation behind Android's `MarkdownOutputTransformation`
  * and the macOS `NSTextView` highlighter: each platform maps a kind to its own
  * text attributes and never re-parses markdown itself. Note this is distinct
  * from [parseRichText], which strips markers for read-only rendering.

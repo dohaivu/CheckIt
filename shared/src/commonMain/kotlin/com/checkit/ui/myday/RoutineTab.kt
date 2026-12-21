@@ -86,7 +86,6 @@ import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.ColorPicker
 import com.checkit.ui.components.DeleteOverflowMenu
-import com.checkit.ui.components.MarkdownVisualTransformation
 import com.checkit.ui.components.ReorderDragState
 import com.checkit.ui.components.TimePicker
 import com.checkit.ui.components.WeekdayPicker
