@@ -92,14 +92,19 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 @Composable
-internal fun NestedNoteEditorSheet(
+internal fun NestedTextEditorSheet(
     itemId: String,
     initialText: String,
+    title: String,
+    placeholder: String,
+    maxLength: Int = NESTED_NOTE_MAX_LENGTH,
+    startsInPreview: Boolean = initialText.isNotEmpty(),
+    allowBlank: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    var note by remember(itemId) { mutableStateOf(initialText) }
-    var preview by remember(itemId) { mutableStateOf(initialText.isNotEmpty()) }
+    var text by remember(itemId) { mutableStateOf(initialText) }
+    var preview by remember(itemId) { mutableStateOf(startsInPreview) }
     val scrollState = rememberScrollState()
     LaunchedEffect(preview) { scrollState.scrollTo(0) }
 
@@ -116,7 +121,7 @@ internal fun NestedNoteEditorSheet(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = stringResource(Res.string.nested_edit_note),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -137,7 +142,7 @@ internal fun NestedNoteEditorSheet(
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    if (note.isBlank()) {
+                    if (text.isBlank()) {
                         Text(
                             text = "Nothing to preview yet.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -146,7 +151,7 @@ internal fun NestedNoteEditorSheet(
                     } else {
                         SelectionContainer {
                             MarkdownBody(
-                                markdown = note,
+                                markdown = text,
                                 modifier = Modifier.fillMaxWidth(),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -162,9 +167,9 @@ internal fun NestedNoteEditorSheet(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     MarkdownTextField(
-                        value = note,
-                        onValueChange = { note = it.take(NESTED_NOTE_MAX_LENGTH) },
-                        placeholder = "Add label or details",
+                        value = text,
+                        onValueChange = { text = it.take(maxLength) },
+                        placeholder = placeholder,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
@@ -192,7 +197,7 @@ internal fun NestedNoteEditorSheet(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "${note.length}/5,000",
+                text = "${text.length}/${formatCharLimit(maxLength)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -201,13 +206,21 @@ internal fun NestedNoteEditorSheet(
                     Text(stringResource(Res.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { onSave(note) }) {
+                Button(
+                    onClick = { onSave(text) },
+                    enabled = allowBlank || text.isNotBlank()
+                ) {
                     Text("Save")
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
     }
+}
+
+private fun formatCharLimit(limit: Int): String {
+    if (limit < 1000) return limit.toString()
+    return "${limit / 1000},${(limit % 1000).toString().padStart(3, '0')}"
 }
 
 @Composable

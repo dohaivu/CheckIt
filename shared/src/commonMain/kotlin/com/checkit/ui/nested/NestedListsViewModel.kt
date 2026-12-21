@@ -163,10 +163,19 @@ data class NestedForceRequest(
     val documentTitle: String,
 )
 
+enum class NestedTextEditorTarget {
+    Note,
+    ItemText
+}
+
 sealed interface NestedEditorOverlay {
     data object None : NestedEditorOverlay
     data class AddingItem(val draft: NewItemDraft) : NestedEditorOverlay
-    data class EditingNote(val itemId: String, val initialText: String) : NestedEditorOverlay
+    data class EditingText(
+        val itemId: String,
+        val target: NestedTextEditorTarget,
+        val initialText: String
+    ) : NestedEditorOverlay
     data class ConfirmDelete(val itemIds: List<String>) : NestedEditorOverlay
 }
 
@@ -892,19 +901,38 @@ class NestedListsViewModel(
         }
     }
 
-    fun startEditNote(itemId: String) {
+    fun startEditNote(itemId: String) = startTextEditor(itemId, NestedTextEditorTarget.Note)
+
+    fun startEditItemText(itemId: String) = startTextEditor(itemId, NestedTextEditorTarget.ItemText)
+
+    private fun startTextEditor(itemId: String, target: NestedTextEditorTarget) {
         updateActiveEditor { current ->
             val item = current.tree.itemById[itemId] ?: return@updateActiveEditor current
-            current.copy(overlay = NestedEditorOverlay.EditingNote(itemId, item.note.orEmpty()))
+            val initialText = when (target) {
+                NestedTextEditorTarget.Note -> item.note.orEmpty()
+                NestedTextEditorTarget.ItemText -> item.text
+            }
+            current.copy(
+                overlay = NestedEditorOverlay.EditingText(itemId, target, initialText)
+            )
         }
     }
 
-    fun stopEditNote() = updateActiveEditor { it.copy(overlay = NestedEditorOverlay.None) }
+    fun dismissTextEditor() = updateActiveEditor { it.copy(overlay = NestedEditorOverlay.None) }
 
     fun saveItemNote(itemId: String, note: String?) {
-        stopEditNote()
+        dismissTextEditor()
         viewModelScope.launch {
             updateItemNoteUseCase(itemId, note?.take(NESTED_NOTE_MAX_LENGTH))
+        }
+    }
+
+    fun saveItemTextFromEditor(itemId: String, text: String) {
+        dismissTextEditor()
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            updateItemTextUseCase(itemId, trimmed)
         }
     }
 
@@ -1258,7 +1286,7 @@ class NestedListsViewModel(
                     )
                 } else current.selection,
                 overlay = when (val overlay = current.overlay) {
-                    is NestedEditorOverlay.EditingNote ->
+                    is NestedEditorOverlay.EditingText ->
                         if (isCut(overlay.itemId)) NestedEditorOverlay.None else overlay
                     is NestedEditorOverlay.AddingItem -> {
                         val draft = overlay.draft

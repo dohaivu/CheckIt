@@ -43,6 +43,7 @@ import checkit.shared.generated.resources.nested_batch_delete
 import checkit.shared.generated.resources.nested_confirm_delete
 import checkit.shared.generated.resources.nested_delete_confirm
 import checkit.shared.generated.resources.nested_delete_confirm_multiple
+import checkit.shared.generated.resources.nested_edit_note
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.filterNestedTreeWithContext
@@ -634,6 +635,7 @@ internal fun NestedListScreen(
                             },
                             availableTags = state.availableTags,
                             onTagsChange = { viewModel.updateItemTags(selectedItem.id, it) },
+                            onEditText = { viewModel.startEditItemText(selectedItem.id) },
                             onToggleNote = { viewModel.startEditNote(selectedItem.id) },
                             onToggleCheckbox = { viewModel.toggleCheckboxEnabled(selectedItem.id) },
                             onEnableCheckboxForChildren = { viewModel.enableCheckboxForChildren(selectedItem.id) },
@@ -676,12 +678,28 @@ internal fun NestedListScreen(
                 }
             )
         }
-        is NestedEditorOverlay.EditingNote -> {
-            NestedNoteEditorSheet(
+        is NestedEditorOverlay.EditingText -> {
+            val isNote = overlay.target == NestedTextEditorTarget.Note
+            NestedTextEditorSheet(
                 itemId = overlay.itemId,
                 initialText = overlay.initialText,
-                onDismiss = viewModel::stopEditNote,
-                onSave = { note -> viewModel.saveItemNote(overlay.itemId, note) }
+                title = if (isNote) {
+                    stringResource(Res.string.nested_edit_note)
+                } else {
+                    "Edit text"
+                },
+                placeholder = if (isNote) "Add label or details" else "Write item text…",
+                maxLength = NESTED_NOTE_MAX_LENGTH,
+                startsInPreview = isNote && overlay.initialText.isNotEmpty(),
+                allowBlank = isNote,
+                onDismiss = viewModel::dismissTextEditor,
+                onSave = { value ->
+                    when (overlay.target) {
+                        NestedTextEditorTarget.Note -> viewModel.saveItemNote(overlay.itemId, value)
+                        NestedTextEditorTarget.ItemText ->
+                            viewModel.saveItemTextFromEditor(overlay.itemId, value)
+                    }
+                }
             )
         }
         else -> {}

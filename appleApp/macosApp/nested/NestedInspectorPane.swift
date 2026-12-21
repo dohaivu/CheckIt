@@ -85,7 +85,7 @@ struct NestedInspectorPane: View {
         case .note:
             VStack(spacing: 0) {
                 itemHeader(item)
-                NestedNoteEditor(
+                NestedTextEditor(
                     text: $noteText,
                     isDirty: trimmedNote != noteBaseline,
                     focused: $noteFocused,

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.ControlPointDuplicate
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -313,6 +314,7 @@ internal fun NestedFormattingBar(
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
     onTagsChange: (List<String>) -> Unit,
+    onEditText: () -> Unit,
     onToggleNote: () -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit,
@@ -467,7 +469,19 @@ internal fun NestedFormattingBar(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
             )
 
-            // Group 3: Quick Actions (Note, Check off, Details)
+            // Group 3: Quick Actions (Edit text, Note, Check off, Details)
+            IconButton(
+                onClick = onEditText,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit text",
+                    tint = subtleInactiveColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
             val hasNote = !item.note.isNullOrEmpty()
             IconButton(
                 onClick = onToggleNote,

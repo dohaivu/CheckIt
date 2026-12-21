@@ -46,11 +46,29 @@ struct NestedDetailView: View {
         // ⌥N/⌥D and the row context menu.
         .sheet(isPresented: stateBinding.showNoteSheet) {
             if let item = state.selectedItem {
-                NestedNoteSheet(state: state, item: item, startsInPreview: noteStartsInPreview)
+                NestedTextSheet(
+                    title: "Note",
+                    initialText: item.note ?? "",
+                    placeholder: "Write a note…",
+                    startsInPreview: noteStartsInPreview,
+                    allowBlank: true,
+                    onSave: { state.saveNote(id: item.id, text: $0) }
+                )
             }
         }
         .onChange(of: state.showNoteSheet) { _, showing in
             if !showing { noteStartsInPreview = false }
+        }
+        .sheet(isPresented: stateBinding.showItemTextSheet) {
+            if let item = state.selectedItem {
+                NestedTextSheet(
+                    title: "Edit text",
+                    initialText: item.text,
+                    placeholder: "Write item text…",
+                    allowBlank: false,
+                    onSave: { state.saveItemText(id: item.id, text: $0) }
+                )
+            }
         }
         .sheet(isPresented: stateBinding.showDetailsSheet) {
             if let item = state.selectedItem {
@@ -1502,6 +1520,13 @@ struct NestedDetailView: View {
                 state.showNoteSheet = true
                 return .handled
             }
+            .onKeyPress(keys: [KeyEquivalent("e"), KeyEquivalent("E")]) { press in
+                guard !press.modifiers.contains(.command),
+                      state.editingId == nil, state.draft == nil,
+                      state.selectedId != nil else { return .ignored }
+                state.showItemTextSheet = true
+                return .handled
+            }
             .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { press in
                 guard state.editingId == nil, state.draft == nil,
                       let id = state.selectedId else { return .ignored }
@@ -1717,10 +1742,11 @@ struct NestedDetailView: View {
                         (["⌘K"], "Go to item"),
                         (["⌘G", "⇧⌘G"], "Find next / previous"),
                         (["Esc"], "Blur search"),
+                        (["E"], "Edit text"),
                         (["N"], "Note"),
                         (["⌃N"], "Note preview"),
                         (["D"], "Item details"),
-                        (["⌘⇧P"], "Preview note (note editor)"),
+                        (["⌘⇧P"], "Preview formatting (editor)"),
                         (["⌘⌥I"], "Toggle inspector"),
                         (["⌘⌃S"], "Toggle sidebar"),
                         (["⌘=", "⌘-"], "Zoom in / out"),

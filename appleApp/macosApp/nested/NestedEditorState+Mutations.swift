@@ -25,6 +25,12 @@ extension NestedEditorState {
         helper.saveItemNote(itemId: id, note: t.isEmpty ? nil : t)
     }
 
+    func saveItemText(id: String, text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        helper.saveItemText(itemId: id, text: t)
+    }
+
     func updateLabel(id: String, label: String?) {
         let t = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let ids = batchTargetIds(for: id)

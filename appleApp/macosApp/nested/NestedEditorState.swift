@@ -415,6 +415,7 @@ final class NestedEditorState {
     var draft: NestedDraft? = nil
     var showDeleteConfirm = false
     var showNoteSheet = false
+    var showItemTextSheet = false
     var showDetailsSheet = false
     /// Sidebar visibility; persisted so the window restores its layout.
     var showSidebar = true {

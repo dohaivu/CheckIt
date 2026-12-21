@@ -9,34 +9,44 @@ import Combine
 import Shared
 import SwiftEmojiPicker
 
-// MARK: - Note editor (shared by sheet + inspector)
+/// Shared character budget for item notes and item text editors.
+let nestedTextMaxLength = 5_000
 
-/// Note text editor layout. The parent owns the `text` state and the save
-/// policy: the sheet saves on an explicit button, the inspector saves on
-/// focus loss. `focused` is a plain binding (not `@FocusState`) because the
-/// editor lives in an AppKit `NSViewRepresentable` that reports focus itself;
-/// the inspector observes blur to commit. The Edit/Preview tab renders the
-/// note read-only via `MarkdownBodyView` (shared block parser, real tables).
-struct NestedNoteEditor: View {
+// MARK: - Text editor (shared by sheets + inspector)
+
+/// Generic markdown text editor layout used for item notes and item text.
+/// The parent owns the `text` state and the save policy: the sheet saves on
+/// an explicit button, the inspector saves on focus loss. `focused` is a
+/// plain binding (not `@FocusState`) because the editor lives in an AppKit
+/// `NSViewRepresentable` that reports focus itself; the inspector observes
+/// blur to commit. The Edit/Preview tab renders the text read-only via
+/// `MarkdownBodyView` (shared block parser, real tables).
+struct NestedTextEditor: View {
     @Binding var text: String
-    /// True when `text` differs from the persisted note (drives the hint).
+    /// True when `text` differs from the persisted value (drives the hint).
     var isDirty: Bool = false
     @Binding var focused: Bool
+    var placeholder: String = "Write a note…"
+    var maxLength: Int = nestedTextMaxLength
 
     /// Local mode toggle (resets with the view; not persisted). Starts in the
     /// read-only preview when `startsInPreview` is set (the inspector) and in
-    /// edit mode otherwise (the note sheet).
+    /// edit mode otherwise (the sheet).
     @State private var showPreview: Bool
 
     init(
         text: Binding<String>,
         isDirty: Bool = false,
         focused: Binding<Bool>,
-        startsInPreview: Bool = false
+        startsInPreview: Bool = false,
+        placeholder: String = "Write a note…",
+        maxLength: Int = nestedTextMaxLength
     ) {
         self._text = text
         self.isDirty = isDirty
         self._focused = focused
+        self.placeholder = placeholder
+        self.maxLength = maxLength
         self._showPreview = State(initialValue: startsInPreview)
     }
 
@@ -46,7 +56,7 @@ struct NestedNoteEditor: View {
                 if showPreview {
                     ScrollView {
                         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("No note yet.")
+                            Text("Nothing to preview yet.")
                                 .font(.body)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,10 +71,15 @@ struct NestedNoteEditor: View {
                     MarkdownTextField(
                         text: $text,
                         focused: $focused,
-                        placeholder: "Write a note…"
+                        placeholder: placeholder
                     )
                     .padding(6)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
+                    .onChange(of: text) { _, newValue in
+                        if newValue.count > maxLength {
+                            text = String(newValue.prefix(maxLength))
+                        }
+                    }
                 }
             }
             .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
@@ -75,9 +90,9 @@ struct NestedNoteEditor: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                // Character budget shown next to the note; shared by the sheet
-                // and the inspector, which display the same note.
-                Text("\(text.count)/5,000")
+                // Character budget shown next to the editor; shared by the
+                // sheets and the inspector.
+                Text("\(text.count)/\(maxLength.formatted())")
                     .font(.caption).foregroundStyle(.secondary)
                 Button {
                     if showPreview {
@@ -101,46 +116,57 @@ struct NestedNoteEditor: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-                .accessibilityLabel(showPreview ? "Show editor" : "Preview note")
-                .help(showPreview ? "Back to editing (⌘⇧P)" : "Preview note formatting (⌘⇧P)")
+                .accessibilityLabel(showPreview ? "Show editor" : "Preview text")
+                .help(showPreview ? "Back to editing (⌘⇧P)" : "Preview formatting (⌘⇧P)")
             }
         }
     }
 }
 
-// MARK: - Note sheet
+// MARK: - Text sheet
 
-struct NestedNoteSheet: View {
-    let state: NestedEditorState
-    let item: NestedListItem
-    /// ⌃N opens the sheet in read-only preview instead of the editor.
+/// Shared markdown editor sheet for item notes and item text. The parent
+/// supplies the title/copy and owns the save policy via `onSave`.
+struct NestedTextSheet: View {
+    let title: String
+    let initialText: String
+    var placeholder: String = "Write a note…"
+    var maxLength: Int = nestedTextMaxLength
+    /// ⌃N opens the note sheet in read-only preview instead of the editor.
     var startsInPreview: Bool = false
+    /// Notes may be cleared; item text must not be blank.
+    var allowBlank: Bool = true
+    let onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text: String = ""
     @State private var focused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Note").font(.headline)
-            NestedNoteEditor(
+            Text(title).font(.headline)
+            NestedTextEditor(
                 text: $text,
                 isDirty: isDirty,
                 focused: $focused,
-                startsInPreview: startsInPreview
+                startsInPreview: startsInPreview,
+                placeholder: placeholder,
+                maxLength: maxLength
             )
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    state.saveNote(id: item.id, text: text)
+                    onSave(text)
                     dismiss()
-                }.keyboardShortcut(.defaultAction)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!allowBlank && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding()
         .frame(minWidth: 900, idealWidth: 1120, maxWidth: .infinity, minHeight: 560, idealHeight: 760, maxHeight: .infinity)
         .onAppear {
-            text = item.note ?? ""
+            text = initialText
             // Focus once the sheet's window exists: the AppKit editor can only
             // take first responder once it is in a window, and the user should
             // be able to start typing immediately. Preview mode is read-only,
@@ -151,11 +177,10 @@ struct NestedNoteSheet: View {
         }
     }
 
-    /// True when the draft differs from the persisted note (drives the hint and
-    /// the Save button's enabled state).
+    /// True when the draft differs from the persisted value (drives the hint).
     private var isDirty: Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseline = (item.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseline = initialText.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed != baseline
     }
 }
@@ -858,6 +883,13 @@ struct NestedFormattingBar: View {
                         showDates = false
                     }
                 )
+            }
+            // Item text
+            barBtn(
+                "pencil",
+                help: "Edit text (E)"
+            ) {
+                state.showItemTextSheet = true
             }
             // Note
             barBtn(
