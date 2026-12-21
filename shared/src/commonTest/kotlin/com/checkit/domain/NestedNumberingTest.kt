@@ -1,5 +1,6 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.buildNestedTree
@@ -17,13 +18,15 @@ class NestedNumberingTest {
         id: String,
         parentId: String? = null,
         position: Int = 0,
-        text: String = id
+        text: String = id,
+        block: NestedBlockKind = NestedBlockKind.Outline
     ) = NestedListItem(
         id = id,
         documentId = "doc-1",
         parentId = parentId,
         position = position,
         text = text,
+        block = block,
         createdAtMillis = 0L,
         updatedAtMillis = 0L
     )
@@ -135,6 +138,21 @@ class NestedNumberingTest {
         assertEquals(1, parent.ordinal)
         assertEquals(listOf("child-2"), parent.children.map { it.item.id })
         assertEquals(2, parent.children.single().ordinal)
+    }
+
+    @Test
+    fun proseBlocksDoNotConsumeOrdinals() {
+        val roots = buildNestedTree(
+            listOf(
+                item("first", position = 0),
+                item("para", position = 1, block = NestedBlockKind.Paragraph),
+                item("quote", position = 2, block = NestedBlockKind.Quote),
+                item("second", position = 3),
+            )
+        )
+
+        assertEquals(1, roots.single { it.item.id == "first" }.ordinal)
+        assertEquals(2, roots.single { it.item.id == "second" }.ordinal)
     }
 
     @Test

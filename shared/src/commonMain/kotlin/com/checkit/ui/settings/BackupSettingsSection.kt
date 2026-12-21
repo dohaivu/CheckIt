@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.checkit.domain.usecase.ExportBackupUseCase
 import com.checkit.ui.components.AppHorizontalDivider
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
@@ -174,7 +174,7 @@ data class FolderRestoreCandidate(
 )
 
 private fun formatBackupDate(millis: Long): String {
-    val dateTime = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    val dateTime = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     val month = dateTime.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)
     val hour12 = when (val hour = dateTime.hour % 12) {
         0 -> 12

@@ -1259,6 +1259,29 @@ interface CheckItDao {
     @Query("UPDATE nested_list_items SET label = :label, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemLabel(itemId: String, label: String?, updatedAtMillis: Long)
 
+    /**
+     * Sets the row block shape. Quote blocks discard any callout frame and
+     * overrides, and non-outline blocks cannot stay collapsed since they have
+     * no collapse toggle.
+     */
+    @Query("""
+        UPDATE nested_list_items
+        SET block = :block,
+            callout = CASE WHEN :block = 'Quote' THEN 'None' ELSE callout END,
+            calloutTitle = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutTitle END,
+            calloutIcon = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutIcon END,
+            calloutLayout = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutLayout END,
+            collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
+            updatedAtMillis = :updatedAtMillis,
+            dirty = 1
+        WHERE id = :itemId
+    """)
+    suspend fun updateNestedItemBlock(
+        itemId: String,
+        block: String,
+        updatedAtMillis: Long
+    )
+
     @Query("UPDATE nested_list_items SET textStyle = :textStyle, textColor = :textColor, backgroundColor = :backgroundColor, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemFormatting(
         itemId: String,
@@ -1278,7 +1301,16 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
-    @Query("UPDATE nested_list_items SET callout = :callout, calloutTitle = :calloutTitle, calloutIcon = :calloutIcon, calloutLayout = CASE WHEN :callout = 'None' THEN NULL ELSE calloutLayout END, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
+    @Query("""
+        UPDATE nested_list_items
+        SET callout = CASE WHEN block = 'Quote' THEN 'None' ELSE :callout END,
+            calloutTitle = CASE WHEN block = 'Quote' THEN NULL ELSE :calloutTitle END,
+            calloutIcon = CASE WHEN block = 'Quote' THEN NULL ELSE :calloutIcon END,
+            calloutLayout = CASE WHEN block = 'Quote' OR :callout = 'None' THEN NULL ELSE calloutLayout END,
+            updatedAtMillis = :updatedAtMillis,
+            dirty = 1
+        WHERE id = :itemId
+    """)
     suspend fun updateNestedItemCallout(
         itemId: String,
         callout: String,
@@ -1287,7 +1319,7 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
-    @Query("UPDATE nested_list_items SET calloutLayout = :calloutLayout, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
+    @Query("UPDATE nested_list_items SET calloutLayout = CASE WHEN block = 'Quote' THEN NULL ELSE :calloutLayout END, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemCalloutLayout(
         itemId: String,
         calloutLayout: String?,
@@ -1330,7 +1362,9 @@ interface CheckItDao {
      */
     @Query("""
         UPDATE nested_list_items
-        SET textStyle = :textStyle,
+        SET block = :block,
+            collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
+            textStyle = :textStyle,
             textColor = :textColor,
             backgroundColor = :backgroundColor,
             borderShape = :borderShape,
@@ -1350,6 +1384,7 @@ interface CheckItDao {
     """)
     suspend fun applyNestedItemStyle(
         itemId: String,
+        block: String,
         textStyle: String,
         textColor: String,
         backgroundColor: String,
@@ -1472,6 +1507,17 @@ interface CheckItDao {
      */
     @Query("UPDATE nested_list_items SET deleted = 1, updatedAtMillis = :nowMillis, dirty = 1 WHERE id IN (:itemIds)")
     suspend fun markNestedItemsDeleted(itemIds: List<String>, nowMillis: Long)
+
+    @Query("UPDATE nested_list_items SET deleted = 0, updatedAtMillis = :nowMillis, dirty = 1 WHERE id IN (:itemIds)")
+    suspend fun markNestedItemsRestored(itemIds: List<String>, nowMillis: Long)
+
+    @Transaction
+    suspend fun restoreNestedItems(itemIds: List<String>, nowMillis: Long) {
+        if (itemIds.isEmpty()) return
+        val ids = nestedSubtreeIds(itemIds)
+        if (ids.isEmpty()) return
+        markNestedItemsRestored(ids, nowMillis)
+    }
 
     @Query(
         "WITH RECURSIVE descendants(id) AS (" +

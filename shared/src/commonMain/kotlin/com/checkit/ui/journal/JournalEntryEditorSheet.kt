@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,22 +37,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.TagItem
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.DeleteOverflowMenu
+import com.checkit.ui.components.MarkdownEdit
+import com.checkit.ui.components.MarkdownTextField
 import com.checkit.ui.components.MarkdownToolbar
-import com.checkit.ui.components.MarkdownVisualTransformation
 import com.checkit.ui.components.TagPicker
-import com.checkit.ui.components.applyToolbarAction
+import com.checkit.ui.components.rememberMarkdownTextFieldState
 import com.checkit.ui.myday.JournalEntryEditorState
 
 private enum class JournalEditorMode { Write, Details }
@@ -83,17 +81,9 @@ internal fun JournalEntryEditorSheet(
     ) {
         var mode by remember { mutableStateOf(JournalEditorMode.Write) }
         var labelFocused by remember { mutableStateOf(false) }
-        val contentFocusRequester = remember { FocusRequester() }
-
-        // Cursor-aware content state. Tracks selection locally so the toolbar
-        // can insert at the cursor instead of appending at the end.
-        var contentValue by remember(state.entryId) {
-            mutableStateOf(TextFieldValue(state.content, TextRange(state.content.length)))
-        }
-        var lastExternalContent by remember(state.entryId) { mutableStateOf(state.content) }
-        if (state.content != lastExternalContent && state.content != contentValue.text) {
-            contentValue = TextFieldValue(state.content, TextRange(state.content.length))
-            lastExternalContent = state.content
+        val contentState = rememberMarkdownTextFieldState(state.content, key = state.entryId)
+        LaunchedEffect(state.content) {
+            contentState.syncExternal(state.content, maxLength = null)
         }
 
         val wordCount = remember(state.content) { countJournalWords(state.content) }
@@ -148,7 +138,7 @@ internal fun JournalEntryEditorSheet(
                             onClear = onPromptCleared,
                             selectedMoods = state.moods
                         )
-                        if (state.content.isBlank() && state.promptId == null) {
+                        if (contentState.value.text.isBlank() && state.promptId == null) {
                             Text(
                                 text = "Pick a prompt to get started",
                                 style = MaterialTheme.typography.labelMedium,
@@ -191,15 +181,9 @@ internal fun JournalEntryEditorSheet(
                                     }
                                 }
                             }
-                            AppOutlinedTextField(
-                                value = contentValue,
-                                onValueChange = { next ->
-                                    contentValue = next
-                                    if (next.text != state.content) {
-                                        lastExternalContent = next.text
-                                        onContentChange(next.text)
-                                    }
-                                },
+                            MarkdownTextField(
+                                state = contentState,
+                                onValueChange = onContentChange,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     lineHeight = 24.sp,
@@ -211,10 +195,8 @@ internal fun JournalEntryEditorSheet(
                                     "How are you, really? Write freely — you can resume later…"
                                 },
                                 minLines = 12,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(contentFocusRequester),
-                                visualTransformation = remember { MarkdownVisualTransformation() }
+                                showToolbar = false,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
@@ -224,19 +206,8 @@ internal fun JournalEntryEditorSheet(
             // Static toolbar above footer: stays pinned while content scrolls
             MarkdownToolbar(
                 onAction = { action ->
-                    val edit = applyToolbarAction(
-                        text = contentValue.text,
-                        selectionStart = contentValue.selection.start,
-                        selectionEnd = contentValue.selection.end,
-                        action = action
-                    )
-                    contentValue = contentValue.copy(
-                        text = edit.text,
-                        selection = TextRange(edit.selectionStart, edit.selectionEnd)
-                    )
-                    lastExternalContent = edit.text
-                    onContentChange(edit.text)
-                    contentFocusRequester.requestFocus()
+                    contentState.applyAction(action, maxLength = null)?.let(onContentChange)
+                    contentState.requestFocus()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -329,19 +300,17 @@ internal fun JournalEntryEditorSheet(
                 item {
                     FeelingChips(
                         moods = state.moods,
-                        contentBlank = contentValue.text.isBlank(),
+                        contentBlank = contentState.value.text.isBlank(),
                         onFeelingSelected = { word ->
                             val starter = "I feel $word because… "
-                            val base = contentValue.text
+                            val base = contentState.value.text
                             val newText = if (base.isBlank()) starter else {
                                 if (base.endsWith("\n") || base.endsWith(" ")) base + starter else "$base\n$starter"
                             }
-                            contentValue = contentValue.copy(
-                                text = newText,
-                                selection = TextRange(newText.length)
-                            )
-                            lastExternalContent = newText
-                            onContentChange(newText)
+                            contentState.applyEdit(
+                                MarkdownEdit(newText, newText.length, newText.length),
+                                maxLength = null
+                            )?.let(onContentChange)
                         }
                     )
                 }

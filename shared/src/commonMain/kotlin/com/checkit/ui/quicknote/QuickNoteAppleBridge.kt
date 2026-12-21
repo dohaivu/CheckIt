@@ -141,7 +141,7 @@ class QuickNoteMenuHelper(
     fun clearExpiredReminders() {
         scope.launch {
             runCatching { clearExpiredRemindersUseCase() }
-                .onFailure { Logger.w(TAG) { "clearExpiredReminders failed: ${it.message}" } }
+                .onFailure { Logger.w(tag = TAG) { "clearExpiredReminders failed: ${it.message}" } }
         }
     }
 

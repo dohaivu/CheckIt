@@ -13,7 +13,7 @@ import com.checkit.ui.myday.FakeRoutineTodayStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
@@ -33,7 +33,7 @@ class RoutineUseCasesTest {
         toggle("r1", "s1")
         toggle("r1", "s2")
 
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val todayEpoch = today.toEpochDays().toInt()
         assertEquals(mapOf("r1" to setOf("s1", "s2")), store.observe().first().checks)
         assertEquals(
@@ -46,7 +46,7 @@ class RoutineUseCasesTest {
     fun toggleDropsStaleChecksOnRollover() = runTest {
         val routine = routineWithSteps("r1", listOf("s1", "s2"))
         val repo = FakeRoutineRepository(listOf(routine))
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val todayEpoch = today.toEpochDays().toInt()
         val store = FakeRoutineTodayStore(
             RoutineTodayState(epochDay = todayEpoch - 1, checks = mapOf("r1" to setOf("s1", "s2")))
@@ -71,7 +71,7 @@ class RoutineUseCasesTest {
 
     @Test
     fun toggleRoutineNotScheduledTodayIsNoop() = runTest {
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val tomorrowWeekday = today.plus(1, DateTimeUnit.DAY).dayOfWeek
         val routine = routineWithSteps("r1", listOf("s1")).copy(repeatRule = RepeatRule.weekly(setOf(tomorrowWeekday)))
         val repo = FakeRoutineRepository(listOf(routine))
@@ -85,7 +85,7 @@ class RoutineUseCasesTest {
     @Test
     fun deleteRoutineClearsTodayChecks() = runTest {
         val repo = FakeRoutineRepository(listOf(routineWithSteps("r1", listOf("s1"))))
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val store = FakeRoutineTodayStore(
             RoutineTodayState(
                 epochDay = today.toEpochDays().toInt(),
@@ -188,7 +188,7 @@ class RoutineUseCasesTest {
 
     @Test
     fun resetStaleTodayClearsPreviousDayChecks() = runTest {
-        val todayEpoch = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val todayEpoch = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
             .toEpochDays().toInt()
         val store = FakeRoutineTodayStore(
             RoutineTodayState(epochDay = todayEpoch - 1, checks = mapOf("r1" to setOf("s1")))
@@ -202,7 +202,7 @@ class RoutineUseCasesTest {
 
     @Test
     fun resetStaleTodayLeavesFreshStateUntouched() = runTest {
-        val todayEpoch = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val todayEpoch = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
             .toEpochDays().toInt()
         val fresh = RoutineTodayState(epochDay = todayEpoch, checks = mapOf("r1" to setOf("s1")))
         val store = FakeRoutineTodayStore(fresh)

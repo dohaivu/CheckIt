@@ -71,7 +71,7 @@ import com.checkit.ui.toDurationLabel
 import com.checkit.ui.today
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -120,7 +120,7 @@ class DailyPlanAgendaWidget : GlanceAppWidget(), KoinComponent {
         )
 
         // Get current time for highlighting
-        val now = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val now = kotlin.time.Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
         val nowMinutes = now.hour * 60 + now.minute
 
         provideContent {

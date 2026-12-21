@@ -1,5 +1,6 @@
 package com.checkit.domain.usecase
 
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
@@ -20,6 +21,7 @@ class NestedListToMarkdownTest {
         checkbox: Boolean = false,
         checked: Boolean = false,
         style: NestedTextStyle = NestedTextStyle.Body,
+        block: NestedBlockKind = NestedBlockKind.Outline,
         note: String? = null,
         tags: List<TagItem> = emptyList()
     ) = NestedListItem(
@@ -27,6 +29,7 @@ class NestedListToMarkdownTest {
         documentId = "doc-1",
         position = 0,
         text = text,
+        block = block,
         checkboxEnabled = checkbox,
         checked = checked,
         textStyle = style,
@@ -135,7 +138,32 @@ class NestedListToMarkdownTest {
         assertEquals("- ***Title***", export(NestedTextStyle.Title, "Title"))
         assertEquals("- **Heading**", export(NestedTextStyle.Heading, "Heading"))
         assertEquals("- *Subheading*", export(NestedTextStyle.Subheading, "Subheading"))
+        assertEquals("- _Italic note_", export(NestedTextStyle.Italic, "Italic note"))
+        assertEquals("- Caption", export(NestedTextStyle.Caption, "Caption"))
         assertEquals("- `Mono`", export(NestedTextStyle.Monostyled, "Mono"))
+    }
+
+    @Test
+    fun testProseBlockExport() {
+        assertEquals(
+            "Paragraph text",
+            NestedItemNode(item = item("1", "Paragraph text", block = NestedBlockKind.Paragraph)).toMarkdown()
+        )
+        assertEquals(
+            "> Quoted text",
+            NestedItemNode(item = item("1", "Quoted text", block = NestedBlockKind.Quote)).toMarkdown()
+        )
+        assertEquals(
+            "> Quoted heading",
+            NestedItemNode(
+                item = item(
+                    "1",
+                    "Quoted heading",
+                    style = NestedTextStyle.Heading,
+                    block = NestedBlockKind.Quote
+                )
+            ).toMarkdown()
+        )
     }
 
     @Test

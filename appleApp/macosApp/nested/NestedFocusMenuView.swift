@@ -227,12 +227,25 @@ private struct NestedFocusRowView: View {
         nestedGuideBaseColor(row.depth, override: item.guideDotColor)
     }
 
+    private var hidesLeafDot: Bool {
+        item.block == .outline &&
+            !row.hasChildren &&
+            row.numberText == nil &&
+            GuideDot.shared.isNoDot(raw: item.guideDot)
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             indentGuides
-            guideDot
-                .frame(width: Layout.dotColumnWidth, height: Layout.dotColumnHeight, alignment: .center)
-                .padding(.top, Layout.dotTopPadding)
+            Group {
+                if item.block == .outline && !hidesLeafDot {
+                    guideDot
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: Layout.dotColumnWidth, height: Layout.dotColumnHeight, alignment: .center)
+            .padding(.top, Layout.dotTopPadding)
             contentRow
         }
         .background(alignment: .topLeading) {
@@ -252,20 +265,26 @@ private struct NestedFocusRowView: View {
 
     private var indentGuides: some View {
         ForEach(0..<row.depth, id: \.self) { level in
-            NestedGuideLine()
-                .stroke(
-                    nestedGuideColor(
-                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level])
-                    ),
-                    style: StrokeStyle(
-                        lineWidth: 1,
-                        lineCap: .round,
-                        dash: row.ancestorGuideStyles[level].guideDash
-                    )
-                )
-                .frame(width: 1)
-                .padding(.leading, Layout.guideInset)
-                .frame(width: Layout.indentStep, alignment: .leading)
+            Group {
+                if row.ancestorBlocks[level] == .outline {
+                    NestedGuideLine()
+                        .stroke(
+                            nestedGuideColor(
+                                nestedGuideBaseColor(level, override: row.ancestorGuideColors[level])
+                            ),
+                            style: StrokeStyle(
+                                lineWidth: 1,
+                                lineCap: .round,
+                                dash: row.ancestorGuideStyles[level].guideDash
+                            )
+                        )
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 1)
+            .padding(.leading, Layout.guideInset)
+            .frame(width: Layout.indentStep, alignment: .leading)
         }
     }
 
@@ -343,7 +362,7 @@ private struct NestedFocusRowView: View {
             }
         } else {
             Circle()
-                .fill(guideBaseColor)
+                .fill(nestedDotColor(guideBaseColor, isLeafDot: true))
                 .frame(width: 5.5, height: 5.5)
         }
     }
@@ -356,7 +375,7 @@ private struct NestedFocusRowView: View {
 
     private var contentRow: some View {
         HStack(alignment: .top, spacing: 5) {
-            if item.checkboxEnabled {
+            if item.checkboxEnabled && item.block == .outline {
                 Image(systemName: item.checked ? "checkmark.square.fill" : "square")
                     .font(.system(size: 12))
                     .foregroundStyle(item.checked ? Color.accentColor : .secondary)
@@ -390,19 +409,20 @@ private struct NestedFocusRowView: View {
 
     private var text: some View {
         Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-            .font(nestedRowFont(item.textStyle.name))
+            .font(nestedRowFont(item.textStyle.name, block: item.block))
             .foregroundStyle(textColor)
-            .strikethrough(item.checked)
+            .strikethrough(item.checked && item.block == .outline)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var textColor: Color {
         if item.checked { return .secondary }
-        if item.textColor != NestedColorToken.default_ {
-            return nestedTokenColor(item.textColor)
-        }
-        return .primary
+        let base: Color = item.textColor != NestedColorToken.default_
+            ? nestedTokenColor(item.textColor)
+            : .primary
+        let quiet = item.textStyle == .italic || item.block == .quote
+        return base.opacity(quiet ? 0.72 : 1.0)
     }
 
     /// Rich-text markers stripped, used for the tooltip and VoiceOver.
@@ -431,7 +451,7 @@ private struct NestedFocusRowView: View {
 
     @ViewBuilder
     private var continuationGuide: some View {
-        if row.hasChildren {
+        if row.hasChildren && item.block == .outline {
             NestedGuideLine()
                 .stroke(
                     nestedGuideColor(guideBaseColor),

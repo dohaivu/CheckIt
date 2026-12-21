@@ -1,6 +1,7 @@
 package com.checkit.domain
 
 import com.checkit.domain.nested.EffectiveRowVisuals
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -9,9 +10,13 @@ import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedCalloutTitlePlacement
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.normalizedCallout
+import com.checkit.domain.nested.normalizedCollapsed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Explicit row formatting layers over the callout preset: the preset supplies
@@ -22,6 +27,7 @@ import kotlin.test.assertNull
 class NestedRowVisualsTest {
 
     private fun item(
+        block: NestedBlockKind = NestedBlockKind.Outline,
         callout: NestedCalloutStyle = NestedCalloutStyle.None,
         calloutLayout: NestedCalloutLayout? = null,
         backgroundColor: NestedColorToken = NestedColorToken.Default,
@@ -34,6 +40,7 @@ class NestedRowVisualsTest {
         documentId = "doc-1",
         position = 0,
         text = "Row",
+        block = block,
         backgroundColor = backgroundColor,
         borderShape = borderShape,
         borderStyle = borderStyle,
@@ -257,6 +264,53 @@ class NestedRowVisualsTest {
         // No callout means no accent border.
         assertEquals(NestedColorToken.Default, visuals.borderToken)
         assertEquals(NestedBorderStyle.None, visuals.borderStyle)
+    }
+
+    @Test
+    fun quoteBlockIgnoresCalloutCardAndExplicitFrame() {
+        val visuals = item(
+            block = NestedBlockKind.Quote,
+            callout = NestedCalloutStyle.Caution,
+            backgroundColor = NestedColorToken.Yellow,
+            borderColor = NestedColorToken.Red,
+            borderStyle = NestedBorderStyle.Solid,
+            borderWidth = NestedBorderWidth.Thick
+        ).resolveVisuals()
+
+        assertNull(visuals.calloutSpec)
+        assertNull(visuals.layout)
+        assertNull(visuals.titlePlacement)
+        assertEquals(NestedBorderShape.Rectangle, visuals.shape)
+        assertEquals(NestedBorderStyle.None, visuals.borderStyle)
+        assertEquals(NestedColorToken.Default, visuals.borderToken)
+        assertEquals(NestedColorToken.Default, visuals.bgToken)
+        assertEquals(0f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun blockInvariantHelpersOnlyAffectQuoteAndNonOutline() {
+        assertEquals(
+            NestedCalloutStyle.None,
+            NestedBlockKind.Quote.normalizedCallout(NestedCalloutStyle.Warning)
+        )
+        assertEquals(
+            NestedCalloutStyle.Warning,
+            NestedBlockKind.Paragraph.normalizedCallout(NestedCalloutStyle.Warning)
+        )
+        assertFalse(NestedBlockKind.Quote.normalizedCollapsed(true))
+        assertFalse(NestedBlockKind.Paragraph.normalizedCollapsed(true))
+        assertTrue(NestedBlockKind.Outline.normalizedCollapsed(true))
+    }
+
+    @Test
+    fun paragraphBlockKeepsCalloutFrame() {
+        val visuals = item(
+            block = NestedBlockKind.Paragraph,
+            callout = NestedCalloutStyle.Note
+        ).resolveVisuals()
+
+        assertEquals(NestedCalloutStyle.Note.spec(), visuals.calloutSpec)
+        assertEquals(NestedCalloutLayout.Panel, visuals.layout)
     }
 
     @Test

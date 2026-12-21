@@ -17,13 +17,16 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
-func nestedRowFont(_ styleName: String) -> Font {
+func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
+    if block == .quote { return .body.italic() }
     switch styleName {
-    case "Title": .title2.weight(.bold)
-    case "Heading": .title3.weight(.semibold)
-    case "Subheading": .headline
-    case "Monostyled": .system(.body, design: .monospaced)
-    default: .body
+    case "Title": return .title2.weight(.bold)
+    case "Heading": return .title3.weight(.semibold)
+    case "Subheading": return .headline
+    case "Italic": return .body.italic()
+    case "Caption": return .caption
+    case "Monostyled": return .system(.body, design: .monospaced)
+    default: return .body
     }
 }
 
@@ -171,6 +174,7 @@ let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 
 let nestedGuideSubtleOpacity = 0.18
 let nestedGuideStrongOpacity = 0.92
 let nestedDotSubtleOpacity = 0.5
+let nestedLeafDotSubtleOpacity = 0.35
 
 /// Horizontal indent per outline depth. Single source so the row guides,
 /// drop indicator, and `resolveDropTarget` depth snapping cannot drift.
@@ -195,8 +199,8 @@ func nestedDotForDepth(_ depth: Int, emphasized: Bool = false) -> Color {
     nestedDotColor(nestedDepthColor(depth), emphasized: emphasized)
 }
 
-func nestedDotColor(_ color: Color, emphasized: Bool = false) -> Color {
-    color.opacity(emphasized ? 1.0 : nestedDotSubtleOpacity)
+func nestedDotColor(_ color: Color, emphasized: Bool = false, isLeafDot: Bool = false) -> Color {
+    color.opacity(emphasized ? 1.0 : (isLeafDot ? nestedLeafDotSubtleOpacity : nestedDotSubtleOpacity))
 }
 
 func nestedGuideBaseColor(_ depth: Int, override: NestedColorToken?) -> Color {
@@ -268,6 +272,7 @@ struct NestedRowView: View, Equatable {
     /// every visible row.
     let state: NestedEditorState
     let row: NestedRow
+    let searchHighlight: NestedSearchHighlight?
     let isEditing: Bool
     let isSelected: Bool
     let noteLineLimit: Int
@@ -282,13 +287,26 @@ struct NestedRowView: View, Equatable {
 
     private var item: NestedListItem { row.node.item }
 
+    private var isOutlineBlock: Bool { item.block == .outline }
+
+    private var isQuoteBlock: Bool { item.block == .quote }
+
+    /// A leaf row can opt out of the default dot; numbering and parent rings
+    /// still take precedence.
+    private var hidesLeafDot: Bool {
+        isOutlineBlock &&
+            !row.node.hasChildren &&
+            row.numberText == nil &&
+            GuideDot.shared.isNoDot(raw: item.guideDot)
+    }
+
     /// Row title with the optional search overlay applied after the cached
     /// markdown render, so markdown styling and search highlight coexist.
     private var rowText: AttributedString {
         let base: AttributedString = item.text.isEmpty
             ? AttributedString("Untitled item")
             : renderInlineMarkdown(item.text)
-        guard let highlight = row.searchHighlight else { return base }
+        guard let highlight = searchHighlight else { return base }
         return base.applyingSearchHighlight(query: highlight.query, isCurrent: highlight.isCurrent)
     }
 
@@ -300,21 +318,30 @@ struct NestedRowView: View, Equatable {
         HStack(alignment: .top, spacing: 0) {
             // Indent guides, sharing one x per depth (slightly right of
             // cell center) — the toggle column below uses the same grid.
+            // Hide only the line owned by a non-outline ancestor; guide-dot
+            // ancestors keep drawing through prose rows. Empty slots preserve
+            // the tree indentation.
             ForEach(0..<row.depth, id: \.self) { level in
-                let style = row.ancestorGuideStyles[level]
-                NestedGuideLine()
-                    .stroke(
-                        nestedGuideColor(
-                            nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                            emphasized: level == spineLevel
-                        ),
-                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
-                    )
-                    .frame(width: 1)
-                    .padding(.leading, 10)
-                    .frame(width: 16, alignment: .leading)
-                    .opacity(focusOpacity)
-                    .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                Group {
+                    if row.ancestorBlocks[level] == .outline {
+                        let style = row.ancestorGuideStyles[level]
+                        NestedGuideLine()
+                            .stroke(
+                                nestedGuideColor(
+                                    nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                                    emphasized: level == spineLevel
+                                ),
+                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                            )
+                            .opacity(focusOpacity)
+                            .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 1)
+                .padding(.leading, 10)
+                .frame(width: 16, alignment: .leading)
             }
             // Collapse toggle: chevron wrapped in an outside circle (parents)
             // or a small filled dot (leaves), matching the attachment where
@@ -325,7 +352,9 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if row.node.hasChildren {
+                if !isOutlineBlock || hidesLeafDot {
+                    Color.clear.frame(width: 16, height: 24)
+                } else if row.node.hasChildren {
                     Button {
                         state.toggleCollapse(id: item.id)
                     } label: {
@@ -352,7 +381,7 @@ struct NestedRowView: View, Equatable {
                     )
                 }
                 HStack(alignment: .top, spacing: 6) {
-                    if item.checkboxEnabled {
+                    if item.checkboxEnabled && isOutlineBlock {
                         Button {
                             state.toggleCheck(id: item.id, checked: !item.checked)
                         } label: {
@@ -392,7 +421,7 @@ struct NestedRowView: View, Equatable {
                     if isEditing {
                         TextField("", text: $editText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(nestedRowFont(item.textStyle.name))
+                            .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .focused($fieldFocused)
                             .onAppear {
                                 editText = item.text
@@ -457,12 +486,11 @@ struct NestedRowView: View, Equatable {
                             .writingToolsBehavior(.complete)
                     } else {
                         Text(rowText)
-                            .font(nestedRowFont(item.textStyle.name))
+                            .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .foregroundStyle(nestedTextColor)
-                            .strikethrough(item.checked)
+                            .strikethrough(item.checked && isOutlineBlock)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { state.startEdit(id: item.id) }
                     }
                 }
                 metadata.opacity(focusOpacity)
@@ -507,7 +535,7 @@ struct NestedRowView: View, Equatable {
             // Same 16pt grid x as the guides. The toggle is a circle in a 16pt
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
-            if row.node.hasChildren && !item.collapsed {
+            if isOutlineBlock && row.node.hasChildren && !item.collapsed {
                 NestedGuideLine()
                     .stroke(
                         nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
@@ -562,7 +590,7 @@ struct NestedRowView: View, Equatable {
                 .fill(nestedDepthColor(row.depth))
                 .frame(width: 7, height: 7)
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-                .font(nestedRowFont(item.textStyle.name))
+                .font(nestedRowFont(item.textStyle.name, block: item.block))
                 .foregroundStyle(nestedTextColor)
                 .lineLimit(1)
         }
@@ -574,15 +602,17 @@ struct NestedRowView: View, Equatable {
     }
 
     private var nestedTextColor: Color {
+        // Android parity: italic and quote rows recede by ~28% while keeping their hue.
+        let italicAlpha: Double = (item.textStyle == .italic || isQuoteBlock) ? 0.72 : 1.0
         // Context rows (kept only to hold matches under their ancestors)
         // recede so working rows carry the eye; selecting one restores ink.
         if row.isContext && !isEmphasized {
-            return Color.secondary.opacity(min(0.6, focusOpacity))
+            return Color.secondary.opacity(min(0.6, focusOpacity) * italicAlpha)
         }
         // Android parity (NestedListScreen): rows in a checked branch (self
         // or any ancestor checked) fade to onSurfaceVariant at 0.68 alpha.
         if row.isInCheckedBranch {
-            return Color.secondary.opacity(min(0.68, focusOpacity))
+            return Color.secondary.opacity(min(0.68, focusOpacity) * italicAlpha)
         }
         // Explicit light-theme ink: .primary would turn white in dark mode
         // and vanish on the paper canvas. Warm charcoal is softer than pure
@@ -590,7 +620,7 @@ struct NestedRowView: View, Equatable {
         let base = item.textColor == NestedColorToken.default_
             ? nestedInkColor
             : nestedTokenColor(item.textColor)
-        return base.opacity(focusOpacity)
+        return base.opacity(focusOpacity * italicAlpha)
     }
 
     /// Focus selection dims everything outside the selection branch. Path
@@ -721,8 +751,8 @@ struct NestedRowView: View, Equatable {
                 }
             } else {
                 Circle()
-                    .fill(nestedDotColor(guideBaseColor, emphasized: dotEmphasis))
-                    .frame(width: 7, height: 7)
+                    .fill(nestedDotColor(guideBaseColor, emphasized: dotEmphasis, isLeafDot: true))
+                    .frame(width: 6, height: 6)
             }
         }
         .frame(width: 16, height: 24)
@@ -817,8 +847,8 @@ struct NestedRowView: View, Equatable {
     private var rowBackground: Color {
         if isEditing { return nestedEditingColor }
         if isSelected { return nestedSelectedColor }
-        // Rail draws only its bar; the card stays transparent like Compose.
-        if isRailCallout { return .clear }
+        // Quote blocks and rail callouts draw only a bar; card stays transparent.
+        if isQuoteBlock || isRailCallout { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
             return nestedTokenColor(token).opacity(Double(visuals.bgAlpha) * focusOpacity)
@@ -841,7 +871,10 @@ struct NestedRowView: View, Equatable {
         case NestedBorderShape.cutcorner, NestedBorderShape.leaf: extra = 3
         default: extra = 0
         }
-        // Rail draws into the leading edge, so keep the content clear of it.
+        // Quote blocks and rails draw into the leading edge, so keep content clear.
+        if isQuoteBlock {
+            return extra + 3 + 6
+        }
         if isRailCallout {
             return extra + CGFloat(visuals.borderWidthDp) + 6
         }
@@ -886,7 +919,14 @@ struct NestedRowView: View, Equatable {
 
     @ViewBuilder
     private var rowBorderOverlay: some View {
-        if isRailCallout {
+        if isQuoteBlock {
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.55 * focusOpacity))
+                    .frame(width: 3)
+                Spacer(minLength: 0)
+            }
+        } else if isRailCallout {
             HStack(spacing: 0) {
                 Rectangle()
                     .fill(effectiveCalloutAccent)
@@ -1000,7 +1040,7 @@ struct NestedRowView: View, Equatable {
                 }
                 if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary).italic()
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
                 }
             }
@@ -1088,6 +1128,7 @@ struct NestedRowView: View, Equatable {
     static func == (lhs: NestedRowView, rhs: NestedRowView) -> Bool {
         lhs.state === rhs.state
             && lhs.row == rhs.row
+            && lhs.searchHighlight == rhs.searchHighlight
             && lhs.isEditing == rhs.isEditing
             && lhs.isSelected == rhs.isSelected
             && lhs.noteLineLimit == rhs.noteLineLimit

@@ -21,6 +21,7 @@ import com.checkit.domain.JournalEntry
 import com.checkit.domain.ListItem
 import com.checkit.domain.ListSection
 import com.checkit.domain.NoteItem
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedBorderShape
@@ -38,6 +39,8 @@ import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.normalizedCallout
+import com.checkit.domain.nested.normalizedCollapsed
 import com.checkit.domain.nested.sanitizeGuideDot
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.MetricItem
@@ -65,7 +68,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -204,6 +207,7 @@ interface CheckItRepository {
     suspend fun updateNestedItemText(itemId: String, text: String)
     suspend fun updateNestedItemNote(itemId: String, note: String?)
     suspend fun updateNestedItemLabel(itemId: String, label: String?)
+    suspend fun updateNestedItemBlock(itemId: String, block: NestedBlockKind)
     suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken)
     suspend fun updateNestedItemBorder(itemId: String, borderShape: NestedBorderShape, borderStyle: NestedBorderStyle, borderColor: NestedColorToken, borderWidth: NestedBorderWidth?)
     suspend fun updateNestedItemCallout(itemId: String, callout: NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?)
@@ -223,6 +227,8 @@ interface CheckItRepository {
     suspend fun updateNestedItemDateRange(itemId: String, startDate: LocalDate?, endDate: LocalDate?)
     suspend fun updateNestedItemTags(itemId: String, tagIds: List<String>)
     suspend fun updateNestedItemMetricSettings(itemId: String, actualMinutes: Int, metricRollupPolicy: MetricRollupPolicy, showTrackedMinutes: Boolean)
+    /** Atomically adds [deltaMinutes] to actualMinutes without touching rollup settings. */
+    suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int)
     suspend fun updateNestedItemProgress(itemId: String, progressPercent: Int?)
     suspend fun replaceNestedManualMetrics(itemId: String, metrics: List<MetricItem>)
     suspend fun setNestedItemCheckboxEnabled(itemId: String, checkboxEnabled: Boolean)
@@ -231,6 +237,7 @@ interface CheckItRepository {
     suspend fun toggleNestedItemCollapsed(itemId: String)
     suspend fun moveNestedItems(moves: List<NestedItemMove>)
     suspend fun deleteNestedItems(itemIds: List<String>)
+    suspend fun restoreNestedItems(itemIds: List<String>)
     suspend fun exportBackupJson(): String
     suspend fun importBackupJson(json: String)
     suspend fun exportNestedDocumentJson(documentId: String): String
@@ -778,7 +785,7 @@ class RoomCheckItRepository(
 
     override suspend fun completeTask(taskId: String) {
         val instant = Clock.System.now()
-        val today = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = instant.toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val completedAtMillis = instant.toEpochMilliseconds()
         dao.completeTask(
             taskId = taskId,
@@ -1629,6 +1636,14 @@ class RoomCheckItRepository(
         )
     }
 
+    override suspend fun updateNestedItemBlock(itemId: String, block: NestedBlockKind) {
+        dao.updateNestedItemBlock(
+            itemId,
+            block.name,
+            Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
     override suspend fun updateNestedItemFormatting(
         itemId: String,
         textStyle: NestedTextStyle,
@@ -1687,8 +1702,10 @@ class RoomCheckItRepository(
     }
 
     override suspend fun applyNestedItemStyle(itemId: String, style: NestedItemStyle) {
+        val callout = style.block.normalizedCallout(style.callout)
         dao.applyNestedItemStyle(
             itemId = itemId,
+            block = style.block.name,
             textStyle = style.textStyle.name,
             textColor = style.textColor.name,
             backgroundColor = style.backgroundColor.name,
@@ -1696,10 +1713,12 @@ class RoomCheckItRepository(
             borderStyle = style.borderStyle.name,
             borderColor = style.borderColor.name,
             borderWidth = style.borderWidth?.name,
-            callout = style.callout.name,
-            calloutTitle = style.callout.normalizedTitle(style.calloutTitle),
-            calloutIcon = style.callout.normalizedIcon(style.calloutIcon),
-            calloutLayout = style.calloutLayout?.takeIf { style.callout != NestedCalloutStyle.None }?.name,
+            callout = callout.name,
+            calloutTitle = callout.normalizedTitle(style.calloutTitle),
+            calloutIcon = callout.normalizedIcon(style.calloutIcon),
+            calloutLayout = style.calloutLayout
+                ?.takeIf { callout != NestedCalloutStyle.None }
+                ?.name,
             guideDot = sanitizeGuideDot(style.guideDot),
             guideDotColor = style.guideDotColor?.name,
             guideStyle = style.guideStyle.name,
@@ -1767,6 +1786,15 @@ class RoomCheckItRepository(
         )
     }
 
+    override suspend fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {
+        if (deltaMinutes <= 0) return
+        dao.updateNestedItemActualMinutesDelta(
+            itemId = itemId,
+            delta = deltaMinutes,
+            updatedAtMillis = Clock.System.now().toEpochMilliseconds()
+        )
+    }
+
     override suspend fun updateNestedItemProgress(itemId: String, progressPercent: Int?) {
         dao.updateNestedItemProgress(
             itemId,
@@ -1825,6 +1853,11 @@ class RoomCheckItRepository(
     override suspend fun deleteNestedItems(itemIds: List<String>) {
         if (itemIds.isEmpty()) return
         dao.deleteNestedItems(itemIds, Clock.System.now().toEpochMilliseconds())
+    }
+
+    override suspend fun restoreNestedItems(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        dao.restoreNestedItems(itemIds, Clock.System.now().toEpochMilliseconds())
     }
 
     override suspend fun exportNestedDocumentJson(documentId: String): String {
@@ -1894,9 +1927,12 @@ class RoomCheckItRepository(
         val itemTagLinks = mutableListOf<NestedItemTagEntity>()
 
         preparedItems.forEach { item ->
-            val calloutStyle = runCatching {
-                NestedCalloutStyle.valueOf(item.callout)
-            }.getOrDefault(NestedCalloutStyle.None)
+            val blockKind = runCatching { NestedBlockKind.valueOf(item.block) }
+                .getOrDefault(NestedBlockKind.Outline)
+            val calloutStyle = blockKind.normalizedCallout(
+                runCatching { NestedCalloutStyle.valueOf(item.callout) }
+                    .getOrDefault(NestedCalloutStyle.None)
+            )
             itemEntities.add(
                 NestedListItemEntity(
                     id = item.id,
@@ -1909,7 +1945,8 @@ class RoomCheckItRepository(
                     checkboxEnabled = item.checkboxEnabled,
                     checked = item.checked,
                     completedAtMillis = item.completedAtMillis,
-                    collapsed = item.collapsed,
+                    collapsed = blockKind.normalizedCollapsed(item.collapsed),
+                    block = blockKind.name,
                     textStyle = runCatching { NestedTextStyle.valueOf(item.textStyle) }.getOrDefault(NestedTextStyle.Body).name,
                     textColor = runCatching { NestedColorToken.valueOf(item.textColor) }.getOrDefault(NestedColorToken.Default).name,
                     backgroundColor = runCatching { NestedColorToken.valueOf(item.backgroundColor) }.getOrDefault(NestedColorToken.Default).name,
@@ -2305,7 +2342,9 @@ private fun NoteEntity.toDomain(
     trashedAtMillis = trashedAtMillis
 )
 
-private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedListItemEntity(
+private fun NestedListItem.toNestedListItemEntity(documentId: String): NestedListItemEntity {
+    val calloutStyle = block.normalizedCallout(callout)
+    return NestedListItemEntity(
     id = id,
     documentId = documentId,
     parentId = parentId,
@@ -2316,7 +2355,8 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     checkboxEnabled = checkboxEnabled,
     checked = checked,
     completedAtMillis = completedAtMillis,
-    collapsed = collapsed,
+    collapsed = block.normalizedCollapsed(collapsed),
+    block = block.name,
     textStyle = textStyle.name,
     textColor = textColor.name,
     backgroundColor = backgroundColor.name,
@@ -2324,10 +2364,10 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     borderStyle = borderStyle.name,
     borderColor = borderColor.name,
     borderWidth = borderWidth?.name,
-    callout = callout.name,
-    calloutTitle = calloutTitle,
-    calloutIcon = callout.normalizedIcon(calloutIcon),
-    calloutLayout = calloutLayout?.name,
+    callout = calloutStyle.name,
+    calloutTitle = calloutStyle.normalizedTitle(calloutTitle),
+    calloutIcon = calloutStyle.normalizedIcon(calloutIcon),
+    calloutLayout = calloutLayout?.takeIf { calloutStyle != NestedCalloutStyle.None }?.name,
     guideDotColor = guideDotColor?.takeIf { it != NestedColorToken.Default }?.name,
     guideStyle = guideStyle.name,
     guideDot = sanitizeGuideDot(guideDot),
@@ -2346,14 +2386,19 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String) = NestedLi
     manualMetricsJson = if (manualMetrics.isNotEmpty()) {
         metricsJsonFormat.encodeToString(manualMetrics)
     } else "[]"
-)
+    )
+}
 
 private fun NestedListItemEntity.toNestedListItem(
     tags: List<TagItem> = emptyList()
 ): NestedListItem {
-    val calloutStyle = runCatching {
-        com.checkit.domain.nested.NestedCalloutStyle.valueOf(callout)
-    }.getOrDefault(com.checkit.domain.nested.NestedCalloutStyle.None)
+    val blockKind = runCatching { NestedBlockKind.valueOf(block) }
+        .getOrDefault(NestedBlockKind.Outline)
+    val calloutStyle = blockKind.normalizedCallout(
+        runCatching {
+            com.checkit.domain.nested.NestedCalloutStyle.valueOf(callout)
+        }.getOrDefault(com.checkit.domain.nested.NestedCalloutStyle.None)
+    )
     return NestedListItem(
         id = id,
         documentId = documentId,
@@ -2365,7 +2410,8 @@ private fun NestedListItemEntity.toNestedListItem(
         checkboxEnabled = checkboxEnabled,
         checked = checked,
         completedAtMillis = completedAtMillis,
-        collapsed = collapsed,
+        collapsed = blockKind.normalizedCollapsed(collapsed),
+        block = blockKind,
         textStyle = runCatching { com.checkit.domain.nested.NestedTextStyle.valueOf(textStyle) }.getOrDefault(com.checkit.domain.nested.NestedTextStyle.Body),
         textColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(textColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
         backgroundColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(backgroundColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),

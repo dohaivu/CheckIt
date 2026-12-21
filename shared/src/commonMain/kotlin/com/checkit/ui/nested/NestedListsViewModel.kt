@@ -8,6 +8,7 @@ import com.checkit.auth.GoogleAccountManager
 import com.checkit.data.SettingsRepository
 import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
@@ -47,6 +48,7 @@ import com.checkit.domain.usecase.SetNestedItemsCheckedUseCase
 import com.checkit.domain.usecase.SetNestedItemsCollapsedUseCase
 import com.checkit.domain.usecase.ToggleNestedItemCollapsedUseCase
 import com.checkit.domain.usecase.resolveCollapseScopeRoots
+import com.checkit.domain.usecase.UpdateNestedItemBlockUseCase
 import com.checkit.domain.usecase.UpdateNestedItemDateRangeUseCase
 import com.checkit.domain.usecase.UpdateNestedItemFormattingUseCase
 import com.checkit.domain.usecase.UpdateNestedItemBorderUseCase
@@ -85,7 +87,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -161,10 +164,19 @@ data class NestedForceRequest(
     val documentTitle: String,
 )
 
+enum class NestedTextEditorTarget {
+    Note,
+    ItemText
+}
+
 sealed interface NestedEditorOverlay {
     data object None : NestedEditorOverlay
     data class AddingItem(val draft: NewItemDraft) : NestedEditorOverlay
-    data class EditingNote(val itemId: String, val initialText: String) : NestedEditorOverlay
+    data class EditingText(
+        val itemId: String,
+        val target: NestedTextEditorTarget,
+        val initialText: String
+    ) : NestedEditorOverlay
     data class ConfirmDelete(val itemIds: List<String>) : NestedEditorOverlay
 }
 
@@ -231,6 +243,7 @@ class NestedListsViewModel(
     private val updateItemTextUseCase: UpdateNestedItemTextUseCase,
     private val updateItemNoteUseCase: UpdateNestedItemNoteUseCase,
     private val updateItemLabelUseCase: UpdateNestedItemLabelUseCase,
+    private val updateItemBlockUseCase: UpdateNestedItemBlockUseCase,
     private val updateItemFormattingUseCase: UpdateNestedItemFormattingUseCase,
     private val updateItemBorderUseCase: UpdateNestedItemBorderUseCase,
     private val updateItemCalloutUseCase: UpdateNestedItemCalloutUseCase,
@@ -867,13 +880,13 @@ class NestedListsViewModel(
     }
 
     private fun millisUntilNextLocalMidnight(): Long {
-        val zone = TimeZone.currentSystemDefault()
+        val zone = TimeZoneContext.System.currentTimeZone()
         val now = Clock.System.now()
         val local = now.toLocalDateTime(zone)
         val nextMidnight = LocalDateTime(
             local.date.plus(1, DateTimeUnit.DAY),
             LocalTime(0, 0)
-        ).toInstant(zone)
+        ).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
         return (nextMidnight - now).inWholeMilliseconds.coerceAtLeast(1_000)
     }
 
@@ -889,19 +902,39 @@ class NestedListsViewModel(
         }
     }
 
-    fun startEditNote(itemId: String) {
+    fun startEditNote(itemId: String) = startTextEditor(itemId, NestedTextEditorTarget.Note)
+
+    fun startEditItemText(itemId: String) = startTextEditor(itemId, NestedTextEditorTarget.ItemText)
+
+    private fun startTextEditor(itemId: String, target: NestedTextEditorTarget) {
         updateActiveEditor { current ->
             val item = current.tree.itemById[itemId] ?: return@updateActiveEditor current
-            current.copy(overlay = NestedEditorOverlay.EditingNote(itemId, item.note.orEmpty()))
+            val initialText = when (target) {
+                NestedTextEditorTarget.Note -> item.note.orEmpty()
+                NestedTextEditorTarget.ItemText -> item.text
+            }
+            current.copy(
+                overlay = NestedEditorOverlay.EditingText(itemId, target, initialText)
+            )
         }
     }
 
-    fun stopEditNote() = updateActiveEditor { it.copy(overlay = NestedEditorOverlay.None) }
+    fun dismissTextEditor() = updateActiveEditor { it.copy(overlay = NestedEditorOverlay.None) }
 
     fun saveItemNote(itemId: String, note: String?) {
-        stopEditNote()
+        dismissTextEditor()
+        val trimmed = note?.trim()?.take(NESTED_NOTE_MAX_LENGTH)?.takeIf { it.isNotEmpty() }
         viewModelScope.launch {
-            updateItemNoteUseCase(itemId, note?.take(NESTED_NOTE_MAX_LENGTH))
+            updateItemNoteUseCase(itemId, trimmed)
+        }
+    }
+
+    fun saveItemTextFromEditor(itemId: String, text: String) {
+        dismissTextEditor()
+        val trimmed = text.trim().take(NESTED_NOTE_MAX_LENGTH)
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            updateItemTextUseCase(itemId, trimmed)
         }
     }
 
@@ -1005,6 +1038,10 @@ class NestedListsViewModel(
 
     fun updateItemLabel(itemId: String, label: String?) {
         viewModelScope.launch { updateItemLabelUseCase(itemId, label) }
+    }
+
+    fun updateItemBlock(itemId: String, block: NestedBlockKind) {
+        viewModelScope.launch { updateItemBlockUseCase(itemId, block) }
     }
 
     fun updateItemFormatting(itemId: String, style: NestedTextStyle, text: NestedColorToken, bg: NestedColorToken) {
@@ -1251,7 +1288,7 @@ class NestedListsViewModel(
                     )
                 } else current.selection,
                 overlay = when (val overlay = current.overlay) {
-                    is NestedEditorOverlay.EditingNote ->
+                    is NestedEditorOverlay.EditingText ->
                         if (isCut(overlay.itemId)) NestedEditorOverlay.None else overlay
                     is NestedEditorOverlay.AddingItem -> {
                         val draft = overlay.draft

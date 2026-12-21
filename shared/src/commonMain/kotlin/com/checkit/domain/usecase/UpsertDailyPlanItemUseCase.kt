@@ -6,7 +6,7 @@ import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.hasEndTime
 import com.checkit.ui.myday.DailyPlanItemEditorState
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
@@ -107,7 +107,7 @@ class UpsertDailyPlanItemUseCase(
         this == DailyPlanItemSource.MyDayTask || this == DailyPlanItemSource.MyDayReminder
 
     private fun currentMyDayTimeMinutes(): Int {
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time
+        val now = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).time
         return now.hour * 60 + now.minute
     }
 }

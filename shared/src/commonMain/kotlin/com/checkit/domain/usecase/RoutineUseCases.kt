@@ -16,7 +16,7 @@ import com.checkit.notifications.ScheduledRoutineReminder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
@@ -42,7 +42,7 @@ class ResetStaleRoutineTodayUseCase(
     private val todayStore: RoutineTodayStore
 ) {
     suspend operator fun invoke() {
-        val todayEpochDay = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val todayEpochDay = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
             .toEpochDays().toInt()
         val current = todayStore.observe().first()
         if (current.epochDay != todayEpochDay) {
@@ -126,7 +126,7 @@ class ToggleRoutineStepUseCase(
     private val todayStore: RoutineTodayStore
 ) {
     suspend operator fun invoke(routineId: String, stepId: String) {
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val todayEpochDay = today.toEpochDays().toInt()
         val routine = repository.observeRoutines().first().firstOrNull { it.id == routineId }
             ?: return

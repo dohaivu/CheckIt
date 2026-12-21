@@ -13,6 +13,7 @@ package com.checkit.domain.nested
  * it clears every visual override.
  */
 data class NestedItemStyle(
+    val block: NestedBlockKind = NestedBlockKind.Outline,
     val textStyle: NestedTextStyle = NestedTextStyle.Body,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
@@ -36,6 +37,7 @@ data class NestedItemStyle(
 
 /** Snapshots the visual formatting of this row, ignoring its content. */
 fun NestedListItem.toNestedItemStyle(): NestedItemStyle = NestedItemStyle(
+    block = block,
     textStyle = textStyle,
     textColor = textColor,
     backgroundColor = backgroundColor,

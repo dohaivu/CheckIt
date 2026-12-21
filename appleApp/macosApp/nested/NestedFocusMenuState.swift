@@ -38,6 +38,7 @@ struct NestedFocusDisplayRow: Identifiable {
     let hasChildren: Bool
     let ancestorGuideColors: [NestedColorToken?]
     let ancestorGuideStyles: [NestedGuideStyle]
+    let ancestorBlocks: [NestedBlockKind]
     let numberText: String?
 
     var id: String { item.id }
@@ -250,10 +251,12 @@ final class NestedFocusMenuState: ObservableObject {
             let depth = Int(focusRow.depth)
             var colors: [NestedColorToken?] = []
             var styles: [NestedGuideStyle] = []
+            var blocks: [NestedBlockKind] = []
             var parentId = item.parentId
             while colors.count < depth, let id = parentId, let parent = nodesById[id]?.item {
                 colors.insert(parent.guideDotColor, at: 0)
                 styles.insert(parent.guideStyle, at: 0)
+                blocks.insert(parent.block, at: 0)
                 parentId = parent.parentId
             }
             // Defensive padding: a promoted root has no displayed ancestors,
@@ -261,6 +264,7 @@ final class NestedFocusMenuState: ObservableObject {
             while colors.count < depth {
                 colors.insert(nil, at: 0)
                 styles.insert(NestedGuideStyle.solid, at: 0)
+                blocks.insert(.outline, at: 0)
             }
             // Mirrors NestedEditorState.recomputeVisibleRows: the parent's
             // numbering style wins, roots fall back to the document's, and an
@@ -269,7 +273,9 @@ final class NestedFocusMenuState: ObservableObject {
                 .flatMap { nodesById[$0]?.item.numberingStyle }
                 ?? tree.document.numberingStyle
             let numberText: String? =
-                (item.guideDot == nil && numberingStyle != NestedNumberingStyle.none)
+                (item.block == .outline &&
+                 (item.guideDot == nil || GuideDot.shared.isNoDot(raw: item.guideDot)) &&
+                 numberingStyle != NestedNumberingStyle.none)
                 ? NestedModelsKt.formatNestedNumber(
                     style: numberingStyle,
                     ordinal: nodesById[item.id]?.ordinal ?? 1,
@@ -282,6 +288,7 @@ final class NestedFocusMenuState: ObservableObject {
                 hasChildren: focusRow.hasChildren,
                 ancestorGuideColors: colors,
                 ancestorGuideStyles: styles,
+                ancestorBlocks: blocks,
                 numberText: numberText
             )
         }

@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemColors
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -74,6 +75,7 @@ import checkit.shared.generated.resources.nested_rename_document
 import checkit.shared.generated.resources.nested_sync_now
 import checkit.shared.generated.resources.nested_untitled_document
 import com.checkit.data.NestedSyncOperation
+import com.checkit.data.NestedSyncState
 import com.checkit.data.NestedSyncStatus
 import com.checkit.ui.components.TinyTopAppBar
 import com.checkit.ui.toClockLabel
@@ -91,7 +93,17 @@ internal fun NestedDocumentsScreen(
     val scope = rememberCoroutineScope()
 
     val activeEditor = state.editor as? NestedEditorState.Active
-    val documentTitle = activeEditor?.tree?.document?.title?.ifBlank { stringResource(Res.string.nested_untitled_document) }
+    val syncState = state.syncState
+    val untitledDocumentLabel = stringResource(Res.string.nested_untitled_document)
+    val renameDocumentLabel = stringResource(Res.string.nested_rename_document)
+    val drawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val documentTitle = activeEditor?.tree?.document?.title?.ifBlank { untitledDocumentLabel }
         ?: stringResource(Res.string.nested_lists_title)
 
     ModalNavigationDrawer(
@@ -112,13 +124,16 @@ internal fun NestedDocumentsScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(state.documents, key = { it.id }) { document ->
+                    items(
+                        items = state.documents,
+                        key = { it.id },
+                        contentType = { "document" }
+                    ) { document ->
                         val isSelected = activeEditor?.documentId == document.id
-                        val renameLabel = stringResource(Res.string.nested_rename_document)
                         NavigationDrawerItem(
                             label = {
                                 Text(
-                                    text = document.title.ifBlank { stringResource(Res.string.nested_untitled_document) },
+                                    text = document.title.ifBlank { untitledDocumentLabel },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -135,20 +150,14 @@ internal fun NestedDocumentsScreen(
                                         onClick = { viewModel.startRenameDocument(document) },
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Default.Edit, contentDescription = renameLabel, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Edit, contentDescription = renameDocumentLabel, modifier = Modifier.size(16.dp))
                                     }
                                     IconButton(onClick = { viewModel.requestDeleteDocument(document) }, modifier = Modifier.size(24.dp)) {
                                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             },
-                            colors = NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
+                            colors = drawerItemColors,
                             modifier = Modifier.height(48.dp)
                         )
                     }
@@ -162,7 +171,10 @@ internal fun NestedDocumentsScreen(
                     modifier = Modifier.padding(horizontal = 12.dp).height(48.dp)
                 )
                 NestedSyncDocumentsRow(
-                    state = state,
+                    sync = syncState,
+                    isAnonymous = state.isAnonymous,
+                    accountEmail = state.accountEmail,
+                    colors = drawerItemColors,
                     onSync = viewModel::syncDocuments,
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -196,8 +208,8 @@ internal fun NestedDocumentsScreen(
                             TextButton(onClick = viewModel::selectAll) { Text("Select all") }
                             TextButton(onClick = viewModel::exitSelectionMode) { Text(stringResource(Res.string.cancel)) }
                         } else if (activeEditor != null) {
-                            val isSyncing = state.syncState.status == NestedSyncStatus.SYNCING &&
-                                state.syncState.documentId == activeEditor.documentId
+                            val isSyncing = syncState.status == NestedSyncStatus.SYNCING &&
+                                syncState.documentId == activeEditor.documentId
                             IconButton(onClick = viewModel::toggleFilterVisibility) {
                                 Icon(
                                     imageVector = Icons.Default.FilterList,
@@ -224,7 +236,7 @@ internal fun NestedDocumentsScreen(
             ) {
                 Column(Modifier.fillMaxSize()) {
                     NestedSyncStatusLine(
-                        state = state,
+                        sync = syncState,
                         documentId = activeEditor?.documentId,
                     )
                     Box(Modifier.weight(1f)) {
@@ -399,10 +411,9 @@ private fun NestedDocumentActionsMenu(
  */
 @Composable
 private fun NestedSyncStatusLine(
-    state: NestedUiState,
+    sync: NestedSyncState,
     documentId: String?,
 ) {
-    val sync = state.syncState
     if (documentId == null || sync.documentId != documentId) return
     val text = when (sync.status) {
         NestedSyncStatus.IDLE -> return
@@ -433,11 +444,13 @@ private fun NestedSyncStatusLine(
  */
 @Composable
 private fun NestedSyncDocumentsRow(
-    state: NestedUiState,
+    sync: NestedSyncState,
+    isAnonymous: Boolean,
+    accountEmail: String?,
+    colors: NavigationDrawerItemColors,
     onSync: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sync = state.syncState
     val isListSync = sync.documentId == null
     val syncing = isListSync && sync.status == NestedSyncStatus.SYNCING
     val label = when {
@@ -457,7 +470,7 @@ private fun NestedSyncDocumentsRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (state.isAnonymous && state.accountEmail == null) {
+                if (isAnonymous && accountEmail == null) {
                     Text(
                         "Sign in Settings to share between devices",
                         style = MaterialTheme.typography.labelSmall,
@@ -465,9 +478,9 @@ private fun NestedSyncDocumentsRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else if (state.accountEmail != null) {
+                } else if (accountEmail != null) {
                     Text(
-                        state.accountEmail,
+                        accountEmail,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -485,13 +498,7 @@ private fun NestedSyncDocumentsRow(
                 Icon(Icons.Default.Sync, contentDescription = null)
             }
         },
-        colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
+        colors = colors,
         modifier = modifier.height(48.dp)
     )
 }

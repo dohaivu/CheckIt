@@ -1,5 +1,6 @@
 package com.checkit.data
 
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.sanitizeGuideDot
 
@@ -54,6 +55,7 @@ object NestedSyncDocument {
     const val FIELD_CHECKBOX_ENABLED = "checkboxEnabled"
     const val FIELD_CHECKED = "checked"
     const val FIELD_COMPLETED_AT = "completedAtMillis"
+    const val FIELD_BLOCK = "block"
     const val FIELD_TEXT_STYLE = "textStyle"
     const val FIELD_TEXT_COLOR = "textColor"
     const val FIELD_BACKGROUND_COLOR = "backgroundColor"
@@ -108,6 +110,7 @@ object NestedSyncDocument {
         checkboxEnabled: Boolean,
         checked: Boolean,
         completedAtMillis: Long? = null,
+        block: String = "Outline",
         textStyle: String,
         textColor: String,
         backgroundColor: String,
@@ -135,7 +138,9 @@ object NestedSyncDocument {
         createdAtMillis: Long,
         updatedAtMillis: Long,
         deleted: Boolean,
-    ): Map<String, Any?> = mapOf(
+    ): Map<String, Any?> {
+        val isQuote = block == NestedBlockKind.Quote.name
+        return mapOf(
         FIELD_ID to id,
         FIELD_DOCUMENT_ID to documentId,
         FIELD_PARENT_ID to parentId,
@@ -146,6 +151,7 @@ object NestedSyncDocument {
         FIELD_CHECKBOX_ENABLED to checkboxEnabled,
         FIELD_CHECKED to checked,
         FIELD_COMPLETED_AT to completedAtMillis,
+        FIELD_BLOCK to block,
         FIELD_TEXT_STYLE to textStyle,
         FIELD_TEXT_COLOR to textColor,
         FIELD_BACKGROUND_COLOR to backgroundColor,
@@ -153,10 +159,10 @@ object NestedSyncDocument {
         FIELD_BORDER_STYLE to borderStyle,
         FIELD_BORDER_COLOR to borderColor,
         FIELD_BORDER_WIDTH to borderWidth,
-        FIELD_CALLOUT to callout,
-        FIELD_CALLOUT_TITLE to calloutTitle,
-        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { callout != "None" },
-        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { callout != "None" },
+        FIELD_CALLOUT to if (isQuote) "None" else callout,
+        FIELD_CALLOUT_TITLE to calloutTitle?.takeUnless { isQuote },
+        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { !isQuote && callout != "None" },
+        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { !isQuote && callout != "None" },
         FIELD_GUIDE_DOT_COLOR to guideDotColor,
         FIELD_GUIDE_STYLE to guideStyle,
         FIELD_GUIDE_DOT to guideDot,
@@ -174,6 +180,7 @@ object NestedSyncDocument {
         FIELD_UPDATED_AT to updatedAtMillis,
         FIELD_DELETED to deleted,
     )
+    }
 
     /** Returns null when the document is missing required fields. */
     fun docFromMap(documentId: String, map: Map<String, Any?>?): RemoteNestedDocument? {
@@ -201,6 +208,10 @@ object NestedSyncDocument {
         val text = map[FIELD_TEXT] as? String ?: return null
         val numberingStyle = map[FIELD_NUMBERING_STYLE] as? String
             ?: if (map[FIELD_NUMBERED_CHILDREN] == true) "decimal" else "none"
+        val blockKind = runCatching {
+            NestedBlockKind.valueOf(map[FIELD_BLOCK] as? String ?: "Outline")
+        }.getOrDefault(NestedBlockKind.Outline)
+        val isQuote = blockKind == NestedBlockKind.Quote
         return RemoteNestedItem(
             id = (map[FIELD_ID] as? String)?.takeIf { it.isNotBlank() } ?: return null,
             documentId = (map[FIELD_DOCUMENT_ID] as? String)?.takeIf { it.isNotBlank() } ?: documentId,
@@ -212,6 +223,7 @@ object NestedSyncDocument {
             checkboxEnabled = map[FIELD_CHECKBOX_ENABLED] as? Boolean ?: false,
             checked = map[FIELD_CHECKED] as? Boolean ?: false,
             completedAtMillis = (map[FIELD_COMPLETED_AT] as? Number)?.toLong(),
+            block = blockKind.name,
             textStyle = map[FIELD_TEXT_STYLE] as? String ?: "Body",
             textColor = map[FIELD_TEXT_COLOR] as? String ?: "Default",
             backgroundColor = map[FIELD_BACKGROUND_COLOR] as? String ?: "Default",
@@ -219,10 +231,10 @@ object NestedSyncDocument {
             borderStyle = map[FIELD_BORDER_STYLE] as? String ?: "None",
             borderColor = map[FIELD_BORDER_COLOR] as? String ?: "Default",
             borderWidth = map[FIELD_BORDER_WIDTH] as? String,
-            callout = map[FIELD_CALLOUT] as? String ?: "None",
-            calloutTitle = map[FIELD_CALLOUT_TITLE] as? String,
-            calloutIcon = map[FIELD_CALLOUT_ICON] as? String,
-            calloutLayout = map[FIELD_CALLOUT_LAYOUT] as? String,
+            callout = if (isQuote) "None" else map[FIELD_CALLOUT] as? String ?: "None",
+            calloutTitle = map[FIELD_CALLOUT_TITLE]?.takeUnless { isQuote } as? String,
+            calloutIcon = map[FIELD_CALLOUT_ICON]?.takeUnless { isQuote } as? String,
+            calloutLayout = map[FIELD_CALLOUT_LAYOUT]?.takeUnless { isQuote } as? String,
             guideDotColor = map[FIELD_GUIDE_DOT_COLOR] as? String,
             guideStyle = runCatching {
                 NestedGuideStyle.valueOf(map[FIELD_GUIDE_STYLE] as? String ?: "Solid")
@@ -375,6 +387,7 @@ data class RemoteNestedItem(
     val checkboxEnabled: Boolean,
     val checked: Boolean,
     val completedAtMillis: Long? = null,
+    val block: String = "Outline",
     val textStyle: String,
     val textColor: String,
     val backgroundColor: String,

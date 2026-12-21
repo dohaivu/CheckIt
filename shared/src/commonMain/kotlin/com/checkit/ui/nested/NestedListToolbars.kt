@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.ControlPointDuplicate
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -132,6 +133,7 @@ import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutStyle
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedGuideStyle
@@ -297,6 +299,7 @@ internal fun NestedMenuItem(
 internal fun NestedFormattingBar(
     item: NestedListItem,
     hasChildren: Boolean,
+    onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
     onBorderChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Unit,
     onCalloutChange: (NestedCalloutStyle, String?, String?) -> Unit,
@@ -311,6 +314,7 @@ internal fun NestedFormattingBar(
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
     onTagsChange: (List<String>) -> Unit,
+    onEditText: () -> Unit,
     onToggleNote: () -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit,
@@ -344,6 +348,7 @@ internal fun NestedFormattingBar(
             NestedTypographyMenu(
                 item = item,
                 hasChildren = hasChildren,
+                onBlockChange = onBlockChange,
                 onFormattingChange = onFormattingChange,
                 onToggleCheckbox = onToggleCheckbox,
                 onEnableCheckboxForChildren = onEnableCheckboxForChildren
@@ -464,7 +469,19 @@ internal fun NestedFormattingBar(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
             )
 
-            // Group 3: Quick Actions (Note, Check off, Details)
+            // Group 3: Quick Actions (Edit text, Note, Check off, Details)
+            IconButton(
+                onClick = onEditText,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit text",
+                    tint = subtleInactiveColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
             val hasNote = !item.note.isNullOrEmpty()
             IconButton(
                 onClick = onToggleNote,

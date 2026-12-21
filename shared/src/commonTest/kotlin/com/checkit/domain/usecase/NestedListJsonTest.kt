@@ -20,6 +20,7 @@ class NestedListJsonTest {
             documentId = "doc-1",
             position = 0,
             text = "Root Item",
+            block = com.checkit.domain.nested.NestedBlockKind.Paragraph,
             note = "Some notes",
             label = "🔥 TOP 3",
             checkboxEnabled = true,
@@ -69,6 +70,7 @@ class NestedListJsonTest {
         assertEquals("My Document", decoded.document.title)
         assertEquals(1, decoded.items.size)
         assertEquals("Root Item", decoded.items[0].text)
+        assertEquals("Paragraph", decoded.items[0].block)
         assertEquals("🔥 TOP 3", decoded.items[0].label)
         assertEquals("Ticket", decoded.items[0].borderShape)
         assertEquals("Dotted", decoded.items[0].borderStyle)
@@ -102,6 +104,7 @@ class NestedListJsonTest {
         val decoded = NestedDocumentExport.fromJson(json)
 
         assertEquals("Old row", decoded.items[0].text)
+        assertEquals("Outline", decoded.items[0].block)
         assertEquals(null, decoded.items[0].guideDot)
         assertEquals("Solid", decoded.items[0].guideStyle)
         assertEquals(null, decoded.items[0].borderWidth)

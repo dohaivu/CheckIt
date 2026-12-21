@@ -43,10 +43,11 @@ internal fun focusTier(
 /** Pre-order ranges of the given Today Focus roots, visible ones only. */
 internal fun focusRangesOf(
     rows: List<VisibleNestedRow>,
-    rootIds: Set<String>
+    rootIds: Set<String>,
+    rowIndexById: Map<String, Int>? = null
 ): List<IntRange> {
     if (rootIds.isEmpty()) return emptyList()
-    val sorted = rootIds.mapNotNull { focusRowRange(rows, it) }.sortedBy { it.first }
+    val sorted = rootIds.mapNotNull { focusRowRange(rows, it, rowIndexById) }.sortedBy { it.first }
     // A nested mark's range starts inside its ancestor's band; keep one band.
     val ranges = ArrayList<IntRange>(sorted.size)
     for (range in sorted) {
@@ -66,13 +67,16 @@ internal fun focusRangesOf(
 internal fun selectionRootIdOf(
     rows: List<VisibleNestedRow>,
     tree: NestedDocumentTree,
-    selectedId: String?
+    selectedId: String?,
+    rowIndexById: Map<String, Int>? = null
 ): String? {
     val id = selectedId ?: return null
     val node = tree.nodeById[id] ?: return null
     if (node.hasChildren) return id
     val parentId = node.item.parentId?.takeIf { it.isNotEmpty() } ?: return id
-    return if (rows.any { it.node.item.id == parentId && it.isVisible }) parentId else id
+    val parentVisible = rowIndexById?.get(parentId)?.let { rows[it].isVisible }
+        ?: rows.any { it.node.item.id == parentId && it.isVisible }
+    return if (parentVisible) parentId else id
 }
 
 /**
@@ -82,10 +86,14 @@ internal fun selectionRootIdOf(
  * collapsed under an ancestor, or outside the zoom root), so focus suspends
  * without touching filters.
  */
-internal fun focusRowRange(rows: List<VisibleNestedRow>, rootId: String?): IntRange? {
+internal fun focusRowRange(
+    rows: List<VisibleNestedRow>,
+    rootId: String?,
+    rowIndexById: Map<String, Int>? = null
+): IntRange? {
     if (rootId == null) return null
-    val start = rows.indexOfFirst { it.node.item.id == rootId }
-    if (start < 0 || !rows[start].isVisible) return null
+    val start = rowIndexById?.get(rootId) ?: rows.indexOfFirst { it.node.item.id == rootId }
+    if (start < 0 || start >= rows.size || !rows[start].isVisible) return null
     val depth = rows[start].depth
     var end = start
     while (end + 1 < rows.size && rows[end + 1].depth > depth) end++
@@ -107,10 +115,11 @@ internal data class NestedSelectionBranch(
 internal fun selectionBranchOf(
     rows: List<VisibleNestedRow>,
     tree: NestedDocumentTree,
-    selectedId: String?
+    selectedId: String?,
+    rowIndexById: Map<String, Int>? = null
 ): NestedSelectionBranch? {
-    val rootId = selectionRootIdOf(rows, tree, selectedId) ?: return null
-    val range = focusRowRange(rows, rootId) ?: return null
+    val rootId = selectionRootIdOf(rows, tree, selectedId, rowIndexById) ?: return null
+    val range = focusRowRange(rows, rootId, rowIndexById) ?: return null
     return NestedSelectionBranch(
         rootId = rootId,
         range = range,
@@ -247,7 +256,8 @@ internal fun resolveDropTarget(
     rows: List<VisibleNestedRow>,
     layoutInfo: LazyListLayoutInfo,
     drag: DragDropState,
-    density: Density
+    density: Density,
+    rowIndexById: Map<String, Int>? = null
 ): ResolvedDropTarget? {
     if (rows.isEmpty()) return null
     val entries = layoutInfo.visibleItemsInfo.filter { it.key is String }
@@ -261,8 +271,9 @@ internal fun resolveDropTarget(
         ?: return null
 
     val hoveredKey = hovered.key as? String ?: return null
-    val hoveredRowIdx = rows.indexOfFirst { it.node.item.id == hoveredKey }
-    if (hoveredRowIdx < 0) return null
+    val hoveredRowIdx = rowIndexById?.get(hoveredKey)
+        ?: rows.indexOfFirst { it.node.item.id == hoveredKey }
+    if (hoveredRowIdx < 0 || hoveredRowIdx >= rows.size) return null
     val hoveredRow = rows[hoveredRowIdx]
 
     val rowCenterY = hovered.offset + hovered.size / 2

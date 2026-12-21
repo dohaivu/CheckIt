@@ -1,7 +1,9 @@
 package com.checkit.ui.nested
 
 import com.checkit.domain.MetricItem
+import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.nested.MetricRollupPolicy
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
@@ -18,15 +20,21 @@ import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.FocusRow
+import com.checkit.domain.nested.EffectiveRowVisuals
 import com.checkit.domain.nested.NestedDatePreset
 import com.checkit.domain.nested.NestedDateWindow
 import com.checkit.domain.nested.NestedRollingPreset
+import com.checkit.domain.nested.formatNestedNumber
 import com.checkit.domain.nested.buildNestedFocusRows
+import com.checkit.domain.nested.captureNestedSubtrees
+import com.checkit.domain.nested.moveNestedItemsToPosition
+import com.checkit.domain.nested.normalizeNestedSelectionIds
 import com.checkit.domain.nested.NestedFocusSource
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.parseNestedMarkdownOutline
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.computeNestedInsertPosition
 import com.checkit.domain.nested.filterNestedTreeWithContext
@@ -60,6 +68,7 @@ import com.checkit.domain.usecase.SetNestedItemCheckboxEnabledUseCase
 import com.checkit.domain.usecase.SetNestedItemsCheckedUseCase
 import com.checkit.domain.usecase.SetNestedItemsCollapsedUseCase
 import com.checkit.domain.usecase.ToggleNestedItemCollapsedUseCase
+import com.checkit.domain.usecase.UpdateNestedItemBlockUseCase
 import com.checkit.domain.usecase.UpdateNestedItemDateRangeUseCase
 import com.checkit.domain.usecase.UpdateNestedItemFormattingUseCase
 import com.checkit.domain.usecase.UpdateNestedItemBorderUseCase
@@ -140,6 +149,7 @@ class NestedAppleHelper(
     private val updateItemText: UpdateNestedItemTextUseCase,
     private val updateItemNote: UpdateNestedItemNoteUseCase,
     private val updateItemLabel: UpdateNestedItemLabelUseCase,
+    private val updateItemBlock: UpdateNestedItemBlockUseCase,
     private val updateItemFormatting: UpdateNestedItemFormattingUseCase,
     private val updateItemBorder: UpdateNestedItemBorderUseCase,
     private val updateItemCallout: UpdateNestedItemCalloutUseCase,
@@ -176,6 +186,7 @@ class NestedAppleHelper(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val moveMutex = Mutex()
+    private val structureMutex = Mutex()
 
     /** Latest tree snapshot per observed document, for draft/move planning. */
     private val latestTrees = mutableMapOf<String, NestedDocumentTree>()
@@ -275,29 +286,29 @@ class NestedAppleHelper(
         documentId: String,
         parentId: String,
         text: String,
-        onDone: (Int) -> Unit,
+        onDone: (Int, List<String>) -> Unit,
     ) {
         val rows = parseNestedPastedOutline(text)
         val parent: String? = parentId.takeIf { it.isNotEmpty() }
         if (rows.isEmpty()) {
-            onDone(0)
+            onDone(0, emptyList())
             return
         }
         scope.launch {
-            val count = runCatching {
-                insertOutline(
+            val inserted = runCatching {
+                insertOutline.insert(
                     documentId = documentId,
                     parentId = parent,
                     rows = rows,
                     currentItems = latestTrees[documentId]?.flatItems.orEmpty()
                 )
-            }.getOrDefault(0)
-            if (count > 0 && parent != null &&
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null &&
                 latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
             ) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
-            onDone(count)
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
         }
     }
 
@@ -333,6 +344,24 @@ class NestedAppleHelper(
         scope.launch { runCatching { updateItemLabel(itemId, label) } }
     }
 
+    fun saveItemLabelForItems(itemIds: List<String>, label: String?) {
+        applyToItems(itemIds) { updateItemLabel(it, label) }
+    }
+
+    private fun applyToItems(itemIds: List<String>, action: suspend (String) -> Unit) {
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock {
+                for (id in itemIds) {
+                    runCatching { action(id) }
+                }
+            }
+        }
+    }
+
+    private fun cachedItem(itemId: String): NestedListItem? =
+        latestTrees.values.asSequence().mapNotNull { it.itemById[itemId] }.firstOrNull()
+
     /** Shared predefined labels so Swift and Android offer the same choices. */
     fun predefinedLabels(): List<String> = PredefinedLabels
 
@@ -340,6 +369,17 @@ class NestedAppleHelper(
 
     fun updateFormatting(itemId: String, style: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {
         scope.launch { runCatching { updateItemFormatting(itemId, style, textColor, backgroundColor) } }
+    }
+
+    /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
+    fun updateBlockByName(itemId: String, blockName: String) {
+        val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
+        scope.launch { runCatching { updateItemBlock(itemId, block) } }
+    }
+
+    fun updateBlockByNameForItems(itemIds: List<String>, blockName: String) {
+        val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
+        applyToItems(itemIds) { updateItemBlock(it, block) }
     }
 
     /** String-based overloads so Swift never touches reserved-word enum cases. */
@@ -356,6 +396,38 @@ class NestedAppleHelper(
         }
     }
 
+    /**
+     * Partial formatting update across selected rows: null fields keep each
+     * item's existing value, so changing only text color or background does
+     * not overwrite other selected rows' styles/colors.
+     */
+    fun updateFormattingFieldsForItems(
+        itemIds: List<String>,
+        styleName: String?,
+        textColorName: String?,
+        backgroundColorName: String?
+    ) {
+        if (itemIds.isEmpty()) return
+        val style = styleName?.let { runCatching { NestedTextStyle.valueOf(it) }.getOrNull() }
+        val textColor = textColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
+        val background = backgroundColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching {
+                        updateItemFormatting(
+                            itemId,
+                            style ?: item.textStyle,
+                            textColor ?: item.textColor,
+                            background ?: item.backgroundColor
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     /** Border shape/style/color/width, string-based for the SwiftUI editor. Null width inherits the preset. */
     fun updateBorderByName(itemId: String, shapeName: String, styleName: String, borderColorName: String, borderWidthName: String?) {
         scope.launch {
@@ -367,6 +439,54 @@ class NestedAppleHelper(
                     NestedColorToken.valueOf(borderColorName),
                     borderWidthName?.let { NestedBorderWidth.valueOf(it) }
                 )
+            }
+        }
+    }
+
+    fun updateBorderShapeForItems(itemIds: List<String>, shapeName: String) {
+        val shape = runCatching { NestedBorderShape.valueOf(shapeName) }.getOrNull() ?: return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { updateItemBorder(itemId, shape, item.borderStyle, item.borderColor, item.borderWidth) }
+                }
+            }
+        }
+    }
+
+    fun updateBorderStyleForItems(itemIds: List<String>, styleName: String) {
+        val style = runCatching { NestedBorderStyle.valueOf(styleName) }.getOrNull() ?: return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { updateItemBorder(itemId, item.borderShape, style, item.borderColor, item.borderWidth) }
+                }
+            }
+        }
+    }
+
+    fun updateBorderColorForItems(itemIds: List<String>, borderColorName: String) {
+        val color = runCatching { NestedColorToken.valueOf(borderColorName) }.getOrNull() ?: return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { updateItemBorder(itemId, item.borderShape, item.borderStyle, color, item.borderWidth) }
+                }
+            }
+        }
+    }
+
+    fun updateBorderWidthForItems(itemIds: List<String>, borderWidthName: String?) {
+        val width = borderWidthName?.let { runCatching { NestedBorderWidth.valueOf(it) }.getOrNull() }
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { updateItemBorder(itemId, item.borderShape, item.borderStyle, item.borderColor, width) }
+                }
             }
         }
     }
@@ -391,6 +511,54 @@ class NestedAppleHelper(
         }
     }
 
+    fun updateCalloutStyleForItems(itemIds: List<String>, calloutName: String) {
+        val callout = runCatching { NestedCalloutStyle.valueOf(calloutName) }.getOrNull() ?: return
+        val clearing = callout == NestedCalloutStyle.None
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching {
+                        updateItemCallout(
+                            itemId,
+                            callout,
+                            if (clearing) null else item.calloutTitle,
+                            if (clearing) null else item.calloutIcon
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateCalloutForItems(
+        itemIds: List<String>,
+        calloutName: String,
+        calloutTitle: String?,
+        calloutIcon: String?
+    ) {
+        val callout = runCatching { NestedCalloutStyle.valueOf(calloutName) }.getOrNull() ?: return
+        val title = calloutTitle?.trim()?.takeIf { it.isNotBlank() }
+        applyToItems(itemIds) { updateItemCallout(it, callout, title, calloutIcon) }
+    }
+
+    /** Updates callout title/icon on selected rows while preserving each row's callout style. */
+    fun updateCalloutTitleForItems(
+        itemIds: List<String>,
+        calloutTitle: String?,
+        calloutIcon: String?
+    ) {
+        val title = calloutTitle?.trim()?.takeIf { it.isNotBlank() }
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { updateItemCallout(itemId, item.callout, title, calloutIcon) }
+                }
+            }
+        }
+    }
+
     /** Callout layout override; null or invalid string resets to preset default. */
     fun updateCalloutLayoutByName(itemId: String, layoutName: String?) {
         scope.launch {
@@ -401,9 +569,18 @@ class NestedAppleHelper(
         }
     }
 
+    fun updateCalloutLayoutForItems(itemIds: List<String>, layoutName: String?) {
+        val layout = layoutName?.let { runCatching { NestedCalloutLayout.valueOf(it) }.getOrNull() }
+        applyToItems(itemIds) { updateItemCalloutLayout(it, layout) }
+    }
+
     /** Clears item visual overrides so the selected callout preset shows through. */
     fun resetCalloutToDefaults(itemId: String) {
         scope.launch { runCatching { resetItemCalloutToDefaults(itemId) } }
+    }
+
+    fun resetCalloutToDefaultsForItems(itemIds: List<String>) {
+        applyToItems(itemIds) { resetItemCalloutToDefaults(it) }
     }
 
     /**
@@ -422,6 +599,12 @@ class NestedAppleHelper(
         }
     }
 
+    fun updateDateRangeDaysForItems(itemIds: List<String>, startEpochDays: Int, endEpochDays: Int) {
+        val start = startEpochDays.takeIf { it != Int.MIN_VALUE }?.let { LocalDate.fromEpochDays(it) }
+        val end = endEpochDays.takeIf { it != Int.MIN_VALUE }?.let { LocalDate.fromEpochDays(it) }
+        applyToItems(itemIds) { updateItemDateRange(it, start, end) }
+    }
+
     fun updatePriority(itemId: String, priority: TaskPriority) {
         scope.launch { runCatching { updateItemPriority(itemId, priority) } }
     }
@@ -430,9 +613,18 @@ class NestedAppleHelper(
         scope.launch { runCatching { updateItemPriority(itemId, TaskPriority.valueOf(priorityName)) } }
     }
 
+    fun updatePriorityByNameForItems(itemIds: List<String>, priorityName: String) {
+        val priority = runCatching { TaskPriority.valueOf(priorityName) }.getOrNull() ?: return
+        applyToItems(itemIds) { updateItemPriority(it, priority) }
+    }
+
     /** Guide-dot emoji; pass null (or blank) to restore the default dot. */
     fun updateGuideDot(itemId: String, guideDot: String?) {
         scope.launch { runCatching { updateItemGuideDot(itemId, guideDot) } }
+    }
+
+    fun updateGuideDotForItems(itemIds: List<String>, guideDot: String?) {
+        applyToItems(itemIds) { updateItemGuideDot(it, guideDot) }
     }
 
     /** Nullable token override for the row's dot and guide segments. */
@@ -447,16 +639,33 @@ class NestedAppleHelper(
         }
     }
 
+    fun updateGuideDotColorByNameForItems(itemIds: List<String>, guideDotColorName: String?) {
+        val color = guideDotColorName
+            ?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
+            ?.takeIf { it != NestedColorToken.Default }
+        applyToItems(itemIds) { updateItemGuideDotColor(it, color) }
+    }
+
     /** Vertical guide stroke style; unknown names are ignored. */
     fun updateGuideStyleByName(itemId: String, styleName: String) {
         val style = runCatching { NestedGuideStyle.valueOf(styleName) }.getOrNull() ?: return
         scope.launch { runCatching { updateItemGuideStyle(itemId, style) } }
     }
 
+    fun updateGuideStyleByNameForItems(itemIds: List<String>, styleName: String) {
+        val style = runCatching { NestedGuideStyle.valueOf(styleName) }.getOrNull() ?: return
+        applyToItems(itemIds) { updateItemGuideStyle(it, style) }
+    }
+
     /** Sets numbering style for the row's direct children. */
     fun setNumberingStyle(itemId: String, styleKey: String) {
         val style = NestedNumberingStyle.fromKey(styleKey)
         scope.launch { runCatching { updateItemNumberingStyle(itemId, style) } }
+    }
+
+    fun setNumberingStyleForItems(itemIds: List<String>, styleKey: String) {
+        val style = NestedNumberingStyle.fromKey(styleKey)
+        applyToItems(itemIds) { updateItemNumberingStyle(it, style) }
     }
 
     /** Sets numbering style for the document's root level. */
@@ -467,6 +676,10 @@ class NestedAppleHelper(
 
     fun updateTags(itemId: String, tagIds: List<String>) {
         scope.launch { runCatching { updateItemTags(itemId, tagIds) } }
+    }
+
+    fun updateTagsForItems(itemIds: List<String>, tagIds: List<String>) {
+        applyToItems(itemIds) { updateItemTags(it, tagIds) }
     }
 
     /** Toggles one tag using the cached tree, so Swift only passes plain ids. */
@@ -480,8 +693,28 @@ class NestedAppleHelper(
         }
     }
 
+    fun setTagEnabledForItems(itemIds: List<String>, tagId: String, enabled: Boolean) {
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val current = latestTrees.values
+                        .firstNotNullOfOrNull { it.itemById[itemId] }
+                        ?.tags.orEmpty().map { it.id }.toMutableSet()
+                    if (enabled) current.add(tagId) else current.remove(tagId)
+                    runCatching { updateItemTags(itemId, current.toList()) }
+                }
+            }
+        }
+    }
+
     fun updateMetricSettings(itemId: String, actualMinutes: Int, policy: MetricRollupPolicy, showTracked: Boolean) {
         scope.launch { runCatching { updateItemMetricSettings(itemId, actualMinutes, policy, showTracked) } }
+    }
+
+    /** Adds tracked timer minutes to [itemId]'s existing actualMinutes atomically. */
+    fun addNestedItemActualMinutes(itemId: String, deltaMinutes: Int) {
+        if (deltaMinutes <= 0) return
+        scope.launch { runCatching { updateItemMetricSettings.addActualMinutes(itemId, deltaMinutes) } }
     }
 
     fun updateMetricSettingsByName(itemId: String, actualMinutes: Int, policyName: String, showTracked: Boolean) {
@@ -531,6 +764,10 @@ class NestedAppleHelper(
         scope.launch { runCatching { setCheckboxEnabled(itemId, enabled) } }
     }
 
+    fun toggleCheckboxEnabledForItems(itemIds: List<String>, enabled: Boolean) {
+        applyToItems(itemIds) { setCheckboxEnabled(it, enabled) }
+    }
+
     /** Enables checkboxes on every direct child that does not already have one. */
     fun enableCheckboxForChildren(itemId: String) {
         scope.launch {
@@ -542,6 +779,22 @@ class NestedAppleHelper(
                 .filter { !it.checkboxEnabled }
                 .map { it.id }
             ids.forEach { runCatching { setCheckboxEnabled(it, true) } }
+        }
+    }
+
+    fun enableCheckboxForChildrenForItems(itemIds: List<String>) {
+        scope.launch {
+            val ids = itemIds.flatMap { id ->
+                latestTrees.values
+                    .firstNotNullOfOrNull { it.nodeById[id] }
+                    ?.children.orEmpty()
+                    .map { it.item }
+                    .filter { !it.checkboxEnabled }
+                    .map { it.id }
+            }.distinct()
+            for (id in ids) {
+                runCatching { setCheckboxEnabled(id, true) }
+            }
         }
     }
 
@@ -572,6 +825,20 @@ class NestedAppleHelper(
         scope.launch {
             val items = latestTrees[documentId]?.flatItems.orEmpty()
             runCatching { setItemsCollapsed(items, scopeIds, true) }
+        }
+    }
+
+    fun expandSubtreesToLevel(documentId: String, scopeIds: List<String>, level: Int) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            runCatching { setItemsCollapsed.expandToLevel(items, scopeIds, level) }
+        }
+    }
+
+    fun collapseSubtreesToLevel(documentId: String, scopeIds: List<String>, level: Int) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            runCatching { setItemsCollapsed.collapseToLevel(items, scopeIds, level) }
         }
     }
 
@@ -614,6 +881,72 @@ class NestedAppleHelper(
         }
     }
 
+    fun indentItems(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.indentMany(items, itemIds) }
+    }
+
+    fun outdentItems(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.outdentMany(items, itemIds) }
+    }
+
+    fun moveItemsUp(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyBy(items, itemIds, -1) }
+    }
+
+    fun moveItemsDown(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyBy(items, itemIds, 1) }
+    }
+
+    fun moveItemsToTop(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyToEdge(items, itemIds, first = true) }
+    }
+
+    fun moveItemsToBottom(documentId: String, itemIds: List<String>) {
+        applyMove(documentId) { items -> moveItems.moveManyToEdge(items, itemIds, first = false) }
+    }
+
+    fun moveItemsTo(documentId: String, itemIds: List<String>, targetParentId: String, targetIndex: Int) {
+        applyMove(documentId) { items ->
+            moveNestedItemsToPosition(
+                items = items,
+                selectedIds = itemIds,
+                newParentId = targetParentId.takeIf { it.isNotEmpty() },
+                newIndex = targetIndex
+            )
+        }
+    }
+
+    /** Moves all [itemIds] under [destinationId], expanding it when collapsed. */
+    fun moveItemsUnder(documentId: String, itemIds: List<String>, destinationId: String) {
+        val expand = latestTrees[documentId]?.nodeById?.get(destinationId)?.item?.collapsed == true
+        applyMove(documentId) { items -> moveItems.moveManyUnder(items, itemIds, destinationId) }
+        if (expand) {
+            scope.launch { runCatching { toggleCollapsedUseCase(destinationId) } }
+        }
+    }
+
+    fun duplicateItems(
+        documentId: String,
+        itemIds: List<String>,
+        dateOffsetDays: Int = 0,
+        clearDates: Boolean = false,
+        onDone: (List<String>) -> Unit
+    ) {
+        scope.launch {
+            val items = latestTrees[documentId]?.flatItems.orEmpty()
+            val ids = runCatching {
+                duplicateItemUseCase.duplicateMany(
+                    items = items,
+                    itemIds = itemIds,
+                    dateOffsetDays = dateOffsetDays,
+                    clearDates = clearDates,
+                    documentId = documentId
+                )
+            }.getOrDefault(emptyList())
+            onDone(ids)
+        }
+    }
+
     /** Sorts the children of [parentId]; [orderName] is a [NestedSortOrder] name. */
     fun sortChildren(documentId: String, parentId: String, orderName: String) {
         val order = runCatching { NestedSortOrder.valueOf(orderName) }.getOrNull() ?: return
@@ -635,11 +968,30 @@ class NestedAppleHelper(
     }
 
     fun deleteItemList(itemIds: List<String>) {
-        scope.launch { runCatching { deleteItems(itemIds) } }
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { deleteItems(itemIds) } }
+        }
     }
 
     fun deleteSingleItem(itemId: String) {
-        scope.launch { runCatching { deleteItems(listOf(itemId)) } }
+        deleteItemList(listOf(itemId))
+    }
+
+    /** Restores soft-deleted rows for structural undo. */
+    fun restoreDeletedItems(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { deleteItems.restore(itemIds) } }
+        }
+    }
+
+    /** Applies precomputed structural moves; serialized with undo/redo. */
+    fun applyPrecomputedMoves(documentId: String, moves: List<com.checkit.domain.nested.NestedItemMove>) {
+        if (moves.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock { runCatching { moveItems(moves) } }
+        }
     }
 
     // --- Subtree clipboard ---
@@ -654,6 +1006,14 @@ class NestedAppleHelper(
     fun captureSubtree(documentId: String, itemId: String, onDone: (Int) -> Unit) {
         val tree = latestTrees[documentId]
         val clip = tree?.let { copySubtreeUseCase(it, itemId) }
+        onDone(clip?.itemCount ?: 0)
+    }
+
+    /** Copies multiple selected subtree roots into the shared clipboard. */
+    fun captureSubtrees(documentId: String, itemIds: List<String>, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        val clip = tree?.let { captureNestedSubtrees(it, itemIds) }
+        if (clip != null) subtreeClipboard.copy(clip)
         onDone(clip?.itemCount ?: 0)
     }
 
@@ -737,6 +1097,30 @@ class NestedAppleHelper(
         }
     }
 
+    /** Cuts multiple selected subtree roots into the shared clipboard. */
+    fun cutSubtrees(documentId: String, itemIds: List<String>, onDone: (Int) -> Unit) {
+        val tree = latestTrees[documentId]
+        if (tree == null) {
+            onDone(0)
+            return
+        }
+        scope.launch {
+            val clip = captureNestedSubtrees(tree, itemIds)
+            if (clip == null) {
+                onDone(0)
+                return@launch
+            }
+            val ids = normalizeNestedSelectionIds(tree.flatItems, itemIds)
+            val deleted = runCatching { deleteItems(ids) }.isSuccess
+            if (!deleted) {
+                onDone(0)
+                return@launch
+            }
+            subtreeClipboard.copy(clip)
+            onDone(clip.itemCount)
+        }
+    }
+
     /**
      * Pastes the clipboard's subtree as the last child of [parentId], or at
      * the document root when [parentId] is blank. Expands a collapsed target
@@ -746,18 +1130,53 @@ class NestedAppleHelper(
         documentId: String,
         parentId: String,
         dateOffsetDays: Int,
-        onDone: (Int) -> Unit
+        onDone: (Int, List<String>) -> Unit
     ) {
         scope.launch {
             val tree = latestTrees[documentId]
             val parent = parentId.takeIf { it.isNotEmpty() }
-            val count = runCatching {
-                pasteSubtreeUseCase(documentId, parent, tree?.flatItems.orEmpty(), dateOffsetDays)
-            }.getOrDefault(0)
-            if (count > 0 && parent != null && tree?.nodeById?.get(parent)?.item?.collapsed == true) {
+            val inserted = runCatching {
+                pasteSubtreeUseCase.insert(documentId, parent, tree?.flatItems.orEmpty(), dateOffsetDays)
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null && tree?.nodeById?.get(parent)?.item?.collapsed == true) {
                 runCatching { toggleCollapsedUseCase(parent) }
             }
-            onDone(count)
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
+        }
+    }
+
+    /**
+     * Parses Markdown from a `.md` import and inserts it as the last children
+     * of [parentId] (document root when blank) in one transaction.
+     * [onDone] receives (inserted row count, inserted root item ids).
+     */
+    fun importMarkdown(
+        documentId: String,
+        parentId: String,
+        text: String,
+        onDone: (Int, List<String>) -> Unit
+    ) {
+        val rows = parseNestedMarkdownOutline(text)
+        val parent = parentId.takeIf { it.isNotEmpty() }
+        if (rows.isEmpty()) {
+            onDone(0, emptyList())
+            return
+        }
+        scope.launch {
+            val inserted = runCatching {
+                insertOutline.insert(
+                    documentId = documentId,
+                    parentId = parent,
+                    rows = rows,
+                    currentItems = latestTrees[documentId]?.flatItems.orEmpty()
+                )
+            }.getOrDefault(emptyList())
+            if (inserted.isNotEmpty() && parent != null &&
+                latestTrees[documentId]?.nodeById?.get(parent)?.item?.collapsed == true
+            ) {
+                runCatching { toggleCollapsedUseCase(parent) }
+            }
+            onDone(inserted.size, inserted.filter { it.parentId == parent }.map { it.id })
         }
     }
 
@@ -792,6 +1211,15 @@ class NestedAppleHelper(
         scope.launch { runCatching { applyStyle(itemId, NestedItemStyle.Default) } }
     }
 
+    fun pasteItemStyleForItems(itemIds: List<String>) {
+        val style = styleClipboard.style.value ?: return
+        applyToItems(itemIds) { applyStyle(it, style) }
+    }
+
+    fun removeItemStyleForItems(itemIds: List<String>) {
+        applyToItems(itemIds) { applyStyle(it, NestedItemStyle.Default) }
+    }
+
     private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val items = latestTrees[documentId]?.flatItems ?: return
         val moves = planner(items)
@@ -805,6 +1233,14 @@ class NestedAppleHelper(
 
     fun summaryFor(tree: NestedDocumentTree, itemId: String): NestedMetricSummary =
         tree.metricSummaryById[itemId] ?: NestedMetricSummary()
+
+    /**
+     * Batched presentation data for the outline rows with [itemIds], in the
+     * same order. One bridge call replaces per-row summary, visuals, and
+     * numbering calls while Swift flattens the visible tree.
+     */
+    fun rowDataFor(tree: NestedDocumentTree, itemIds: List<String>): List<NestedAppleRowData> =
+        nestedRowDataFor(tree, itemIds)
 
     fun findItem(tree: NestedDocumentTree, itemId: String): NestedListItem? =
         tree.itemById[itemId]
@@ -851,6 +1287,55 @@ class NestedAppleHelper(
 
     fun close() {
         scope.cancel()
+    }
+}
+
+/**
+ * Precomputed outline-row presentation data bundled for Swift.
+ */
+class NestedAppleRowData internal constructor(
+    val summary: NestedMetricSummary,
+    val summaryRenderKey: String,
+    val visuals: EffectiveRowVisuals,
+    val numberText: String?
+)
+
+internal fun nestedRowDataFor(
+    tree: NestedDocumentTree,
+    itemIds: List<String>
+): List<NestedAppleRowData> {
+    if (itemIds.isEmpty()) return emptyList()
+    val summaries = tree.metricSummaryById
+    return itemIds.map { itemId ->
+        val node = tree.nodeById.getValue(itemId)
+        val item = node.item
+        val summary = summaries[itemId] ?: NestedMetricSummary()
+        val numberingStyle = item.parentId
+            ?.let { tree.nodeById[it]?.item?.numberingStyle }
+            ?: tree.document.numberingStyle
+        val numberText = if (
+            item.block == NestedBlockKind.Outline &&
+            (item.guideDot == null || GuideDot.isNoDot(item.guideDot)) &&
+            numberingStyle != NestedNumberingStyle.None
+        ) {
+            formatNestedNumber(
+                style = numberingStyle,
+                ordinal = node.ordinal,
+                ancestorOrdinals = if (numberingStyle == NestedNumberingStyle.Legal) {
+                    tree.ancestorOrdinals(itemId)
+                } else {
+                    emptyList()
+                }
+            )
+        } else {
+            null
+        }
+        NestedAppleRowData(
+            summary = summary,
+            summaryRenderKey = "${summary.doneTaskCount}|${summary.totalTaskCount}|${summary.trackedMinutes}",
+            visuals = item.resolveVisuals(),
+            numberText = numberText
+        )
     }
 }
 

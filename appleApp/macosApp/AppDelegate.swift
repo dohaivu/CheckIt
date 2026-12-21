@@ -64,6 +64,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         )
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(nestedTimerChanged(_:)),
+            name: .nestedItemTimerChanged,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(openNestedDocument(_:)),
             name: .nestedOpenDocument,
             object: nil
@@ -203,9 +209,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         renderStatus()
     }
 
-    /// Menu-bar status: a running countdown takes over ("12:34 Buy milk"),
-    /// otherwise count + top item text. Hidden when idle and empty.
+    @objc private func nestedTimerChanged(_ notification: Notification) {
+        renderStatus()
+    }
+
+    /// Menu-bar status: a nested item timer takes over ("12:34 Item text"),
+    /// then a Quick Note countdown, otherwise count + top item text.
     private func renderStatus() {
+        if NestedItemTimer.shared.isRunning {
+            let timer = NestedItemTimer.shared
+            setCountdownText(time: timer.timeLabel, text: timer.itemText)
+            return
+        }
         if QuickNoteCountdown.shared.isRunning {
             let countdown = QuickNoteCountdown.shared
             setCountdownText(time: countdown.timeLabel, text: countdown.noteText)
@@ -232,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         let status = NSMutableAttributedString(
             string: "\(time) ",
             attributes: [
-                .foregroundColor: NSColor.controlAccentColor,
+                .foregroundColor: NSColor.labelColor,
                 .font: digits,
             ]
         )

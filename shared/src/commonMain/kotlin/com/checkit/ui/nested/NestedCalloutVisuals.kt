@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -58,16 +57,13 @@ internal fun NestedCalloutHeader(
     iconKey: String?,
     title: String,
     accent: Color,
-    focusAlpha: Float,
     placement: NestedCalloutTitlePlacement,
     modifier: Modifier = Modifier
 ) {
     val headerPadding = Modifier.padding(start = 2.dp)
     when (placement) {
         NestedCalloutTitlePlacement.Eyebrow -> Row(
-            modifier = modifier
-                .then(headerPadding)
-                .alpha(focusAlpha),
+            modifier = modifier.then(headerPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             iconKey?.let { key ->
@@ -90,7 +86,7 @@ internal fun NestedCalloutHeader(
 
         NestedCalloutTitlePlacement.TopTab -> {
             val chipShape = RoundedCornerShape(5.dp)
-            val chipColor = accent.copy(alpha = 0.16f * focusAlpha)
+            val chipColor = accent.copy(alpha = 0.16f)
                 .compositeOver(MaterialTheme.colorScheme.surface)
             Row(
                 modifier = modifier
@@ -101,7 +97,6 @@ internal fun NestedCalloutHeader(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.alpha(focusAlpha),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     iconKey?.let { key ->
@@ -126,9 +121,7 @@ internal fun NestedCalloutHeader(
         }
 
         NestedCalloutTitlePlacement.Inline -> Row(
-            modifier = modifier
-                .then(headerPadding)
-                .alpha(focusAlpha),
+            modifier = modifier.then(headerPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             iconKey?.let { key ->

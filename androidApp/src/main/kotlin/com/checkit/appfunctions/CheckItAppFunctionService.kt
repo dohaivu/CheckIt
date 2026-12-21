@@ -18,7 +18,7 @@ import com.checkit.domain.usecase.ObserveWorkingTasksUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -88,7 +88,7 @@ abstract class BaseCheckItAppFunctionService : AppFunctionService(), KoinCompone
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     suspend fun getTasksForToday(): List<TaskBrief> = withContext(Dispatchers.IO) {
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         observeWorkingTasks(today).first().map { task ->
             TaskBrief(
                 title = task.name,
@@ -108,7 +108,7 @@ abstract class BaseCheckItAppFunctionService : AppFunctionService(), KoinCompone
     suspend fun addJournalNote(
         content: String
     ): String = withContext(Dispatchers.IO) {
-        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         addJournalEntry(
             JournalEntryWriteInput(
                 date = today,

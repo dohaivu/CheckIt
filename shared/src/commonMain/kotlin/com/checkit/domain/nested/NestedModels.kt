@@ -23,8 +23,33 @@ enum class NestedTextStyle {
     Heading,
     Subheading,
     Body,
+    Italic,
+    Caption,
     Monostyled
 }
+
+/**
+ * Presentation shape of one row. Persisted by [name] in Room and sync
+ * payloads; unknown values read back as [Outline].
+ *
+ * [Outline] is the standard guide-dot list row. [Paragraph] and [Quote] are
+ * prose blocks that omit their own guide marker, branch and collapse toggle
+ * (children are still allowed). [Quote] also drops any callout frame and
+ * renders with a leading quote bar and italic, quiet typography.
+ */
+enum class NestedBlockKind {
+    Outline,
+    Paragraph,
+    Quote
+}
+
+/** Quote blocks are pure prose and never keep a callout preset. */
+fun NestedBlockKind.normalizedCallout(callout: NestedCalloutStyle): NestedCalloutStyle =
+    if (this == NestedBlockKind.Quote) NestedCalloutStyle.None else callout
+
+/** Non-outline blocks have no collapse toggle, so they never stay collapsed. */
+fun NestedBlockKind.normalizedCollapsed(collapsed: Boolean): Boolean =
+    collapsed && this == NestedBlockKind.Outline
 
 /**
  * Concrete row colors shared by nested formatting and `=={cN}==` highlight
@@ -475,6 +500,7 @@ data class NestedListItem(
     /** When the item was last checked; null when never checked or unchecked. */
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
+    val block: NestedBlockKind = NestedBlockKind.Outline,
     val textStyle: NestedTextStyle = NestedTextStyle.Body,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
@@ -505,8 +531,9 @@ data class NestedListItem(
      * Emoji or `AppSymbols` key drawn in the row's guide dot instead of the
      * default ring/dot. Null keeps the standard guide. Symbol keys are stored
      * as `sym:<key>` (see [GuideDot]) so both kinds share this single field.
-     * Normalize writes with [sanitizeGuideDot] so a row cannot be used as a
-     * free-text field.
+     * [GuideDot.NoDot] hides the default dot on a leaf row while numbering
+     * still takes precedence. Normalize writes with [sanitizeGuideDot] so a
+     * row cannot be used as a free-text field.
      */
     val guideDot: String? = null,
     /**
@@ -533,6 +560,21 @@ data class NestedListItem(
      * both platforms render the same frame.
      */
     fun resolveVisuals(): EffectiveRowVisuals {
+        // A quote block is a pure typographic blockquote: never draw a callout
+        // card, border or preset wash, even if stale formatting flags remain.
+        if (block == NestedBlockKind.Quote) {
+            return EffectiveRowVisuals(
+                calloutSpec = null,
+                layout = null,
+                titlePlacement = null,
+                shape = NestedBorderShape.Rectangle,
+                borderStyle = NestedBorderStyle.None,
+                borderWidthDp = EffectiveRowVisuals.DEFAULT_BORDER_WIDTH_DP,
+                borderToken = NestedColorToken.Default,
+                bgToken = NestedColorToken.Default,
+                bgAlpha = 0f
+            )
+        }
         val spec = callout.spec()
 
         // A layout override only means something with a callout; defensive
@@ -738,17 +780,28 @@ object GuideDot {
     /** Reserved prefix; emoji strings never contain it. */
     const val SymbolPrefix = "sym:"
 
-    /** Decodes a symbol key, or null when [raw] holds emoji/default or is malformed. */
+    /**
+     * Sentinel for hiding the default leaf dot. Kept in the same persisted
+     * field so old rows and sync payloads need no schema change.
+     */
+    const val NoDot = "no-dot"
+
+    /** True when [raw] selects the hidden-leaf-dot option. */
+    fun isNoDot(raw: String?): Boolean = sanitizeGuideDot(raw) == NoDot
+
+    /** Decodes a symbol key, or null when [raw] holds emoji/default/no-dot or is malformed. */
     fun symbolKey(raw: String?): String? {
         val sanitized = sanitizeGuideDot(raw) ?: return null
         return sanitized.takeIf { it.startsWith(SymbolPrefix) }
             ?.removePrefix(SymbolPrefix)
     }
 
-    /** Decodes an emoji, or null when [raw] holds a symbol/default. */
+    /** Decodes an emoji, or null when [raw] holds a symbol/default/no-dot. */
     fun emoji(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
-        return sanitizeGuideDot(trimmed)?.takeIf { !it.startsWith(SymbolPrefix) }
+        return sanitizeGuideDot(trimmed)?.takeIf {
+            !it.startsWith(SymbolPrefix) && it != NoDot
+        }
     }
 
     /** Storage value for a picked symbol key. */
@@ -768,6 +821,7 @@ object GuideDot {
 fun sanitizeGuideDot(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
+    if (trimmed.equals(GuideDot.NoDot, ignoreCase = true)) return GuideDot.NoDot
     val isSymbol = trimmed.startsWith(GuideDot.SymbolPrefix)
     val decoded = if (isSymbol) trimmed.removePrefix(GuideDot.SymbolPrefix) else trimmed
     if (isSymbol && !decoded.matches(NESTED_GUIDE_DOT_SYMBOL_KEY_REGEX)) return null

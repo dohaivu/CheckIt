@@ -57,7 +57,6 @@ import com.checkit.domain.dailyplan.LeftoverAction
 import com.checkit.ui.components.AppEditorBottomSheet
 import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.MarkdownTextField
-import com.checkit.ui.components.MarkdownVisualTransformation
 import com.checkit.ui.components.RatingBar
 import com.checkit.ui.components.asMarkdownAnnotatedString
 import com.checkit.ui.isOverdue

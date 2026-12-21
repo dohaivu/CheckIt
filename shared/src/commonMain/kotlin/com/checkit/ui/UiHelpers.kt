@@ -2,7 +2,6 @@ package com.checkit.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -25,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -62,7 +60,7 @@ import com.checkit.ui.theme.AppIconColorDefaults.FallbackColor
 import com.checkit.ui.theme.toColor
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -73,15 +71,13 @@ fun Modifier.noRippleClickable(
     enabled: Boolean = true,
     onDoubleClick: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = composed {
-    this.combinedClickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        enabled = enabled,
-        onClick = onClick,
-        onDoubleClick = onDoubleClick
-    )
-}
+): Modifier = combinedClickable(
+    interactionSource = null,
+    indication = null,
+    enabled = enabled,
+    onDoubleClick = onDoubleClick,
+    onClick = onClick
+)
 
 internal fun TaskWorkspaceView.icon(): ImageVector = when (this) {
     TaskWorkspaceView.List -> Icons.AutoMirrored.Filled.ViewList
@@ -300,14 +296,14 @@ fun Int.toClockLabel(): String {
 /** Epoch millis rendered as a local-time clock label ("2:32 PM"). */
 fun Long.toClockLabel(): String {
     val local = Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return (local.hour * 60 + local.minute).toClockLabel()
 }
 
 /** Epoch millis rendered as a local date-time label ("Oct 6, 2026, 2:32 PM"). */
 fun Long.toDateTimeLabel(): String {
     val local = Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return "${local.date.shortMonthName()} ${local.date.day}, ${local.date.year}, ${toClockLabel()}"
 }
 

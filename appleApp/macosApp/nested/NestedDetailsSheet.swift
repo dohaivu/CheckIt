@@ -9,154 +9,268 @@ import Combine
 import Shared
 import SwiftEmojiPicker
 
-// MARK: - Note editor (shared by sheet + inspector)
+/// Shared character budget for item notes and item text editors.
+let nestedTextMaxLength = 5_000
 
-/// Note text editor layout. The parent owns the `text` state and the save
-/// policy: the sheet saves on an explicit button, the inspector saves on
-/// focus loss. `focused` is a plain binding (not `@FocusState`) because the
-/// editor lives in an AppKit `NSViewRepresentable` that reports focus itself;
-/// the inspector observes blur to commit. The Edit/Preview tab renders the
-/// note read-only via `MarkdownBodyView` (shared block parser, real tables).
-struct NestedNoteEditor: View {
+// MARK: - Text editor (shared by sheets + inspector)
+
+/// True when the draft differs from the persisted value, ignoring outer
+/// whitespace so trimming on save does not count as an edit.
+private func nestedTextIsDirty(_ text: String, baseline: String) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let baselineTrimmed = baseline.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed != baselineTrimmed
+}
+
+/// Caps text by UTF-16 code units, matching shared Kotlin `String.length`
+/// and `.take(maxLength)`. Walks grapheme clusters so it never splits a
+/// surrogate pair or combining sequence.
+private func nestedTextLimited(_ value: String, maxLength: Int) -> String {
+    guard maxLength > 0 else { return "" }
+    guard value.utf16.count > maxLength else { return value }
+    var result = ""
+    var used = 0
+    for character in value {
+        let width = character.utf16.count
+        if used + width > maxLength { break }
+        result.append(character)
+        used += width
+    }
+    return result
+}
+
+/// Generic markdown text editor layout used for item notes and item text.
+/// The parent owns the `text` state and the save policy: the sheet saves on
+/// an explicit button, the inspector saves on focus loss. `focused` is a
+/// plain binding (not `@FocusState`) because the editor lives in an AppKit
+/// `NSViewRepresentable` that reports focus itself; the inspector observes
+/// blur to commit. The Edit/Preview toggle renders the text read-only via
+/// `MarkdownBodyView` (shared block parser, real tables).
+struct NestedTextEditor: View {
+    private enum Mode: Equatable {
+        case edit
+        case preview
+    }
+
     @Binding var text: String
-    /// True when `text` differs from the persisted note (drives the hint).
-    var isDirty: Bool = false
+    /// Persisted value used to derive the unsaved-changes hint.
+    var baselineText: String = ""
     @Binding var focused: Bool
+    var placeholder: String = "Write text…"
+    var maxLength: Int = nestedTextMaxLength
+    var startsInPreview: Bool = false
+    /// Opt-in preview shortcut so a sheet and the inspector behind it do not
+    /// register duplicate ⌘⇧P buttons at the same time.
+    var previewShortcut: KeyboardShortcut? = nil
 
-    /// Local mode toggle (resets with the view; not persisted). Starts in the
-    /// read-only preview when `startsInPreview` is set (the inspector) and in
-    /// edit mode otherwise (the note sheet).
-    @State private var showPreview: Bool
+    @State private var mode: Mode
 
     init(
         text: Binding<String>,
-        isDirty: Bool = false,
+        baselineText: String = "",
         focused: Binding<Bool>,
-        startsInPreview: Bool = false
+        startsInPreview: Bool = false,
+        placeholder: String = "Write text…",
+        maxLength: Int = nestedTextMaxLength,
+        previewShortcut: KeyboardShortcut? = nil
     ) {
         self._text = text
-        self.isDirty = isDirty
+        self.baselineText = baselineText
         self._focused = focused
-        self._showPreview = State(initialValue: startsInPreview)
+        self.startsInPreview = startsInPreview
+        self.placeholder = placeholder
+        self.maxLength = maxLength
+        self.previewShortcut = previewShortcut
+        self._mode = State(initialValue: startsInPreview ? .preview : .edit)
+    }
+
+    private var isPreview: Bool { mode == .preview }
+
+    private var limitedTextBinding: Binding<String> {
+        Binding(
+            get: { text },
+            set: { text = nestedTextLimited($0, maxLength: maxLength) }
+        )
+    }
+
+    private var counterColor: Color {
+        let count = text.utf16.count
+        if count >= maxLength { return .red }
+        if maxLength > 0, count >= maxLength * 9 / 10 { return .orange }
+        return .secondary
+    }
+
+    private func setPreview(_ preview: Bool) {
+        let next: Mode = preview ? .preview : .edit
+        guard mode != next else { return }
+        // Editor → preview: the AppKit editor is swapped out without a
+        // `textDidEndEditing` (and a plain macOS button never takes first
+        // responder), so signal blur explicitly for the inspector's
+        // focus-loss commit. Preview → editor: request focus before mount;
+        // MarkdownTextView takes first responder once it is in a window.
+        focused = !preview
+        mode = next
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
-                if showPreview {
+                if isPreview {
                     ScrollView {
-                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("No note yet.")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(6)
-                        } else {
-                            MarkdownBodyView(markdown: text)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(placeholder)
+                                    .font(.body)
+                                    .foregroundStyle(.tertiary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                MarkdownBodyView(markdown: text)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
                     }
+                    .padding(6)
                 } else {
                     MarkdownTextField(
-                        text: $text,
+                        text: limitedTextBinding,
                         focused: $focused,
-                        placeholder: "Write a note…"
+                        placeholder: placeholder
                     )
                     .padding(6)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
                 }
             }
             .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
 
             HStack(spacing: 8) {
-                if isDirty {
+                if nestedTextIsDirty(text, baseline: baselineText) {
                     Text("Unsaved changes")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                // Character budget shown next to the note; shared by the sheet
-                // and the inspector, which display the same note.
-                Text("\(text.count)/5,000")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button {
-                    if showPreview {
-                        // Preview → editor: focus once the AppKit editor is
-                        // mounted (it needs a window to take first responder),
-                        // so the user can keep typing without an extra click.
-                        DispatchQueue.main.async { focused = true }
-                    } else {
-                        // Editor → preview: leaving edit mode swaps the AppKit
-                        // editor out without a `textDidEndEditing`, and a plain
-                        // macOS button never takes first responder. Signal blur
-                        // explicitly so the owner's focus-loss commit still runs
-                        // (the inspector saves there).
-                        focused = false
-                    }
-                    showPreview.toggle()
-                } label: {
-                    Text("Preview")
-                        .font(.caption)
-                        .foregroundStyle(showPreview ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut("p", modifiers: [.command, .shift])
-                .accessibilityLabel(showPreview ? "Show editor" : "Preview note")
-                .help(showPreview ? "Back to editing (⌘⇧P)" : "Preview note formatting (⌘⇧P)")
+                // UTF-16 count matches shared Kotlin String.length / .take.
+                Text("\(text.utf16.count)/\(maxLength.formatted())")
+                    .font(.caption).foregroundStyle(counterColor)
+                NestedTextPreviewToggle(
+                    isPreview: isPreview,
+                    shortcut: previewShortcut,
+                    onToggle: { setPreview(!isPreview) }
+                )
             }
+        }
+        .onChange(of: startsInPreview) { _, newValue in
+            setPreview(newValue)
         }
     }
 }
 
-// MARK: - Note sheet
+/// Small edit/preview switcher with an opt-in keyboard shortcut.
+private struct NestedTextPreviewToggle: View {
+    let isPreview: Bool
+    let shortcut: KeyboardShortcut?
+    let onToggle: () -> Void
 
-struct NestedNoteSheet: View {
-    @ObservedObject var state: NestedEditorState
-    let item: NestedListItem
-    /// ⌃N opens the sheet in read-only preview instead of the editor.
+    var body: some View {
+        if let shortcut {
+            button.keyboardShortcut(shortcut)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button(action: onToggle) {
+            Text(isPreview ? "Edit" : "Preview")
+                .font(.caption)
+                .foregroundStyle(isPreview ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPreview ? "Show editor" : "Preview text")
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        let suffix = shortcut == nil ? "" : " (⌘⇧P)"
+        return isPreview ? "Back to editing\(suffix)" : "Preview formatting\(suffix)"
+    }
+}
+
+// MARK: - Text sheet
+
+/// Shared markdown editor sheet for item notes and item text. The parent
+/// supplies the title/copy and owns the save policy via `onSave`.
+struct NestedTextSheet: View {
+    let title: String
+    let initialText: String
+    var placeholder: String = "Write text…"
+    var maxLength: Int = nestedTextMaxLength
+    /// ⌃N opens the note sheet in read-only preview instead of the editor.
     var startsInPreview: Bool = false
+    /// Notes may be cleared; item text must not be blank.
+    var allowBlank: Bool = true
+    let onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text: String = ""
     @State private var focused = false
+    @State private var showDiscardConfirm = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Note").font(.headline)
-            NestedNoteEditor(
+            Text(title).font(.headline)
+            NestedTextEditor(
                 text: $text,
-                isDirty: isDirty,
+                baselineText: initialText,
                 focused: $focused,
-                startsInPreview: startsInPreview
+                startsInPreview: startsInPreview,
+                placeholder: placeholder,
+                maxLength: maxLength,
+                previewShortcut: KeyboardShortcut("p", modifiers: [.command, .shift])
             )
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    if isDirty {
+                        showDiscardConfirm = true
+                    } else {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    state.saveNote(id: item.id, text: text)
+                    onSave(text)
                     dismiss()
-                }.keyboardShortcut(.defaultAction)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!allowBlank && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding()
         .frame(minWidth: 900, idealWidth: 1120, maxWidth: .infinity, minHeight: 560, idealHeight: 760, maxHeight: .infinity)
+        .alert("Discard changes?", isPresented: $showDiscardConfirm) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Your changes will be lost.")
+        }
+        .interactiveDismissDisabled(isDirty)
         .onAppear {
-            text = item.note ?? ""
-            // Focus once the sheet's window exists: the AppKit editor can only
-            // take first responder once it is in a window, and the user should
-            // be able to start typing immediately. Preview mode is read-only,
-            // so it never grabs focus.
+            text = initialText
+            // MarkdownTextView takes first responder when it mounts in a
+            // window and this binding is true. Preview mode is read-only, so
+            // it never grabs focus.
             if !startsInPreview {
-                DispatchQueue.main.async { focused = true }
+                focused = true
             }
         }
     }
 
-    /// True when the draft differs from the persisted note (drives the hint and
-    /// the Save button's enabled state).
+    /// True when the draft differs from the persisted value (drives the hint
+    /// and the discard confirmation).
     private var isDirty: Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseline = (item.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed != baseline
+        nestedTextIsDirty(text, baseline: initialText)
     }
 }
 
@@ -297,7 +411,7 @@ final class NestedDetailsDraft: ObservableObject {
 /// form backs both the sheet and the inspector.
 struct NestedDetailsForm: View {
     @ObservedObject var draft: NestedDetailsDraft
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
 
     var body: some View {
@@ -305,7 +419,7 @@ struct NestedDetailsForm: View {
         let children = node?.children ?? []
         let isLeaf = children.isEmpty
         let directChildCount = children.count
-        let totalChildCount = totalDescendants(of: node)
+        let totalChildCount = state.descendantCount(for: item.id)
         let summary = state.summary(for: item.id)
         let doneTaskCount = summary?.doneTaskCount ?? 0
         let totalTaskCount = summary?.totalTaskCount ?? 0
@@ -480,13 +594,6 @@ struct NestedDetailsForm: View {
         .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private func totalDescendants(of node: NestedItemNode?) -> Int {
-        guard let node else { return 0 }
-        var count = node.children.count
-        for child in node.children { count += totalDescendants(of: child) }
-        return count
-    }
-
     @ViewBuilder
     private func unitPicker(for metric: Binding<NestedMetricDraft>) -> some View {
         Picker("", selection: Binding(
@@ -510,7 +617,7 @@ struct NestedDetailsForm: View {
 // MARK: - Details sheet
 
 struct NestedDetailsSheet: View {
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
     @Environment(\.dismiss) private var dismiss
     @StateObject private var draft = NestedDetailsDraft()
@@ -544,7 +651,7 @@ struct NestedDetailsSheet: View {
 // MARK: - Formatting bar (selected row)
 
 struct NestedFormattingBar: View {
-    @ObservedObject var state: NestedEditorState
+    let state: NestedEditorState
     let item: NestedListItem
 
     @State private var showDates = false
@@ -561,7 +668,12 @@ struct NestedFormattingBar: View {
     @State private var showColorPicker = false
 
     /// Menu order for text styles (largest first, monostyled last).
-    private let textStyles: [NestedTextStyle] = [.title, .heading, .subheading, .body, .monostyled]
+    private let textStyles: [NestedTextStyle] = [
+        .title, .heading, .subheading, .body, .italic, .caption, .monostyled
+    ]
+
+    /// Row block shapes in picker order.
+    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote]
 
     /// Filled-flag tint from the shared TaskPriority palette (None → secondary).
     private func priorityTint(_ priority: TaskPriority) -> Color {
@@ -606,7 +718,8 @@ struct NestedFormattingBar: View {
             } label: {
                 NestedMenuTrigger(
                     symbol: "textformat.size",
-                    tint: item.textStyle == NestedTextStyle.body ? .secondary : .accentColor
+                    tint: (item.textStyle == NestedTextStyle.body && item.block == NestedBlockKind.outline)
+                        ? .secondary : .accentColor
                 )
             }
             .buttonStyle(.borderless)
@@ -616,14 +729,13 @@ struct NestedFormattingBar: View {
                 NestedTextStylePickerView(
                     item: item,
                     hasChildren: hasChildren,
+                    blocks: blocks,
                     textStyles: textStyles,
+                    onBlock: { block in
+                        state.updateBlock(id: item.id, block: block)
+                    },
                     onStyle: { style in
-                        state.updateFormatting(
-                            id: item.id,
-                            style: style,
-                            textColor: item.textColor,
-                            background: item.backgroundColor
-                        )
+                        state.updateTextStyle(id: item.id, style: style)
                     },
                     onToggleCheckbox: {
                         state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
@@ -653,10 +765,10 @@ struct NestedFormattingBar: View {
                 NestedColorPickerView(
                     item: item,
                     onTextColor: { color in
-                        state.updateFormatting(id: item.id, style: item.textStyle, textColor: color, background: item.backgroundColor)
+                        state.updateTextColor(id: item.id, color: color)
                     },
                     onBackgroundColor: { color in
-                        state.updateFormatting(id: item.id, style: item.textStyle, textColor: item.textColor, background: color)
+                        state.updateBackgroundColor(id: item.id, color: color)
                     }
                 )
             }
@@ -676,9 +788,13 @@ struct NestedFormattingBar: View {
             .accessibilityLabel("Border")
             .help("Border")
             .popover(isPresented: $showBorderPicker, arrowEdge: .bottom) {
-                NestedBorderPickerView(item: item, onChange: { shape, style, color, width in
-                    state.updateBorder(id: item.id, shape: shape, style: style, color: color, width: width)
-                })
+                NestedBorderPickerView(
+                    item: item,
+                    onShape: { state.updateBorderShape(id: item.id, shape: $0) },
+                    onStyle: { state.updateBorderStyle(id: item.id, style: $0) },
+                    onWidth: { state.updateBorderWidth(id: item.id, width: $0) },
+                    onColor: { state.updateBorderColor(id: item.id, color: $0) }
+                )
             }
             // Callout: a visual frame that owns the row's card and can carry
             // a custom title (defaults to the style name). Side-by-side
@@ -700,12 +816,7 @@ struct NestedFormattingBar: View {
                 NestedCalloutPickerView(
                     item: item,
                     onCallout: { style in
-                        state.updateCallout(
-                            id: item.id,
-                            style: style,
-                            title: style == NestedCalloutStyle.none ? nil : item.calloutTitle,
-                            icon: style == NestedCalloutStyle.none ? nil : item.calloutIcon
-                        )
+                        state.updateCalloutStyle(id: item.id, style: style)
                     },
                     onLayout: { layout in
                         state.updateCalloutLayout(id: item.id, layout: layout)
@@ -726,7 +837,9 @@ struct NestedFormattingBar: View {
                 showGuidePicker.toggle()
             } label: {
                 NestedMenuTrigger(
-                    symbol: GuideDot.shared.symbolKey(raw: item.guideDot).map { appSymbol($0) } ?? "smallcircle.filled.circle",
+                    symbol: GuideDot.shared.isNoDot(raw: item.guideDot)
+                        ? "nosign"
+                        : GuideDot.shared.symbolKey(raw: item.guideDot).map { appSymbol($0) } ?? "smallcircle.filled.circle",
                     emoji: GuideDot.shared.emoji(raw: item.guideDot),
                     tint: {
                         if let color = item.guideDotColor {
@@ -831,11 +944,7 @@ struct NestedFormattingBar: View {
                     tags: state.availableTags,
                     selectedTagIds: Set(item.tags.map(\.id)),
                     onToggle: { tagId in
-                        var next = Set(item.tags.map(\.id))
-                        if !next.insert(tagId).inserted {
-                            next.remove(tagId)
-                        }
-                        state.setTags(id: item.id, tagIds: Array(next))
+                        state.toggleTag(id: item.id, tagId: tagId)
                     }
                 )
             }
@@ -863,6 +972,13 @@ struct NestedFormattingBar: View {
                         showDates = false
                     }
                 )
+            }
+            // Item text
+            barBtn(
+                "pencil",
+                help: "Edit text (E)"
+            ) {
+                state.showItemTextSheet = true
             }
             // Note
             barBtn(
@@ -895,11 +1011,11 @@ struct NestedFormattingBar: View {
                 defaultTitle: item.callout.displayName(),
                 defaultIconKey: item.callout.spec()?.iconKey ?? "info",
                 onSave: { title, icon in
-                    state.updateCallout(id: item.id, style: item.callout, title: title, icon: icon)
+                    state.updateCalloutTitle(id: item.id, title: title, icon: icon)
                     showCalloutTitle = false
                 },
                 onUseDefault: {
-                    state.updateCallout(id: item.id, style: item.callout, title: nil, icon: nil)
+                    state.updateCalloutTitle(id: item.id, title: nil, icon: nil)
                     showCalloutTitle = false
                 },
                 onCancel: { showCalloutTitle = false }
@@ -1192,37 +1308,40 @@ struct NestedColorSwatchGrid: View {
 /// be tuned in one pass; clicking outside dismisses.
 struct NestedBorderPickerView: View {
     let item: NestedListItem
-    let onChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Void
+    let onShape: (NestedBorderShape) -> Void
+    let onStyle: (NestedBorderStyle) -> Void
+    let onWidth: (NestedBorderWidth?) -> Void
+    let onColor: (NestedColorToken) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             NestedPickerColumn(title: "Style") {
                 ForEach(NestedBorderStyle.entries, id: \.self) { s in
                     NestedPickerRow(title: s.displayName(), selected: s == item.borderStyle) {
-                        onChange(item.borderShape, s, item.borderColor, item.borderWidth)
+                        onStyle(s)
                     }
                 }
             }
             NestedPickerColumn(title: "Width") {
                 NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
-                    onChange(item.borderShape, item.borderStyle, item.borderColor, nil)
+                    onWidth(nil)
                 }
                 ForEach(NestedBorderWidth.entries, id: \.self) { w in
                     NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
-                        onChange(item.borderShape, item.borderStyle, item.borderColor, w)
+                        onWidth(w)
                     }
                 }
             }
             NestedPickerColumn(title: "Shape", width: 100) {
                 ForEach(NestedBorderShape.entries, id: \.self) { s in
                     NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
-                        onChange(s, item.borderStyle, item.borderColor, item.borderWidth)
+                        onShape(s)
                     }
                 }
             }
             NestedPickerColumn(title: "Color") {
                 NestedColorSwatchGrid(selected: item.borderColor) { t in
-                    onChange(item.borderShape, item.borderStyle, t, item.borderWidth)
+                    onColor(t)
                 }
             }
         }
@@ -1300,6 +1419,9 @@ struct NestedGuidePickerView: View {
             NestedPickerColumn(title: "Dot") {
                 NestedPickerRow(title: "Default dot", selected: item.guideDot == nil) {
                     onGuideDot(nil)
+                }
+                NestedPickerRow(title: "No leaf dot", selected: GuideDot.shared.isNoDot(raw: item.guideDot)) {
+                    onGuideDot(GuideDot.shared.NoDot)
                 }
                 NestedPickerRow(title: GuideDot.shared.emoji(raw: item.guideDot) == nil ? "Choose emoji…" : "Change emoji…", selected: GuideDot.shared.emoji(raw: item.guideDot) != nil) {
                     onShowEmojiPicker()
@@ -1411,7 +1533,9 @@ struct NestedColorPickerView: View {
 struct NestedTextStylePickerView: View {
     let item: NestedListItem
     let hasChildren: Bool
+    let blocks: [NestedBlockKind]
     let textStyles: [NestedTextStyle]
+    let onBlock: (NestedBlockKind) -> Void
     let onStyle: (NestedTextStyle) -> Void
     let onToggleCheckbox: () -> Void
     let onAddChildCheckboxes: () -> Void
@@ -1422,6 +1546,14 @@ struct NestedTextStylePickerView: View {
             ForEach(textStyles, id: \.self) { style in
                 NestedPickerRow(title: style.name, selected: style == item.textStyle) {
                     onStyle(style)
+                }
+            }
+            Divider()
+                .padding(.vertical, 4)
+            NestedPickerHeader(title: "Block")
+            ForEach(blocks, id: \.self) { block in
+                NestedPickerRow(title: block.name, selected: block == item.block) {
+                    onBlock(block)
                 }
             }
             Divider()

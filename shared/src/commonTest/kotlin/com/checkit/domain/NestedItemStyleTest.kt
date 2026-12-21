@@ -1,5 +1,6 @@
 package com.checkit.domain
 
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -37,6 +38,7 @@ class NestedItemStyleTest {
         label = label,
         checkboxEnabled = checkboxEnabled,
         checked = checked,
+        block = NestedBlockKind.Paragraph,
         textStyle = NestedTextStyle.Heading,
         textColor = NestedColorToken.Green,
         backgroundColor = NestedColorToken.Yellow,
@@ -59,6 +61,7 @@ class NestedItemStyleTest {
     fun snapshotCopiesEveryVisualField() {
         val style = item().toNestedItemStyle()
 
+        assertEquals(NestedBlockKind.Paragraph, style.block)
         assertEquals(NestedTextStyle.Heading, style.textStyle)
         assertEquals(NestedColorToken.Green, style.textColor)
         assertEquals(NestedColorToken.Yellow, style.backgroundColor)
@@ -90,6 +93,7 @@ class NestedItemStyleTest {
         val plain = NestedListItem(documentId = "doc-1", position = 0, text = "Plain", createdAtMillis = 0L, updatedAtMillis = 0L)
 
         assertEquals(NestedItemStyle.Default, plain.toNestedItemStyle())
+        assertEquals(NestedBlockKind.Outline, NestedItemStyle.Default.block)
         assertEquals(NestedTextStyle.Body, NestedItemStyle.Default.textStyle)
         assertEquals(NestedColorToken.Default, NestedItemStyle.Default.backgroundColor)
         assertEquals(NestedCalloutStyle.None, NestedItemStyle.Default.callout)

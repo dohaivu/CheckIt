@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.DropdownMenu
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.nested.GuideDot
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -67,12 +69,15 @@ import com.checkit.ui.theme.AppSymbols
 internal fun NestedTypographyMenu(
     item: NestedListItem,
     hasChildren: Boolean,
+    onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isActive = item.textStyle != NestedTextStyle.Body || item.checkboxEnabled
+    val isActive = item.block != NestedBlockKind.Outline ||
+        item.textStyle != NestedTextStyle.Body ||
+        item.checkboxEnabled
     Box {
         FormattingMenuTrigger(
             icon = Icons.Default.FormatSize,
@@ -88,6 +93,20 @@ internal fun NestedTypographyMenu(
                     onClick = {
                         expanded = false
                         onFormattingChange(style, item.textColor, item.backgroundColor)
+                    }
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+            MenuSectionHeader("Block")
+            NestedBlockKind.entries.forEach { block ->
+                NestedMenuItem(
+                    label = block.name,
+                    modifier = selectedRowModifier(block == item.block),
+                    onClick = {
+                        expanded = false
+                        onBlockChange(block)
                     }
                 )
             }
@@ -510,12 +529,19 @@ internal fun GuideMenu(
     val guideTint = guideDotColor?.let { nestedColor(it) } ?: subtleInactiveColor
     val emoji = GuideDot.emoji(guideDot)
     val symbolKey = GuideDot.symbolKey(guideDot)
+    val noDot = GuideDot.isNoDot(guideDot)
     Box {
         IconButton(
             onClick = { expanded = true },
             modifier = Modifier.size(32.dp)
         ) {
             when {
+                noDot -> Icon(
+                    imageVector = Icons.Default.RemoveCircle,
+                    contentDescription = "Guide dot and color",
+                    tint = guideTint,
+                    modifier = Modifier.size(18.dp)
+                )
                 symbolKey != null -> Icon(
                     imageVector = AppSymbols.materialIcon(symbolKey),
                     contentDescription = "Guide dot and color",
@@ -553,6 +579,13 @@ internal fun GuideMenu(
                     ) {
                         expanded = false
                         onDotChange(null)
+                    }
+                    SelectableChip(
+                        label = "No leaf dot",
+                        selected = noDot
+                    ) {
+                        expanded = false
+                        onDotChange(GuideDot.NoDot)
                     }
                     SelectableChip(
                         label = if (emoji == null) "Choose emoji…" else "Change emoji…",

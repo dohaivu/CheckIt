@@ -3,6 +3,7 @@ package com.checkit.domain.reflect
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 /**
@@ -78,8 +79,8 @@ fun Period.isBroaderThan(other: Period): Boolean = this.ordinal < other.ordinal
 fun Period.startOf(anchorDate: LocalDate): LocalDate = when (this) {
     Period.Day -> anchorDate
     Period.Week -> anchorDate.minus(anchorDate.dayOfWeek.ordinal, DateTimeUnit.DAY)
-    Period.Month -> LocalDate(anchorDate.year, anchorDate.monthNumber, 1)
-    Period.Quarter -> LocalDate(anchorDate.year, ((anchorDate.monthNumber - 1) / 3) * 3 + 1, 1)
+    Period.Month -> LocalDate(anchorDate.year, anchorDate.month, 1)
+    Period.Quarter -> LocalDate(anchorDate.year, ((anchorDate.month.number - 1) / 3) * 3 + 1, 1)
     Period.Year -> LocalDate(anchorDate.year, 1, 1)
 }
 

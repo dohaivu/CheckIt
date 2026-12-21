@@ -2,6 +2,7 @@ package com.checkit.domain.usecase
 
 import com.checkit.data.CheckItRepository
 import com.checkit.domain.MetricItem
+import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
@@ -25,6 +26,14 @@ import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.captureNestedSubtree
 import com.checkit.domain.nested.earliestDateEpochDay
 import com.checkit.domain.nested.planNestedItemDuplicate
+import com.checkit.domain.nested.planNestedItemsDuplicate
+import com.checkit.domain.nested.sortNestedChildren
+import com.checkit.domain.nested.indentNestedItems
+import com.checkit.domain.nested.outdentNestedItems
+import com.checkit.domain.nested.moveNestedItemsBy
+import com.checkit.domain.nested.moveNestedItemsToEdge
+import com.checkit.domain.nested.moveNestedItemsUnder
+import com.checkit.domain.nested.normalizeNestedSelectionIds
 import com.checkit.domain.nested.planNestedPastedItems
 import com.checkit.domain.nested.planNestedSubtreePaste
 import com.checkit.domain.nested.toNestedItemStyle
@@ -161,8 +170,16 @@ class PasteNestedSubtreeUseCase(
         parentId: String?,
         currentItems: List<NestedListItem>,
         dateOffsetDays: Int = 0
-    ): Int {
-        val clip = clipboard.clip.value ?: return 0
+    ): Int = insert(documentId, parentId, currentItems, dateOffsetDays).size
+
+    /** Inserts the clipboard and returns all inserted rows in pre-order. */
+    suspend fun insert(
+        documentId: String,
+        parentId: String?,
+        currentItems: List<NestedListItem>,
+        dateOffsetDays: Int = 0
+    ): List<NestedListItem> {
+        val clip = clipboard.clip.value ?: return emptyList()
         val startPosition = currentItems
             .filter { it.parentId == parentId }
             .maxOfOrNull { it.position }
@@ -177,9 +194,9 @@ class PasteNestedSubtreeUseCase(
             newId = { Uuid.random().toString() },
             dateOffsetDays = dateOffsetDays
         )
-        if (items.isEmpty()) return 0
+        if (items.isEmpty()) return emptyList()
         repository.addNestedSubtree(documentId, items)
-        return items.size
+        return items
     }
 }
 
@@ -243,8 +260,16 @@ class InsertNestedOutlineUseCase(
         parentId: String?,
         rows: List<NestedPastedItem>,
         currentItems: List<NestedListItem>
-    ): Int {
-        if (rows.isEmpty()) return 0
+    ): Int = insert(documentId, parentId, rows, currentItems).size
+
+    /** Inserts parsed rows and returns them in pre-order. */
+    suspend fun insert(
+        documentId: String,
+        parentId: String?,
+        rows: List<NestedPastedItem>,
+        currentItems: List<NestedListItem>
+    ): List<NestedListItem> {
+        if (rows.isEmpty()) return emptyList()
         val startPosition = currentItems
             .filter { it.parentId == parentId }
             .maxOfOrNull { it.position }
@@ -258,9 +283,9 @@ class InsertNestedOutlineUseCase(
             nowMillis = Clock.System.now().toEpochMilliseconds(),
             newId = { Uuid.random().toString() }
         )
-        if (items.isEmpty()) return 0
+        if (items.isEmpty()) return emptyList()
         repository.addNestedSubtree(documentId, items)
-        return items.size
+        return items
     }
 }
 
@@ -326,6 +351,31 @@ class DuplicateNestedItemUseCase(
         repository.addNestedSubtree(duplicate.documentId, listOf(duplicate))
         return duplicate.id
     }
+
+    /** Duplicates each selected subtree root as its next sibling in one pass. */
+    suspend fun duplicateMany(
+        items: List<NestedListItem>,
+        itemIds: Collection<String>,
+        dateOffsetDays: Int = 0,
+        clearDates: Boolean = false,
+        documentId: String? = null
+    ): List<String> {
+        val plan = planNestedItemsDuplicate(
+            items = items,
+            selectedIds = itemIds.toList(),
+            newId = { Uuid.random().toString() },
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+            dateOffsetDays = dateOffsetDays,
+            clearDates = clearDates
+        )
+        if (plan.duplicates.isEmpty()) return emptyList()
+        if (plan.moves.isNotEmpty()) repository.moveNestedItems(plan.moves)
+        repository.addNestedSubtree(
+            documentId ?: plan.duplicates.first().documentId,
+            plan.duplicates
+        )
+        return plan.duplicates.map { it.id }
+    }
 }
 
 class UpdateNestedItemTextUseCase(
@@ -350,6 +400,13 @@ class UpdateNestedItemLabelUseCase(
 ) {
     suspend operator fun invoke(itemId: String, label: String?) =
         repository.updateNestedItemLabel(itemId, label)
+}
+
+class UpdateNestedItemBlockUseCase(
+    private val repository: CheckItRepository
+) {
+    suspend operator fun invoke(itemId: String, block: NestedBlockKind) =
+        repository.updateNestedItemBlock(itemId, block)
 }
 
 class UpdateNestedItemFormattingUseCase(
@@ -473,6 +530,9 @@ class UpdateNestedItemMetricSettingsUseCase(
     ) = repository.updateNestedItemMetricSettings(
         itemId, actualMinutes, metricRollupPolicy, showTrackedMinutes
     )
+
+    suspend fun addActualMinutes(itemId: String, deltaMinutes: Int) =
+        repository.addNestedItemActualMinutes(itemId, deltaMinutes)
 }
 
 class ReplaceNestedManualMetricsUseCase(
@@ -570,6 +630,95 @@ fun collapsibleIdsInScopes(
     return out.toList()
 }
 
+/**
+ * Relative depths for items within [scopeRootIds] (scope roots are depth 0).
+ * Empty scopes mean the whole document, with roots/orphans at depth 0.
+ */
+private fun relativeDepthsInScopes(
+    items: List<NestedListItem>,
+    scopeRootIds: List<String>
+): Map<String, Int> {
+    if (items.isEmpty()) return emptyMap()
+    val byId = items.associateBy { it.id }
+    val childrenByParent = items.groupBy { it.parentId }
+    val depths = LinkedHashMap<String, Int>()
+    val queue = ArrayDeque<String>()
+
+    fun drain() {
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            val depth = depths[id] ?: 0
+            childrenByParent[id].orEmpty().forEach { child ->
+                if (child.id !in depths) {
+                    depths[child.id] = depth + 1
+                    queue.addLast(child.id)
+                }
+            }
+        }
+    }
+
+    if (scopeRootIds.isNotEmpty()) {
+        scopeRootIds.forEach { id ->
+            if (id in byId && id !in depths) {
+                depths[id] = 0
+                queue.addLast(id)
+            }
+        }
+        drain()
+    } else {
+        items.filter { it.parentId == null || it.parentId !in byId }.forEach { item ->
+            if (item.id !in depths) {
+                depths[item.id] = 0
+                queue.addLast(item.id)
+            }
+        }
+        drain()
+        // Orphans/cycles not reachable from normal roots still participate.
+        for (item in items) {
+            if (item.id !in depths) {
+                depths[item.id] = 0
+                queue.addLast(item.id)
+                drain()
+            }
+        }
+    }
+    return depths
+}
+
+/**
+ * Ids whose collapsed state must change for expand/collapse to [level].
+ *
+ * Levels count from 1 at scope roots. Expand-to-level ensures rows through
+ * [level] are visible by expanding non-leaf parents above it (deeper open
+ * state is preserved). Collapse-to-level expands ancestors above [level] and
+ * collapses non-leaf parents at [level] and deeper.
+ */
+fun collapsibleIdsInScopesToLevel(
+    items: List<NestedListItem>,
+    scopeRootIds: List<String>,
+    level: Int,
+    collapsed: Boolean
+): List<String> {
+    if (items.isEmpty() || level < 1) return emptyList()
+    val depths = relativeDepthsInScopes(items, scopeRootIds)
+    if (depths.isEmpty()) return emptyList()
+    val childrenByParent = items.groupBy { it.parentId }
+    val out = ArrayList<String>()
+    for (item in items) {
+        val depth = depths[item.id] ?: continue
+        if (childrenByParent[item.id].orEmpty().isEmpty()) continue
+        val targetCollapsed: Boolean
+        if (collapsed) {
+            targetCollapsed = depth >= level - 1
+        } else {
+            if (depth >= level - 1) continue
+            targetCollapsed = false
+        }
+        if (item.collapsed != targetCollapsed) out.add(item.id)
+    }
+    return out
+}
+
 class SetNestedItemsCollapsedUseCase(
     private val repository: CheckItRepository
 ) {
@@ -581,6 +730,28 @@ class SetNestedItemsCollapsedUseCase(
         val ids = collapsibleIdsInScopes(items, scopeRootIds, collapsed)
         if (ids.isEmpty()) return
         repository.setNestedItemsCollapsed(ids, collapsed)
+    }
+
+    /** Expands non-leaf parents above [level] without collapsing deeper rows. */
+    suspend fun expandToLevel(
+        items: List<NestedListItem>,
+        scopeRootIds: List<String>,
+        level: Int
+    ) {
+        val ids = collapsibleIdsInScopesToLevel(items, scopeRootIds, level, collapsed = false)
+        if (ids.isEmpty()) return
+        repository.setNestedItemsCollapsed(ids, false)
+    }
+
+    /** Expands ancestors above [level] and collapses levels [level]+. */
+    suspend fun collapseToLevel(
+        items: List<NestedListItem>,
+        scopeRootIds: List<String>,
+        level: Int
+    ) {
+        val ids = collapsibleIdsInScopesToLevel(items, scopeRootIds, level, collapsed = true)
+        if (ids.isEmpty()) return
+        repository.setNestedItemsCollapsed(ids, true)
     }
 
     /**
@@ -605,55 +776,44 @@ class MoveNestedItemsUseCase(
         repository.moveNestedItems(moves)
 
     /** Indents [itemId] under its previous sibling. No-op if first in group. */
-    fun indent(items: List<NestedListItem>, itemId: String): List<NestedItemMove> {
-        val item = items.firstOrNull { it.id == itemId } ?: return emptyList()
-        val siblings = siblingsOf(items, item.parentId)
-        val index = siblings.indexOfFirst { it.id == itemId }
-        if (index <= 0) return emptyList()
-        val newParent = siblings[index - 1]
-        val targetSiblings = siblingsOf(items, newParent.id) + item
-        // Keep both groups contiguous. This matters after repeated indent/outdent
-        // operations and makes subsequent moves deterministic.
-        val sourceMoves = renormalizeGroup(siblings.filterNot { it.id == item.id }, item.parentId)
-        return sourceMoves + renormalizeGroup(targetSiblings, newParent.id)
-    }
+    fun indent(items: List<NestedListItem>, itemId: String): List<NestedItemMove> =
+        indentNestedItems(items, listOf(itemId))
 
     /** Outdents [itemId] to sit right after its parent. No-op if it has none. */
-    fun outdent(items: List<NestedListItem>, itemId: String): List<NestedItemMove> {
-        val item = items.firstOrNull { it.id == itemId } ?: return emptyList()
-        val parent = items.firstOrNull { it.id == item.parentId } ?: return emptyList()
-        val siblings = siblingsOf(items, parent.parentId)
-        val parentIndex = siblings.indexOfFirst { it.id == parent.id }
-        if (parentIndex < 0) return emptyList()
-        val sourceSiblings = siblingsOf(items, item.parentId).filterNot { it.id == item.id }
-        val targetSiblings = siblings.toMutableList().apply { add(parentIndex + 1, item) }
-        return renormalizeGroup(sourceSiblings, item.parentId) +
-            renormalizeGroup(targetSiblings, parent.parentId)
-    }
+    fun outdent(items: List<NestedListItem>, itemId: String): List<NestedItemMove> =
+        outdentNestedItems(items, listOf(itemId))
 
     /** Moves [itemId] one slot up within its siblings. No-op if already first. */
-    fun moveUp(items: List<NestedListItem>, itemId: String): List<NestedItemMove> {
-        val item = items.firstOrNull { it.id == itemId } ?: return emptyList()
-        val siblings = siblingsOf(items, item.parentId)
-        val index = siblings.indexOfFirst { it.id == itemId }
-        if (index <= 0) return emptyList()
-        val reordered = siblings.toMutableList().apply {
-            add(index - 1, removeAt(index))
-        }
-        return renormalizeGroup(reordered, item.parentId)
-    }
+    fun moveUp(items: List<NestedListItem>, itemId: String): List<NestedItemMove> =
+        moveNestedItemsBy(items, listOf(itemId), -1)
 
     /** Moves [itemId] one slot down within its siblings. No-op if already last. */
-    fun moveDown(items: List<NestedListItem>, itemId: String): List<NestedItemMove> {
-        val item = items.firstOrNull { it.id == itemId } ?: return emptyList()
-        val siblings = siblingsOf(items, item.parentId)
-        val index = siblings.indexOfFirst { it.id == itemId }
-        if (index < 0 || index >= siblings.lastIndex) return emptyList()
-        val reordered = siblings.toMutableList().apply {
-            add(index + 1, removeAt(index))
-        }
-        return renormalizeGroup(reordered, item.parentId)
-    }
+    fun moveDown(items: List<NestedListItem>, itemId: String): List<NestedItemMove> =
+        moveNestedItemsBy(items, listOf(itemId), 1)
+
+    fun indentMany(items: List<NestedListItem>, itemIds: Collection<String>): List<NestedItemMove> =
+        indentNestedItems(items, itemIds.toList())
+
+    fun outdentMany(items: List<NestedListItem>, itemIds: Collection<String>): List<NestedItemMove> =
+        outdentNestedItems(items, itemIds.toList())
+
+    fun moveManyBy(
+        items: List<NestedListItem>,
+        itemIds: Collection<String>,
+        delta: Int
+    ): List<NestedItemMove> = moveNestedItemsBy(items, itemIds.toList(), delta)
+
+    fun moveManyToEdge(
+        items: List<NestedListItem>,
+        itemIds: Collection<String>,
+        first: Boolean
+    ): List<NestedItemMove> = moveNestedItemsToEdge(items, itemIds.toList(), first)
+
+    fun moveManyUnder(
+        items: List<NestedListItem>,
+        itemIds: Collection<String>,
+        destinationId: String
+    ): List<NestedItemMove> = moveNestedItemsUnder(items, itemIds.toList(), destinationId)
 
     /**
      * Sorts the children of [parentId] by [order] and renormalizes the group
@@ -665,18 +825,7 @@ class MoveNestedItemsUseCase(
         items: List<NestedListItem>,
         parentId: String?,
         order: NestedSortOrder
-    ): List<NestedItemMove> {
-        val siblings = siblingsOf(items, parentId)
-        if (siblings.size < 2) return emptyList()
-        val comparator = when (order) {
-            NestedSortOrder.NameAsc -> compareBy<NestedListItem> { it.text.lowercase() }
-            NestedSortOrder.AddedDesc -> compareByDescending<NestedListItem> { it.createdAtMillis }
-            NestedSortOrder.CompletedDesc -> compareByDescending<NestedListItem> { it.completedAtMillis ?: Long.MIN_VALUE }
-            NestedSortOrder.UncheckedFirst -> compareBy<NestedListItem> { it.checked }
-            NestedSortOrder.PriorityDesc -> compareBy<NestedListItem> { it.priority.sortRank() }
-        }.thenBy { it.position }.thenBy { it.id }
-        return renormalizeGroup(siblings.sortedWith(comparator), parentId)
-    }
+    ): List<NestedItemMove> = sortNestedChildren(items, parentId, order.name)
 
     /**
      * Moves [itemId] to become the last child of [destinationId]. Empty when
@@ -754,6 +903,9 @@ class DeleteNestedItemsUseCase(
     private val repository: CheckItRepository
 ) {
     suspend operator fun invoke(itemIds: List<String>) = repository.deleteNestedItems(itemIds)
+
+    /** Restores soft-deleted rows and their descendants (structural undo). */
+    suspend fun restore(itemIds: List<String>) = repository.restoreNestedItems(itemIds)
 }
 
 /** Flattens a node forest back into a list of items (depth-first, pre-order). */

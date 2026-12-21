@@ -5,9 +5,10 @@ import com.checkit.domain.DailyPlanItemSource
 import com.checkit.domain.DailyPlanItemStatus
 import com.checkit.domain.sprint.SprintState
 import kotlinx.coroutines.flow.first
-import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 class SaveSprintAsWinUseCase(
     private val repository: CheckItRepository,
@@ -15,7 +16,7 @@ class SaveSprintAsWinUseCase(
     private val addDailyPlanItem: AddDailyPlanItemUseCase,
     private val updateDailyPlanItemTime: UpdateDailyPlanItemTimeUseCase,
     private val updateDailyPlanItemStatus: UpdateDailyPlanItemStatusUseCase,
-    private val timeZoneProvider: () -> TimeZone = { TimeZone.currentSystemDefault() }
+    private val timeZoneProvider: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() }
 ) {
     suspend operator fun invoke(finished: SprintState.Finished): String? {
         if (finished.isBreak) return null

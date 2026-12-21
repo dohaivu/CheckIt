@@ -4,6 +4,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
@@ -17,10 +18,10 @@ internal fun Long.toUtcLocalDate(): LocalDate =
     Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.UTC).date
 
 internal fun Long.toLocalDate(): LocalDate =
-    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).date
+    Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
 
 fun Long.toTimeMinutes(): Int {
-    val time = Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).time
+    val time = Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).time
     return time.hour * 60 + time.minute
 }
 
@@ -104,10 +105,10 @@ internal fun LocalDate.monthAxisLabel(): String {
 }
 
 fun today(): LocalDate =
-    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
 
 fun currentMyDayTimeMinutes(): Int {
-    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time
+    val now = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).time
     return now.hour * 60 + now.minute
 }
 

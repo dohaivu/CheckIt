@@ -139,6 +139,56 @@ class CollapseAllUseCaseTest {
     }
 
     @Test
+    fun collapseToLevelLimitsVisibleDepthAndExpandsAncestors() {
+        val items = tree()
+        // Level 1: collapse all non-leaf rows, including expanded root/a.
+        val level1 = collapsibleIdsInScopesToLevel(items, emptyList(), 1, collapsed = true)
+        assertEquals(setOf("root", "a"), level1.toSet())
+
+        // Level 2: keep roots expanded, collapse non-leaf children.
+        val level2 = collapsibleIdsInScopesToLevel(items, emptyList(), 2, collapsed = true)
+        assertEquals(listOf("a"), level2)
+
+        // Level 3: expand depth 0..1 parents, collapse depth 2+ parents.
+        val level3 = collapsibleIdsInScopesToLevel(items, emptyList(), 3, collapsed = true)
+        assertEquals(listOf("b"), level3)
+    }
+
+    @Test
+    fun expandToLevelOnlyExpandsParentsAboveLevel() {
+        val collapsedRootTree = listOf(
+            item("root", null, 0, collapsed = true),
+            item("a", "root", 0, collapsed = true),
+            item("a1", "a", 0, collapsed = true),
+            item("a2", "a1", 0)
+        )
+        // Level 1 is a no-op: roots are already the visible top level.
+        assertTrue(
+            collapsibleIdsInScopesToLevel(collapsedRootTree, emptyList(), 1, collapsed = false).isEmpty()
+        )
+        // Level 2 expands only the root (parent above level 2).
+        assertEquals(
+            listOf("root"),
+            collapsibleIdsInScopesToLevel(collapsedRootTree, emptyList(), 2, collapsed = false)
+        )
+        // Level 3 also expands level-2 parents.
+        assertEquals(
+            listOf("root", "a"),
+            collapsibleIdsInScopesToLevel(collapsedRootTree, emptyList(), 3, collapsed = false)
+        )
+    }
+
+    @Test
+    fun levelOperationsRespectScopeRoots() {
+        val items = tree()
+        // Scoped to "a": relative root a is level 1, a1 level 2.
+        val expand = collapsibleIdsInScopesToLevel(items, listOf("a"), 2, collapsed = false)
+        assertTrue(expand.isEmpty())
+        val collapse = collapsibleIdsInScopesToLevel(items, listOf("a"), 1, collapsed = true)
+        assertEquals(listOf("a"), collapse)
+    }
+
+    @Test
     fun setIdsWritesExactlyTheGivenIds() = runTest {
         val repo = RecordingRepo()
         SetNestedItemsCollapsedUseCase(repo).setIds(listOf("a", "b"), false)
