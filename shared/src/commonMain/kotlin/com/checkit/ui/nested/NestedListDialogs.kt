@@ -1,7 +1,5 @@
 package com.checkit.ui.nested
 
-import com.checkit.domain.nested.NestedNumberingStyle
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -75,14 +72,9 @@ import checkit.shared.generated.resources.nested_editor_nothing_to_preview
 import checkit.shared.generated.resources.nested_editor_preview
 import checkit.shared.generated.resources.nested_editor_save
 import checkit.shared.generated.resources.nested_editor_unsaved
-import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.MoveDestinations
-import com.checkit.domain.nested.NestedBorderShape
-import com.checkit.domain.nested.NestedBorderStyle
-import com.checkit.domain.nested.NestedBorderWidth
-import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
@@ -92,11 +84,13 @@ import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.CompactFlatTextField
 import com.checkit.ui.components.MarkdownBody
 import com.checkit.ui.components.MarkdownTextField
-import com.checkit.ui.components.clampTextToMaxLength
+import com.checkit.ui.components.MarkdownToolbar
 import com.checkit.ui.components.MetricsSection
+import com.checkit.ui.components.clampTextToMaxLength
+import com.checkit.ui.components.rememberMarkdownTextFieldState
 import com.checkit.ui.isValidForSave
-import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.tasks.PredefinedLabels
+import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.toDateTimeLabel
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -118,6 +112,7 @@ internal fun NestedTextEditorSheet(
     }
     var preview by rememberSaveable(itemId) { mutableStateOf(startsInPreview) }
     var showDiscardConfirm by rememberSaveable(itemId) { mutableStateOf(false) }
+    val editorState = rememberMarkdownTextFieldState(text, itemId)
     val previewScrollState = rememberScrollState()
     val editScrollState = rememberScrollState()
 
@@ -211,23 +206,35 @@ internal fun NestedTextEditorSheet(
                         }
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(editScrollState)
-                    ) {
-                        MarkdownTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            placeholder = placeholder,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            minLines = 12,
-                            maxLength = maxLength,
-                            autoFocus = true,
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        MarkdownToolbar(
+                            onAction = { action ->
+                                editorState.applyAction(action, maxLength)?.let { text = it }
+                                editorState.requestFocus()
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(editScrollState)
+                        ) {
+                            MarkdownTextField(
+                                state = editorState,
+                                onValueChange = { text = it },
+                                placeholder = placeholder,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                minLines = 12,
+                                maxLength = maxLength,
+                                showToolbar = false,
+                                autoFocus = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

@@ -36,7 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -356,6 +358,83 @@ fun MarkdownToolbar(
     }
 }
 
+@Stable
+internal class MarkdownTextFieldState(initialText: String) {
+    var value by mutableStateOf(TextFieldValue(text = initialText))
+        private set
+    var isFocused by mutableStateOf(false)
+
+    private var lastExternalText: String = initialText
+    internal var focusRequester: FocusRequester? = null
+
+    /** Syncs a parent-owned string value into the editor without resetting
+     * selection when the change originated from this editor. */
+    fun syncExternal(text: String, maxLength: Int?) {
+        val incomingText = maxLength?.let { clampTextToMaxLength(text, it) } ?: text
+        if (incomingText == lastExternalText) return
+        lastExternalText = incomingText
+        value = TextFieldValue(
+            text = incomingText,
+            selection = TextRange(incomingText.length)
+        )
+    }
+
+    /** Accepts a user edit, applies max-length clamping, and returns the new
+     * text when it should be propagated to the parent; null when unchanged. */
+    fun onValueChange(newValue: TextFieldValue, maxLength: Int?): String? {
+        val accepted = clampValue(newValue, maxLength)
+        value = accepted
+        if (accepted.text == lastExternalText) return null
+        lastExternalText = accepted.text
+        return accepted.text
+    }
+
+    /** Applies a formatting toolbar action at the current selection. */
+    fun applyAction(action: ToolbarAction, maxLength: Int?): String? {
+        val current = value
+        val edit = applyToolbarAction(
+            text = current.text,
+            selectionStart = current.selection.start,
+            selectionEnd = current.selection.end,
+            action = action
+        )
+        return applyEdit(edit, maxLength)
+    }
+
+    /** Applies a slash-command edit at the stored selection. */
+    fun applyEdit(edit: MarkdownEdit, maxLength: Int?): String? {
+        val accepted = clampValue(
+            value.copy(
+                text = edit.text,
+                selection = TextRange(edit.selectionStart, edit.selectionEnd)
+            ),
+            maxLength
+        )
+        value = accepted
+        lastExternalText = accepted.text
+        return accepted.text
+    }
+
+    fun requestFocus() {
+        focusRequester?.requestFocus()
+    }
+
+    private fun clampValue(input: TextFieldValue, maxLength: Int?): TextFieldValue {
+        val limit = maxLength ?: return input
+        val clamped = clampTextToMaxLength(input.text, limit)
+        if (clamped == input.text) return input
+        val start = input.selection.start.coerceAtMost(clamped.length)
+        val end = input.selection.end.coerceAtMost(clamped.length)
+        return TextFieldValue(text = clamped, selection = TextRange(start, end))
+    }
+}
+
+@Composable
+internal fun rememberMarkdownTextFieldState(
+    initialText: String,
+    key: Any? = null
+): MarkdownTextFieldState = remember(key) { MarkdownTextFieldState(initialText) }
+
 @Composable
 fun MarkdownTextField(
     value: String,
@@ -383,41 +462,81 @@ fun MarkdownTextField(
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
     textFieldModifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    var textFieldValue by remember { mutableStateOf(TextFieldValue(text = value)) }
-    var lastExternalText by remember { mutableStateOf(value) }
-    var isFocused by remember { mutableStateOf(false) }
+    val state = rememberMarkdownTextFieldState(value)
+    state.syncExternal(value, maxLength)
+    MarkdownTextField(
+        state = state,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        textStyle = textStyle,
+        placeholder = placeholder,
+        placeholderStyle = placeholderStyle,
+        minLines = minLines,
+        maxLines = maxLines,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        enabled = enabled,
+        readOnly = readOnly,
+        showToolbar = showToolbar,
+        maxLength = maxLength,
+        autoFocus = autoFocus,
+        templates = templates,
+        customAppenderCommands = customAppenderCommands,
+        interactionSource = interactionSource,
+        contentPadding = contentPadding,
+        textFieldModifier = textFieldModifier
+    )
+}
+
+@Composable
+internal fun MarkdownTextField(
+    state: MarkdownTextFieldState,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium.copy(
+        color = MaterialTheme.colorScheme.onSurface
+    ),
+    placeholder: String? = null,
+    placeholderStyle: TextStyle = textStyle.copy(
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = ContentContainerAlpha)
+    ),
+    minLines: Int = 1,
+    maxLines: Int = Int.MAX_VALUE,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    showToolbar: Boolean = true,
+    maxLength: Int? = null,
+    autoFocus: Boolean = false,
+    templates: List<MarkdownTemplate> = emptyList(),
+    customAppenderCommands: List<AppenderCommandItem> = emptyList(),
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+    textFieldModifier: Modifier = Modifier.fillMaxWidth()
+) {
     val focusRequester = remember { FocusRequester() }
-
-    fun clampValue(input: TextFieldValue): TextFieldValue {
-        val limit = maxLength ?: return input
-        val clamped = clampTextToMaxLength(input.text, limit)
-        if (clamped == input.text) return input
-        val start = input.selection.start.coerceAtMost(clamped.length)
-        val end = input.selection.end.coerceAtMost(clamped.length)
-        return TextFieldValue(text = clamped, selection = TextRange(start, end))
+    DisposableEffect(focusRequester) {
+        state.focusRequester = focusRequester
+        onDispose {
+            if (state.focusRequester === focusRequester) {
+                state.focusRequester = null
+            }
+        }
     }
-
-    val incomingText = maxLength?.let { clampTextToMaxLength(value, it) } ?: value
-    if (incomingText != lastExternalText) {
-        lastExternalText = incomingText
-        textFieldValue = TextFieldValue(
-            text = incomingText,
-            selection = TextRange(incomingText.length)
-        )
-    }
-
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
             focusRequester.requestFocus()
         }
     }
 
+    val textFieldValue = state.value
     val availableSlashCommands = remember(templates, customAppenderCommands) {
         defaultAppenderCommands(templates) + customAppenderCommands + commonAppenderCommands + markdownAppenderCommands
     }
 
-    val slashQuery = remember(textFieldValue.text, textFieldValue.selection.start, isFocused) {
-        if (isFocused) detectSlashQuery(textFieldValue.text, textFieldValue.selection.start) else null
+    val slashQuery = remember(textFieldValue.text, textFieldValue.selection.start, state.isFocused) {
+        if (state.isFocused) detectSlashQuery(textFieldValue.text, textFieldValue.selection.start) else null
     }
 
     val matchingSlashItems = remember(slashQuery, availableSlashCommands) {
@@ -444,12 +563,7 @@ fun MarkdownTextField(
             AppOutlinedTextField(
                 value = textFieldValue,
                 onValueChange = { newValue ->
-                    val accepted = clampValue(newValue)
-                    textFieldValue = accepted
-                    if (accepted.text != lastExternalText) {
-                        lastExternalText = accepted.text
-                        onValueChange(accepted.text)
-                    }
+                    state.onValueChange(newValue, maxLength)?.let(onValueChange)
                 },
                 textStyle = textStyle,
                 placeholder = placeholder,
@@ -465,28 +579,14 @@ fun MarkdownTextField(
                 contentPadding = contentPadding,
                 modifier = textFieldModifier
                     .focusRequester(focusRequester)
-                    .onFocusChanged { isFocused = it.isFocused }
+                    .onFocusChanged { state.isFocused = it.isFocused }
             )
 
-            if (showToolbar && isFocused && enabled && !readOnly && slashQuery == null) {
+            if (showToolbar && state.isFocused && enabled && !readOnly && slashQuery == null) {
                 Spacer(Modifier.height(6.dp))
                 MarkdownToolbar(
                     onAction = { action ->
-                        val edit = applyToolbarAction(
-                            text = textFieldValue.text,
-                            selectionStart = textFieldValue.selection.start,
-                            selectionEnd = textFieldValue.selection.end,
-                            action = action
-                        )
-                        val newTextFieldValue = clampValue(
-                            textFieldValue.copy(
-                                text = edit.text,
-                                selection = TextRange(edit.selectionStart, edit.selectionEnd)
-                            )
-                        )
-                        textFieldValue = newTextFieldValue
-                        lastExternalText = newTextFieldValue.text
-                        onValueChange(newTextFieldValue.text)
+                        state.applyAction(action, maxLength)?.let(onValueChange)
                         focusRequester.requestFocus()
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -503,20 +603,13 @@ fun MarkdownTextField(
                 AppenderPopup(
                     items = matchingSlashItems,
                     onSelect = { item ->
+                        val latest = state.value
                         val edit = item.action(
-                            textFieldValue.text,
+                            latest.text,
                             slashQuery.slashIndex,
-                            textFieldValue.selection.start
+                            latest.selection.start
                         )
-                        val newTextFieldValue = clampValue(
-                            textFieldValue.copy(
-                                text = edit.text,
-                                selection = TextRange(edit.selectionStart, edit.selectionEnd)
-                            )
-                        )
-                        textFieldValue = newTextFieldValue
-                        lastExternalText = newTextFieldValue.text
-                        onValueChange(newTextFieldValue.text)
+                        state.applyEdit(edit, maxLength)?.let(onValueChange)
                         focusRequester.requestFocus()
                     },
                     modifier = Modifier.widthIn(max = 280.dp)
