@@ -14,112 +14,187 @@ let nestedTextMaxLength = 5_000
 
 // MARK: - Text editor (shared by sheets + inspector)
 
+/// True when the draft differs from the persisted value, ignoring outer
+/// whitespace so trimming on save does not count as an edit.
+private func nestedTextIsDirty(_ text: String, baseline: String) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let baselineTrimmed = baseline.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed != baselineTrimmed
+}
+
+/// Caps text by UTF-16 code units, matching shared Kotlin `String.length`
+/// and `.take(maxLength)`. Walks grapheme clusters so it never splits a
+/// surrogate pair or combining sequence.
+private func nestedTextLimited(_ value: String, maxLength: Int) -> String {
+    guard maxLength > 0 else { return "" }
+    guard value.utf16.count > maxLength else { return value }
+    var result = ""
+    var used = 0
+    for character in value {
+        let width = character.utf16.count
+        if used + width > maxLength { break }
+        result.append(character)
+        used += width
+    }
+    return result
+}
+
 /// Generic markdown text editor layout used for item notes and item text.
 /// The parent owns the `text` state and the save policy: the sheet saves on
 /// an explicit button, the inspector saves on focus loss. `focused` is a
 /// plain binding (not `@FocusState`) because the editor lives in an AppKit
 /// `NSViewRepresentable` that reports focus itself; the inspector observes
-/// blur to commit. The Edit/Preview tab renders the text read-only via
+/// blur to commit. The Edit/Preview toggle renders the text read-only via
 /// `MarkdownBodyView` (shared block parser, real tables).
 struct NestedTextEditor: View {
-    @Binding var text: String
-    /// True when `text` differs from the persisted value (drives the hint).
-    var isDirty: Bool = false
-    @Binding var focused: Bool
-    var placeholder: String = "Write a note…"
-    var maxLength: Int = nestedTextMaxLength
+    private enum Mode: Equatable {
+        case edit
+        case preview
+    }
 
-    /// Local mode toggle (resets with the view; not persisted). Starts in the
-    /// read-only preview when `startsInPreview` is set (the inspector) and in
-    /// edit mode otherwise (the sheet).
-    @State private var showPreview: Bool
+    @Binding var text: String
+    /// Persisted value used to derive the unsaved-changes hint.
+    var baselineText: String = ""
+    @Binding var focused: Bool
+    var placeholder: String = "Write text…"
+    var maxLength: Int = nestedTextMaxLength
+    var startsInPreview: Bool = false
+    /// Opt-in preview shortcut so a sheet and the inspector behind it do not
+    /// register duplicate ⌘⇧P buttons at the same time.
+    var previewShortcut: KeyboardShortcut? = nil
+
+    @State private var mode: Mode
 
     init(
         text: Binding<String>,
-        isDirty: Bool = false,
+        baselineText: String = "",
         focused: Binding<Bool>,
         startsInPreview: Bool = false,
-        placeholder: String = "Write a note…",
-        maxLength: Int = nestedTextMaxLength
+        placeholder: String = "Write text…",
+        maxLength: Int = nestedTextMaxLength,
+        previewShortcut: KeyboardShortcut? = nil
     ) {
         self._text = text
-        self.isDirty = isDirty
+        self.baselineText = baselineText
         self._focused = focused
+        self.startsInPreview = startsInPreview
         self.placeholder = placeholder
         self.maxLength = maxLength
-        self._showPreview = State(initialValue: startsInPreview)
+        self.previewShortcut = previewShortcut
+        self._mode = State(initialValue: startsInPreview ? .preview : .edit)
+    }
+
+    private var isPreview: Bool { mode == .preview }
+
+    private var limitedTextBinding: Binding<String> {
+        Binding(
+            get: { text },
+            set: { text = nestedTextLimited($0, maxLength: maxLength) }
+        )
+    }
+
+    private var counterColor: Color {
+        let count = text.utf16.count
+        if count >= maxLength { return .red }
+        if maxLength > 0, count >= maxLength * 9 / 10 { return .orange }
+        return .secondary
+    }
+
+    private func setPreview(_ preview: Bool) {
+        let next: Mode = preview ? .preview : .edit
+        guard mode != next else { return }
+        // Editor → preview: the AppKit editor is swapped out without a
+        // `textDidEndEditing` (and a plain macOS button never takes first
+        // responder), so signal blur explicitly for the inspector's
+        // focus-loss commit. Preview → editor: request focus before mount;
+        // MarkdownTextView takes first responder once it is in a window.
+        focused = !preview
+        mode = next
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
-                if showPreview {
+                if isPreview {
                     ScrollView {
-                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("Nothing to preview yet.")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(6)
-                        } else {
-                            MarkdownBodyView(markdown: text)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(placeholder)
+                                    .font(.body)
+                                    .foregroundStyle(.tertiary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                MarkdownBodyView(markdown: text)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
                     }
+                    .padding(6)
                 } else {
                     MarkdownTextField(
-                        text: $text,
+                        text: limitedTextBinding,
                         focused: $focused,
                         placeholder: placeholder
                     )
                     .padding(6)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
-                    .onChange(of: text) { _, newValue in
-                        if newValue.count > maxLength {
-                            text = String(newValue.prefix(maxLength))
-                        }
-                    }
                 }
             }
             .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
 
             HStack(spacing: 8) {
-                if isDirty {
+                if nestedTextIsDirty(text, baseline: baselineText) {
                     Text("Unsaved changes")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                // Character budget shown next to the editor; shared by the
-                // sheets and the inspector.
-                Text("\(text.count)/\(maxLength.formatted())")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button {
-                    if showPreview {
-                        // Preview → editor: focus once the AppKit editor is
-                        // mounted (it needs a window to take first responder),
-                        // so the user can keep typing without an extra click.
-                        DispatchQueue.main.async { focused = true }
-                    } else {
-                        // Editor → preview: leaving edit mode swaps the AppKit
-                        // editor out without a `textDidEndEditing`, and a plain
-                        // macOS button never takes first responder. Signal blur
-                        // explicitly so the owner's focus-loss commit still runs
-                        // (the inspector saves there).
-                        focused = false
-                    }
-                    showPreview.toggle()
-                } label: {
-                    Text("Preview")
-                        .font(.caption)
-                        .foregroundStyle(showPreview ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut("p", modifiers: [.command, .shift])
-                .accessibilityLabel(showPreview ? "Show editor" : "Preview text")
-                .help(showPreview ? "Back to editing (⌘⇧P)" : "Preview formatting (⌘⇧P)")
+                // UTF-16 count matches shared Kotlin String.length / .take.
+                Text("\(text.utf16.count)/\(maxLength.formatted())")
+                    .font(.caption).foregroundStyle(counterColor)
+                NestedTextPreviewToggle(
+                    isPreview: isPreview,
+                    shortcut: previewShortcut,
+                    onToggle: { setPreview(!isPreview) }
+                )
             }
         }
+        .onChange(of: startsInPreview) { _, newValue in
+            setPreview(newValue)
+        }
+    }
+}
+
+/// Small edit/preview switcher with an opt-in keyboard shortcut.
+private struct NestedTextPreviewToggle: View {
+    let isPreview: Bool
+    let shortcut: KeyboardShortcut?
+    let onToggle: () -> Void
+
+    var body: some View {
+        if let shortcut {
+            button.keyboardShortcut(shortcut)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button(action: onToggle) {
+            Text(isPreview ? "Edit" : "Preview")
+                .font(.caption)
+                .foregroundStyle(isPreview ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPreview ? "Show editor" : "Preview text")
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        let suffix = shortcut == nil ? "" : " (⌘⇧P)"
+        return isPreview ? "Back to editing\(suffix)" : "Preview formatting\(suffix)"
     }
 }
 
@@ -130,7 +205,7 @@ struct NestedTextEditor: View {
 struct NestedTextSheet: View {
     let title: String
     let initialText: String
-    var placeholder: String = "Write a note…"
+    var placeholder: String = "Write text…"
     var maxLength: Int = nestedTextMaxLength
     /// ⌃N opens the note sheet in read-only preview instead of the editor.
     var startsInPreview: Bool = false
@@ -140,21 +215,30 @@ struct NestedTextSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text: String = ""
     @State private var focused = false
+    @State private var showDiscardConfirm = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
             NestedTextEditor(
                 text: $text,
-                isDirty: isDirty,
+                baselineText: initialText,
                 focused: $focused,
                 startsInPreview: startsInPreview,
                 placeholder: placeholder,
-                maxLength: maxLength
+                maxLength: maxLength,
+                previewShortcut: KeyboardShortcut("p", modifiers: [.command, .shift])
             )
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    if isDirty {
+                        showDiscardConfirm = true
+                    } else {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     onSave(text)
                     dismiss()
@@ -165,23 +249,28 @@ struct NestedTextSheet: View {
         }
         .padding()
         .frame(minWidth: 900, idealWidth: 1120, maxWidth: .infinity, minHeight: 560, idealHeight: 760, maxHeight: .infinity)
+        .alert("Discard changes?", isPresented: $showDiscardConfirm) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Your changes will be lost.")
+        }
+        .interactiveDismissDisabled(isDirty)
         .onAppear {
             text = initialText
-            // Focus once the sheet's window exists: the AppKit editor can only
-            // take first responder once it is in a window, and the user should
-            // be able to start typing immediately. Preview mode is read-only,
-            // so it never grabs focus.
+            // MarkdownTextView takes first responder when it mounts in a
+            // window and this binding is true. Preview mode is read-only, so
+            // it never grabs focus.
             if !startsInPreview {
-                DispatchQueue.main.async { focused = true }
+                focused = true
             }
         }
     }
 
-    /// True when the draft differs from the persisted value (drives the hint).
+    /// True when the draft differs from the persisted value (drives the hint
+    /// and the discard confirmation).
     private var isDirty: Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseline = initialText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed != baseline
+        nestedTextIsDirty(text, baseline: initialText)
     }
 }
 

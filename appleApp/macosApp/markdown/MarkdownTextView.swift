@@ -49,6 +49,14 @@ final class MarkdownEditorController: ObservableObject {
 final class MarkdownNSTextView: NSTextView {
     /// Called on the main thread with the matched action; the host applies it.
     var onFormattingShortcut: ((ToolbarAction) -> Void)?
+    /// Reports window attachment so a pending focus request can be applied
+    /// once AppKit can accept a first responder.
+    var onMovedToWindow: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onMovedToWindow?()
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self, let action = MarkdownShortcuts.action(for: event) {
@@ -144,6 +152,10 @@ struct MarkdownTextView: NSViewRepresentable {
         textView.onFormattingShortcut = { [weak coordinator = context.coordinator] action in
             coordinator?.applyShortcut(action)
         }
+        textView.onMovedToWindow = { [weak coordinator = context.coordinator] in
+            guard let coordinator, let textView = coordinator.textView else { return }
+            coordinator.requestFocusIfNeeded(on: textView)
+        }
 
         textView.string = text
         context.coordinator.highlight(textView)
@@ -164,9 +176,7 @@ struct MarkdownTextView: NSViewRepresentable {
             context.coordinator.highlight(textView)
         }
 
-        if isFocused, let window = textView.window, window.firstResponder !== textView {
-            window.makeFirstResponder(textView)
-        }
+        context.coordinator.requestFocusIfNeeded(on: textView)
     }
 
     @MainActor
@@ -176,6 +186,17 @@ struct MarkdownTextView: NSViewRepresentable {
         private var isHighlighting = false
 
         init(_ parent: MarkdownTextView) { self.parent = parent }
+
+        /// Takes first responder when the parent wants focus and the text view
+        /// is in a window; safe to call repeatedly from updateNSView and
+        /// viewDidMoveToWindow.
+        func requestFocusIfNeeded(on textView: NSTextView) {
+            guard parent.isFocused,
+                  let window = textView.window,
+                  window.firstResponder !== textView
+            else { return }
+            window.makeFirstResponder(textView)
+        }
 
         /// Applies a formatting shortcut (⌘B, ⌘I, …) using the same shared edit
         /// path as the toolbar buttons.

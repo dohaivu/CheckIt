@@ -87,9 +87,10 @@ struct NestedInspectorPane: View {
                 itemHeader(item)
                 NestedTextEditor(
                     text: $noteText,
-                    isDirty: trimmedNote != noteBaseline,
+                    baselineText: noteBaseline,
                     focused: $noteFocused,
-                    startsInPreview: true
+                    startsInPreview: true,
+                    placeholder: "Write a note…"
                 )
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
