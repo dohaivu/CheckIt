@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -365,10 +364,12 @@ internal class MarkdownTextFieldState(initialText: String) {
     var isFocused by mutableStateOf(false)
 
     private var lastExternalText: String = initialText
-    internal var focusRequester: FocusRequester? = null
+    internal val focusRequester = FocusRequester()
 
-    /** Syncs a parent-owned string value into the editor without resetting
-     * selection when the change originated from this editor. */
+    /**
+     * Syncs a parent-owned string value into the editor without resetting
+     * selection when the change originated from this editor.
+     */
     fun syncExternal(text: String, maxLength: Int?) {
         val incomingText = maxLength?.let { clampTextToMaxLength(text, it) } ?: text
         if (incomingText == lastExternalText) return
@@ -379,15 +380,9 @@ internal class MarkdownTextFieldState(initialText: String) {
         )
     }
 
-    /** Accepts a user edit, applies max-length clamping, and returns the new
-     * text when it should be propagated to the parent; null when unchanged. */
-    fun onValueChange(newValue: TextFieldValue, maxLength: Int?): String? {
-        val accepted = clampValue(newValue, maxLength)
-        value = accepted
-        if (accepted.text == lastExternalText) return null
-        lastExternalText = accepted.text
-        return accepted.text
-    }
+    /** Accepts a user edit; returns the new text when the parent should be notified. */
+    fun onValueChange(newValue: TextFieldValue, maxLength: Int?): String? =
+        accept(newValue, maxLength)
 
     /** Applies a formatting toolbar action at the current selection. */
     fun applyAction(action: ToolbarAction, maxLength: Int?): String? {
@@ -401,22 +396,26 @@ internal class MarkdownTextFieldState(initialText: String) {
         return applyEdit(edit, maxLength)
     }
 
-    /** Applies a slash-command edit at the stored selection. */
-    fun applyEdit(edit: MarkdownEdit, maxLength: Int?): String? {
-        val accepted = clampValue(
+    /** Applies a [MarkdownEdit] (toolbar or slash-command) at the stored selection. */
+    fun applyEdit(edit: MarkdownEdit, maxLength: Int?): String? =
+        accept(
             value.copy(
                 text = edit.text,
                 selection = TextRange(edit.selectionStart, edit.selectionEnd)
             ),
             maxLength
         )
-        value = accepted
-        lastExternalText = accepted.text
-        return accepted.text
-    }
 
     fun requestFocus() {
-        focusRequester?.requestFocus()
+        focusRequester.requestFocus()
+    }
+
+    private fun accept(candidate: TextFieldValue, maxLength: Int?): String? {
+        val accepted = clampValue(candidate, maxLength)
+        value = accepted
+        if (accepted.text == lastExternalText) return null
+        lastExternalText = accepted.text
+        return accepted.text
     }
 
     private fun clampValue(input: TextFieldValue, maxLength: Int?): TextFieldValue {
@@ -463,7 +462,9 @@ fun MarkdownTextField(
     textFieldModifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val state = rememberMarkdownTextFieldState(value)
-    state.syncExternal(value, maxLength)
+    LaunchedEffect(value, maxLength) {
+        state.syncExternal(value, maxLength)
+    }
     MarkdownTextField(
         state = state,
         onValueChange = onValueChange,
@@ -506,7 +507,7 @@ internal fun MarkdownTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     enabled: Boolean = true,
     readOnly: Boolean = false,
-    showToolbar: Boolean = true,
+    showToolbar: Boolean = false,
     maxLength: Int? = null,
     autoFocus: Boolean = false,
     templates: List<MarkdownTemplate> = emptyList(),
@@ -515,18 +516,9 @@ internal fun MarkdownTextField(
     contentPadding: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
     textFieldModifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    val focusRequester = remember { FocusRequester() }
-    DisposableEffect(focusRequester) {
-        state.focusRequester = focusRequester
-        onDispose {
-            if (state.focusRequester === focusRequester) {
-                state.focusRequester = null
-            }
-        }
-    }
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
-            focusRequester.requestFocus()
+            state.requestFocus()
         }
     }
 
@@ -578,7 +570,7 @@ internal fun MarkdownTextField(
                 visualTransformation = remember { MarkdownVisualTransformation() },
                 contentPadding = contentPadding,
                 modifier = textFieldModifier
-                    .focusRequester(focusRequester)
+                    .focusRequester(state.focusRequester)
                     .onFocusChanged { state.isFocused = it.isFocused }
             )
 
@@ -587,7 +579,7 @@ internal fun MarkdownTextField(
                 MarkdownToolbar(
                     onAction = { action ->
                         state.applyAction(action, maxLength)?.let(onValueChange)
-                        focusRequester.requestFocus()
+                        state.requestFocus()
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -610,7 +602,7 @@ internal fun MarkdownTextField(
                             latest.selection.start
                         )
                         state.applyEdit(edit, maxLength)?.let(onValueChange)
-                        focusRequester.requestFocus()
+                        state.requestFocus()
                     },
                     modifier = Modifier.widthIn(max = 280.dp)
                 )
@@ -668,25 +660,23 @@ fun applyToolbarAction(
     selectionEnd: Int,
     action: ToolbarAction
 ): MarkdownEdit {
-    val safeText = text
-    val start = selectionStart.coerceIn(0, safeText.length)
-    val end = selectionEnd.coerceIn(0, safeText.length)
+    val start = selectionStart.coerceIn(0, text.length)
+    val end = selectionEnd.coerceIn(0, text.length)
     val selStart = minOf(start, end)
     val selEnd = maxOf(start, end)
 
     return when (action) {
-        ToolbarAction.Bold -> wrapSelection(safeText, selStart, selEnd, "**", "**", "text")
-        ToolbarAction.Italic -> wrapSelection(safeText, selStart, selEnd, "_", "_", "text")
-        ToolbarAction.Code -> wrapSelection(safeText, selStart, selEnd, "`", "`", "code")
-        ToolbarAction.Highlight -> wrapSelection(safeText, selStart, selEnd, "==", "==", "text")
-        ToolbarAction.Strikethrough -> wrapSelection(safeText, selStart, selEnd, "~~", "~~", "text")
-        ToolbarAction.Heading -> toggleLinePrefix(safeText, selStart, selEnd, "## ")
-        ToolbarAction.Bullet -> toggleLinePrefix(safeText, selStart, selEnd, "- ")
-        ToolbarAction.Quote -> toggleLinePrefix(safeText, selStart, selEnd, "> ")
-        ToolbarAction.Numbered -> toggleNumberedPrefix(safeText, selStart, selEnd)
+        ToolbarAction.Bold -> wrapSelection(text, selStart, selEnd, "**", "**", "text")
+        ToolbarAction.Italic -> wrapSelection(text, selStart, selEnd, "_", "_", "text")
+        ToolbarAction.Code -> wrapSelection(text, selStart, selEnd, "`", "`", "code")
+        ToolbarAction.Highlight -> wrapSelection(text, selStart, selEnd, "==", "==", "text")
+        ToolbarAction.Strikethrough -> wrapSelection(text, selStart, selEnd, "~~", "~~", "text")
+        ToolbarAction.Heading -> toggleLinePrefix(text, selStart, selEnd, "## ")
+        ToolbarAction.Bullet -> toggleLinePrefix(text, selStart, selEnd, "- ")
+        ToolbarAction.Quote -> toggleLinePrefix(text, selStart, selEnd, "> ")
+        ToolbarAction.Numbered -> toggleNumberedPrefix(text, selStart, selEnd)
         ToolbarAction.SlashCommand -> {
-            val insert = "/"
-            val newText = safeText.substring(0, selStart) + insert + safeText.substring(selStart)
+            val newText = text.substring(0, selStart) + "/" + text.substring(selStart)
             MarkdownEdit(newText, selStart + 1, selStart + 1)
         }
     }
@@ -716,7 +706,7 @@ private fun lineStartOffsets(text: String): List<Int> {
     if (text.isEmpty()) return listOf(0)
     val starts = mutableListOf(0)
     text.forEachIndexed { index, c ->
-        if (c == '\n' && index + 1 <= text.length) starts.add(index + 1)
+        if (c == '\n') starts.add(index + 1)
     }
     return starts
 }
@@ -725,6 +715,9 @@ private fun lineStartForOffset(text: String, offset: Int): Int {
     val clamped = offset.coerceIn(0, text.length)
     return text.lastIndexOf('\n', clamped - 1).let { if (it == -1) 0 else it + 1 }
 }
+
+private fun lineEndForOffset(text: String, lineStart: Int): Int =
+    text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
 
 private fun toggleLinePrefix(
     text: String,
@@ -736,11 +729,9 @@ private fun toggleLinePrefix(
         return MarkdownEdit(prefix, prefix.length, prefix.length)
     }
     val fromLineStart = lineStartForOffset(text, selStart)
-    val starts = lineStartOffsets(text).filter { it <= selEnd && (it >= fromLineStart) }
-        .filter { lineStart ->
-            val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
-            lineStart <= selEnd && lineEnd >= selStart
-        }
+    val starts = lineStartOffsets(text).filter { lineStart ->
+        lineStart in fromLineStart..selEnd && lineEndForOffset(text, lineStart) >= selStart
+    }.sorted()
     if (starts.isEmpty()) return MarkdownEdit(text, selStart, selEnd)
 
     val allHavePrefix = starts.all { lineStart ->
@@ -751,29 +742,22 @@ private fun toggleLinePrefix(
     var deltaBeforeEnd = 0
     val builder = StringBuilder()
     var cursor = 0
-    val sorted = starts.sorted()
-    for (lineStart in sorted) {
+    for (lineStart in starts) {
+        val lineEnd = lineEndForOffset(text, lineStart)
         builder.append(text, cursor, lineStart)
         if (allHavePrefix) {
-            builder.append(text, lineStart + prefix.length, text.indexOf('\n', lineStart).let { if (it == -1) text.length else it })
+            builder.append(text, lineStart + prefix.length, lineEnd)
             if (lineStart <= selStart) deltaBeforeStart -= prefix.length
             if (lineStart <= selEnd) deltaBeforeEnd -= prefix.length
-            cursor = lineStart + prefix.length
-            val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
-            cursor = lineEnd
+        } else if (text.regionMatches(lineStart, prefix, 0, prefix.length)) {
+            builder.append(text, lineStart, lineEnd)
         } else {
-            val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
-            val alreadyHas = text.regionMatches(lineStart, prefix, 0, prefix.length)
-            if (!alreadyHas) {
-                builder.append(prefix)
-                builder.append(text, lineStart, lineEnd)
-                if (lineStart <= selStart) deltaBeforeStart += prefix.length
-                if (lineStart <= selEnd) deltaBeforeEnd += prefix.length
-            } else {
-                builder.append(text, lineStart, lineEnd)
-            }
-            cursor = lineEnd
+            builder.append(prefix)
+            builder.append(text, lineStart, lineEnd)
+            if (lineStart <= selStart) deltaBeforeStart += prefix.length
+            if (lineStart <= selEnd) deltaBeforeEnd += prefix.length
         }
+        cursor = lineEnd
     }
     builder.append(text, cursor, text.length)
     return MarkdownEdit(
@@ -790,14 +774,12 @@ private fun toggleNumberedPrefix(text: String, selStart: Int, selEnd: Int): Mark
         return MarkdownEdit("1. ", 3, 3)
     }
     val starts = lineStartOffsets(text).filter { lineStart ->
-        val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
-        lineStart <= selEnd && lineEnd >= selStart
+        lineStart <= selEnd && lineEndForOffset(text, lineStart) >= selStart
     }.sorted()
     if (starts.isEmpty()) return MarkdownEdit(text, selStart, selEnd)
 
     fun existingMarkerLength(lineStart: Int): Int {
-        val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
-        val line = text.substring(lineStart, lineEnd)
+        val line = text.substring(lineStart, lineEndForOffset(text, lineStart))
         return numberedPattern.find(line)?.value?.length ?: 0
     }
 
@@ -808,14 +790,13 @@ private fun toggleNumberedPrefix(text: String, selStart: Int, selEnd: Int): Mark
     val builder = StringBuilder()
     var cursor = 0
     for (lineStart in starts) {
-        val lineEnd = text.indexOf('\n', lineStart).let { if (it == -1) text.length else it }
+        val lineEnd = lineEndForOffset(text, lineStart)
         builder.append(text, cursor, lineStart)
         if (allNumbered) {
             val len = existingMarkerLength(lineStart)
             builder.append(text, lineStart + len, lineEnd)
             if (lineStart <= selStart) deltaBeforeStart -= len
             if (lineStart <= selEnd) deltaBeforeEnd -= len
-            cursor = lineEnd
         } else {
             val existingLen = existingMarkerLength(lineStart)
             if (existingLen == 0) {
@@ -826,8 +807,8 @@ private fun toggleNumberedPrefix(text: String, selStart: Int, selEnd: Int): Mark
             } else {
                 builder.append(text, lineStart, lineEnd)
             }
-            cursor = lineEnd
         }
+        cursor = lineEnd
     }
     builder.append(text, cursor, text.length)
     return MarkdownEdit(
