@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import checkit.shared.generated.resources.Res
 import checkit.shared.generated.resources.cancel
-import checkit.shared.generated.resources.nested_edit_note
+import checkit.shared.generated.resources.nested_editor_discard
+import checkit.shared.generated.resources.nested_editor_discard_message
+import checkit.shared.generated.resources.nested_editor_discard_title
+import checkit.shared.generated.resources.nested_editor_edit
+import checkit.shared.generated.resources.nested_editor_keep_editing
+import checkit.shared.generated.resources.nested_editor_nothing_to_preview
+import checkit.shared.generated.resources.nested_editor_preview
+import checkit.shared.generated.resources.nested_editor_save
+import checkit.shared.generated.resources.nested_editor_unsaved
 import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.MetricRollupPolicy
@@ -83,6 +92,7 @@ import com.checkit.ui.components.AppOutlinedTextField
 import com.checkit.ui.components.CompactFlatTextField
 import com.checkit.ui.components.MarkdownBody
 import com.checkit.ui.components.MarkdownTextField
+import com.checkit.ui.components.clampTextToMaxLength
 import com.checkit.ui.components.MetricsSection
 import com.checkit.ui.isValidForSave
 import com.checkit.ui.theme.AppSymbols
@@ -103,13 +113,38 @@ internal fun NestedTextEditorSheet(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    var text by remember(itemId) { mutableStateOf(initialText) }
-    var preview by remember(itemId) { mutableStateOf(startsInPreview) }
-    val scrollState = rememberScrollState()
-    LaunchedEffect(preview) { scrollState.scrollTo(0) }
+    var text by rememberSaveable(itemId) {
+        mutableStateOf(clampTextToMaxLength(initialText, maxLength))
+    }
+    var preview by rememberSaveable(itemId) { mutableStateOf(startsInPreview) }
+    var showDiscardConfirm by rememberSaveable(itemId) { mutableStateOf(false) }
+    val previewScrollState = rememberScrollState()
+    val editScrollState = rememberScrollState()
+
+    // Sync external startsInPreview changes without overriding a user's
+    // restored/toggled mode on the initial composition.
+    var lastStartsInPreview by remember { mutableStateOf(startsInPreview) }
+    LaunchedEffect(startsInPreview) {
+        if (startsInPreview != lastStartsInPreview) {
+            preview = startsInPreview
+            lastStartsInPreview = startsInPreview
+        }
+    }
+    LaunchedEffect(preview) {
+        if (preview) previewScrollState.scrollTo(0)
+    }
+
+    val isDirty = nestedTextIsDirty(text, initialText)
+    val requestDismiss: () -> Unit = {
+        if (isDirty) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     AppEditorBottomSheet(
-        onDismiss = onDismiss,
+        onDismiss = requestDismiss,
         sheetGesturesEnabled = false,
         modifier = Modifier.fillMaxHeight(0.9f)
     ) {
@@ -126,7 +161,11 @@ internal fun NestedTextEditorSheet(
                 fontWeight = FontWeight.SemiBold
             )
             TextButton(onClick = { preview = !preview }) {
-                Text(if (preview) "Edit" else "Preview")
+                Text(
+                    stringResource(
+                        if (preview) Res.string.nested_editor_edit else Res.string.nested_editor_preview
+                    )
+                )
             }
         }
 
@@ -134,61 +173,71 @@ internal fun NestedTextEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            if (preview) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    if (text.isBlank()) {
-                        Text(
-                            text = "Nothing to preview yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        SelectionContainer {
-                            MarkdownBody(
-                                markdown = text,
-                                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(12.dp)
+            ) {
+                if (preview) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(previewScrollState)
+                    ) {
+                        if (text.isBlank()) {
+                            Text(
+                                text = stringResource(Res.string.nested_editor_nothing_to_preview),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else {
+                            SelectionContainer {
+                                MarkdownBody(
+                                    markdown = text,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    MarkdownTextField(
-                        value = text,
-                        onValueChange = { text = it.take(maxLength) },
-                        placeholder = placeholder,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        minLines = 12,
+                } else {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .padding(12.dp)
-                    )
+                            .fillMaxSize()
+                            .verticalScroll(editScrollState)
+                    ) {
+                        MarkdownTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            placeholder = placeholder,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            minLines = 12,
+                            maxLength = maxLength,
+                            autoFocus = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
 
+        val counterColor = when {
+            maxLength > 0 && text.length >= maxLength -> MaterialTheme.colorScheme.error
+            maxLength > 0 && text.length >= maxLength * 9 / 10 -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,13 +245,28 @@ internal fun NestedTextEditorSheet(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "${text.length}/${formatCharLimit(maxLength)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isDirty) {
+                    Text(
+                        text = stringResource(Res.string.nested_editor_unsaved),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "${text.length}/${formatCharLimit(maxLength)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = counterColor
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = requestDismiss) {
                     Text(stringResource(Res.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
@@ -210,15 +274,41 @@ internal fun NestedTextEditorSheet(
                     onClick = { onSave(text) },
                     enabled = allowBlank || text.isNotBlank()
                 ) {
-                    Text("Save")
+                    Text(stringResource(Res.string.nested_editor_save))
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
     }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(stringResource(Res.string.nested_editor_discard_title)) },
+            text = { Text(stringResource(Res.string.nested_editor_discard_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    }
+                ) {
+                    Text(stringResource(Res.string.nested_editor_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text(stringResource(Res.string.nested_editor_keep_editing))
+                }
+            }
+        )
+    }
 }
 
-private fun formatCharLimit(limit: Int): String {
+internal fun nestedTextIsDirty(text: String, initialText: String): Boolean =
+    text.trim() != initialText.trim()
+
+internal fun formatCharLimit(limit: Int): String {
     if (limit < 1000) return limit.toString()
     return "${limit / 1000},${(limit % 1000).toString().padStart(3, '0')}"
 }

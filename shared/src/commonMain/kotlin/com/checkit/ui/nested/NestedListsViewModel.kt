@@ -922,14 +922,15 @@ class NestedListsViewModel(
 
     fun saveItemNote(itemId: String, note: String?) {
         dismissTextEditor()
+        val trimmed = note?.trim()?.take(NESTED_NOTE_MAX_LENGTH)?.takeIf { it.isNotEmpty() }
         viewModelScope.launch {
-            updateItemNoteUseCase(itemId, note?.take(NESTED_NOTE_MAX_LENGTH))
+            updateItemNoteUseCase(itemId, trimmed)
         }
     }
 
     fun saveItemTextFromEditor(itemId: String, text: String) {
         dismissTextEditor()
-        val trimmed = text.trim()
+        val trimmed = text.trim().take(NESTED_NOTE_MAX_LENGTH)
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             updateItemTextUseCase(itemId, trimmed)

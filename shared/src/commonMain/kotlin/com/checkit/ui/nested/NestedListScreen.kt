@@ -44,6 +44,9 @@ import checkit.shared.generated.resources.nested_confirm_delete
 import checkit.shared.generated.resources.nested_delete_confirm
 import checkit.shared.generated.resources.nested_delete_confirm_multiple
 import checkit.shared.generated.resources.nested_edit_note
+import checkit.shared.generated.resources.nested_edit_text
+import checkit.shared.generated.resources.nested_editor_note_placeholder
+import checkit.shared.generated.resources.nested_editor_write_item_text
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.filterNestedTreeWithContext
@@ -686,9 +689,13 @@ internal fun NestedListScreen(
                 title = if (isNote) {
                     stringResource(Res.string.nested_edit_note)
                 } else {
-                    "Edit text"
+                    stringResource(Res.string.nested_edit_text)
                 },
-                placeholder = if (isNote) "Add label or details" else "Write item text…",
+                placeholder = if (isNote) {
+                    stringResource(Res.string.nested_editor_note_placeholder)
+                } else {
+                    stringResource(Res.string.nested_editor_write_item_text)
+                },
                 maxLength = NESTED_NOTE_MAX_LENGTH,
                 startsInPreview = isNote && overlay.initialText.isNotEmpty(),
                 allowBlank = isNote,

@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -374,6 +375,8 @@ fun MarkdownTextField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     showToolbar: Boolean = true,
+    maxLength: Int? = null,
+    autoFocus: Boolean = false,
     templates: List<MarkdownTemplate> = emptyList(),
     customAppenderCommands: List<AppenderCommandItem> = emptyList(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -385,12 +388,28 @@ fun MarkdownTextField(
     var isFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
-    if (value != lastExternalText) {
-        lastExternalText = value
+    fun clampValue(input: TextFieldValue): TextFieldValue {
+        val limit = maxLength ?: return input
+        val clamped = clampTextToMaxLength(input.text, limit)
+        if (clamped == input.text) return input
+        val start = input.selection.start.coerceAtMost(clamped.length)
+        val end = input.selection.end.coerceAtMost(clamped.length)
+        return TextFieldValue(text = clamped, selection = TextRange(start, end))
+    }
+
+    val incomingText = maxLength?.let { clampTextToMaxLength(value, it) } ?: value
+    if (incomingText != lastExternalText) {
+        lastExternalText = incomingText
         textFieldValue = TextFieldValue(
-            text = value,
-            selection = TextRange(value.length)
+            text = incomingText,
+            selection = TextRange(incomingText.length)
         )
+    }
+
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            focusRequester.requestFocus()
+        }
     }
 
     val availableSlashCommands = remember(templates, customAppenderCommands) {
@@ -425,10 +444,11 @@ fun MarkdownTextField(
             AppOutlinedTextField(
                 value = textFieldValue,
                 onValueChange = { newValue ->
-                    textFieldValue = newValue
-                    if (newValue.text != lastExternalText) {
-                        lastExternalText = newValue.text
-                        onValueChange(newValue.text)
+                    val accepted = clampValue(newValue)
+                    textFieldValue = accepted
+                    if (accepted.text != lastExternalText) {
+                        lastExternalText = accepted.text
+                        onValueChange(accepted.text)
                     }
                 },
                 textStyle = textStyle,
@@ -458,13 +478,15 @@ fun MarkdownTextField(
                             selectionEnd = textFieldValue.selection.end,
                             action = action
                         )
-                        val newTextFieldValue = textFieldValue.copy(
-                            text = edit.text,
-                            selection = TextRange(edit.selectionStart, edit.selectionEnd)
+                        val newTextFieldValue = clampValue(
+                            textFieldValue.copy(
+                                text = edit.text,
+                                selection = TextRange(edit.selectionStart, edit.selectionEnd)
+                            )
                         )
                         textFieldValue = newTextFieldValue
-                        lastExternalText = edit.text
-                        onValueChange(edit.text)
+                        lastExternalText = newTextFieldValue.text
+                        onValueChange(newTextFieldValue.text)
                         focusRequester.requestFocus()
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -486,13 +508,15 @@ fun MarkdownTextField(
                             slashQuery.slashIndex,
                             textFieldValue.selection.start
                         )
-                        val newTextFieldValue = textFieldValue.copy(
-                            text = edit.text,
-                            selection = TextRange(edit.selectionStart, edit.selectionEnd)
+                        val newTextFieldValue = clampValue(
+                            textFieldValue.copy(
+                                text = edit.text,
+                                selection = TextRange(edit.selectionStart, edit.selectionEnd)
+                            )
                         )
                         textFieldValue = newTextFieldValue
-                        lastExternalText = edit.text
-                        onValueChange(edit.text)
+                        lastExternalText = newTextFieldValue.text
+                        onValueChange(newTextFieldValue.text)
                         focusRequester.requestFocus()
                     },
                     modifier = Modifier.widthIn(max = 280.dp)
@@ -500,6 +524,21 @@ fun MarkdownTextField(
             }
         }
     }
+}
+
+/**
+ * Caps [text] to [maxLength] UTF-16 code units without splitting a surrogate
+ * pair. Matches shared Kotlin `String.length` limits while keeping emoji
+ * intact at the boundary.
+ */
+internal fun clampTextToMaxLength(text: String, maxLength: Int): String {
+    if (maxLength <= 0) return ""
+    if (text.length <= maxLength) return text
+    var end = maxLength
+    if (end > 0 && text[end - 1].isHighSurrogate()) {
+        end -= 1
+    }
+    return text.substring(0, end)
 }
 
 enum class ToolbarAction {
