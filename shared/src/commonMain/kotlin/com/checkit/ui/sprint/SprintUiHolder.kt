@@ -10,6 +10,7 @@ import com.checkit.domain.usecase.SprintTransitionUseCase
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlin.time.Clock
 
@@ -23,7 +24,7 @@ class SprintUiHolder(
     private val sprintTransition: SprintTransitionUseCase,
     private val getDailyPlanItem: GetDailyPlanItemUseCase,
     private val clock: Clock = Clock.System,
-    private val timeZoneProvider: () -> TimeZone = { TimeZone.currentSystemDefault() }
+    private val timeZoneProvider: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() }
 ) {
     val state: StateFlow<SprintState> = sprintManager.state
 

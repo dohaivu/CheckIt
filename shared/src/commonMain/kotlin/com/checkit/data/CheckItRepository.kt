@@ -68,7 +68,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -785,7 +785,7 @@ class RoomCheckItRepository(
 
     override suspend fun completeTask(taskId: String) {
         val instant = Clock.System.now()
-        val today = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val today = instant.toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
         val completedAtMillis = instant.toEpochMilliseconds()
         dao.completeTask(
             taskId = taskId,

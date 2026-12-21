@@ -87,7 +87,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -879,13 +880,13 @@ class NestedListsViewModel(
     }
 
     private fun millisUntilNextLocalMidnight(): Long {
-        val zone = TimeZone.currentSystemDefault()
+        val zone = TimeZoneContext.System.currentTimeZone()
         val now = Clock.System.now()
         val local = now.toLocalDateTime(zone)
         val nextMidnight = LocalDateTime(
             local.date.plus(1, DateTimeUnit.DAY),
             LocalTime(0, 0)
-        ).toInstant(zone)
+        ).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
         return (nextMidnight - now).inWholeMilliseconds.coerceAtLeast(1_000)
     }
 

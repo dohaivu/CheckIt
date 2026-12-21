@@ -53,7 +53,7 @@ import androidx.compose.ui.zIndex
 import com.checkit.ui.TimelineItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -678,7 +678,7 @@ private fun minutesToY(minutes: Int, hourHeightPx: Float, topPaddingPx: Float): 
     ((minutes - TimelineStartHour * 60) / 60f) * hourHeightPx + topPaddingPx
 
 internal fun currentTimeMinutes(): Int {
-    val time = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time
+    val time = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).time
     return time.hour * 60 + time.minute
 }
 

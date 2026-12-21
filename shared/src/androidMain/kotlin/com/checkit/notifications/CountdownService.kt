@@ -71,7 +71,7 @@ class CountdownService : Service(), KoinComponent {
                         startForeground(NOTIFICATION_ID, createNotification(state))
                     }
                     is CountdownState.Finished, CountdownState.Idle -> {
-                        stopForeground(true)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
                 }

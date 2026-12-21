@@ -14,7 +14,7 @@ import com.checkit.ui.tasks.FakeCheckItRepository
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -509,7 +509,7 @@ class AutoAddTodayTasksToMyDayUseCaseTest {
     )
 
     private fun today(): LocalDate =
-        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date
 
     private fun task(
         id: String,

@@ -43,7 +43,7 @@ actual class Platform {
             val logFile = File(logDirectory, "lingua_log.log")
 
             if (!logFile.exists()) {
-                Logger.w("shareLogFile") { "Log file does not exist, cannot share." }
+                Logger.w(tag = "shareLogFile") { "Log file does not exist, cannot share." }
                 return
             }
 

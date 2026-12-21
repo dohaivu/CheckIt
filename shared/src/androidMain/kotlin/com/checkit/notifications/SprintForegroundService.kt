@@ -67,7 +67,7 @@ class SprintForegroundService : Service(), KoinComponent {
                     is SprintState.Finished, SprintState.Idle -> {
                         android.util.Log.d("SprintService", "Stopping service")
                         lastNotificationKey = null
-                        stopForeground(true)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
                 }

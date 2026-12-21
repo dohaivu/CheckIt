@@ -39,6 +39,8 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -567,27 +569,8 @@ private fun DailyPlanSection(
     if (item == null) return
     val colorScheme = MaterialTheme.colorScheme
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = {
-            when (it) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onDelete(item.id)
-                    true
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onStatusChange(
-                        if (item.status == DailyPlanItemStatus.Done) {
-                            DailyPlanItemStatus.Planned
-                        } else {
-                            DailyPlanItemStatus.Done
-                        }
-                    )
-                    false
-                }
-                else -> false
-            }
-        }
-    )
+    val scope = rememberCoroutineScope()
+    val dismissState = rememberSwipeToDismissBoxState()
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         LabelTextField(
@@ -620,6 +603,22 @@ private fun DailyPlanSection(
                     state = dismissState,
                     enableDismissFromStartToEnd = enabled,
                     enableDismissFromEndToStart = enabled,
+                    onDismiss = { direction ->
+                        when (direction) {
+                            SwipeToDismissBoxValue.StartToEnd -> onDelete(item.id)
+                            SwipeToDismissBoxValue.EndToStart -> {
+                                onStatusChange(
+                                    if (item.status == DailyPlanItemStatus.Done) {
+                                        DailyPlanItemStatus.Planned
+                                    } else {
+                                        DailyPlanItemStatus.Done
+                                    }
+                                )
+                                scope.launch { dismissState.reset() }
+                            }
+                            SwipeToDismissBoxValue.Settled -> Unit
+                        }
+                    },
                     backgroundContent = {
                         val direction = dismissState.dismissDirection
                         val color by animateColorAsState(

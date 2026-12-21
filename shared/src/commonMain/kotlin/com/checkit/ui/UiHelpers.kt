@@ -60,7 +60,7 @@ import com.checkit.ui.theme.AppIconColorDefaults.FallbackColor
 import com.checkit.ui.theme.toColor
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -296,14 +296,14 @@ fun Int.toClockLabel(): String {
 /** Epoch millis rendered as a local-time clock label ("2:32 PM"). */
 fun Long.toClockLabel(): String {
     val local = Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return (local.hour * 60 + local.minute).toClockLabel()
 }
 
 /** Epoch millis rendered as a local date-time label ("Oct 6, 2026, 2:32 PM"). */
 fun Long.toDateTimeLabel(): String {
     val local = Instant.fromEpochMilliseconds(this)
-        .toLocalDateTime(TimeZone.currentSystemDefault())
+        .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return "${local.date.shortMonthName()} ${local.date.day}, ${local.date.year}, ${toClockLabel()}"
 }
 

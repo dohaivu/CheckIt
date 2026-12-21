@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.checkit.ui.tasks.views.ContentContainerAlpha
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -117,12 +117,12 @@ internal fun applySlashReplacement(
 }
 
 internal fun currentFormattedDate(): String {
-    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    val now = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return "${now.year}-${now.month.number.toString().padStart(2, '0')}-${now.day.toString().padStart(2, '0')}"
 }
 
 internal fun currentFormattedTime(): String {
-    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    val now = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return "${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
 }
 

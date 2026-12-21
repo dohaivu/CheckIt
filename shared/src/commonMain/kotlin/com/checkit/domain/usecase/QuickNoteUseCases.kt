@@ -128,13 +128,13 @@ class MaintainQuickNotesUseCase(
     private val syncManager: QuickNoteSyncManager,
 ) {
     suspend operator fun invoke(): Int {
-        Logger.i(TAG) { "Maintenance started" }
+        Logger.i(tag = TAG) { "Maintenance started" }
         repository.autoTrashInactive()
         val expiredCount = repository.processExpired()
         repository.clearExpiredReminders()
         repository.reconcileReminders()
         runCatching { syncManager.sync() }
-        Logger.i(TAG) { "Maintenance finished (expired=$expiredCount)" }
+        Logger.i(tag = TAG) { "Maintenance finished (expired=$expiredCount)" }
         return expiredCount
     }
 

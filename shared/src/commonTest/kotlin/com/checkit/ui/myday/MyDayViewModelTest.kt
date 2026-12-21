@@ -70,7 +70,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -611,8 +612,8 @@ class MyDayViewModelTest {
     @Test
     fun startOngoingSprintForScheduledItemComputesElapsedPomodoroAndUpgradeWorksThroughViewModel() = runTest(dispatcher) {
         val scheduledDate = LocalDate(2026, 6, 1)
-        val tz = TimeZone.currentSystemDefault()
-        val nowInstant = LocalDateTime(2026, 6, 1, 10, 10, 0).toInstant(tz)
+        val tz = TimeZoneContext.System.currentTimeZone()
+        val nowInstant = LocalDateTime(2026, 6, 1, 10, 10, 0).toInstant(tz, TransitionHandler.USE_OFFSET_BEFORE)
         val fakeClock = object : Clock {
             override fun now(): Instant = nowInstant
         }

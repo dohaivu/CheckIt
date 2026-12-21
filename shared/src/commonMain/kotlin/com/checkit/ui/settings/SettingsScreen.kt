@@ -80,7 +80,7 @@ import com.checkit.domain.usecase.RebuildReflectStatsUseCase
 import com.checkit.notifications.CheckInReminderForceRunner
 import com.checkit.ui.guidelines.GuidelinesFolderSettingsSection
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -778,7 +778,7 @@ private fun formatTime(minutes: Int): String {
 }
 
 private fun formatLastShown(millis: Long): String {
-    val dateTime = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    val dateTime = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZoneContext.System.currentTimeZone())
     return "${dateTime.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)} " +
         "${dateTime.day}, ${dateTime.year} at ${formatTime(dateTime.hour * 60 + dateTime.minute)}"
 }
