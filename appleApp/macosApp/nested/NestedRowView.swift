@@ -442,7 +442,7 @@ struct NestedRowView: View, Equatable {
                             .truncationMode(.tail)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                            .background(Color.accentColor.opacity(0.08), in: Capsule())
                             .frame(maxWidth: 160, alignment: .leading)
                             .fixedSize(horizontal: true, vertical: false)
                             .opacity(metadataOpacity)
@@ -1005,168 +1005,118 @@ struct NestedRowView: View, Equatable {
         let isLeaf = !row.node.hasChildren
         let showTracked = isLeaf || item.showTrackedMinutes
         let visibleMetrics = item.manualMetrics.filter { $0.enabled && ($0.isCompleted || $0.isValidForSave()) }
-        if progress != nil || (summary?.totalTaskCount ?? 0) > 0
+        let hasNotePreview = note.map { !$0.isEmpty && noteLineLimit != 0 } ?? false
+        let hasMetadataLine = dateLabel != nil
+            || (summary?.totalTaskCount ?? 0) > 0
             || (showTracked && (summary?.trackedMinutes ?? 0) > 0)
-            || (note != nil && !(note!.isEmpty)) || !item.tags.isEmpty || dateLabel != nil
+            || (noteLineLimit == 0 && note?.isEmpty == false)
+            || !item.tags.isEmpty
             || !visibleMetrics.isEmpty
-        {
-            VStack(alignment: .leading, spacing: 3) {
+        if progress != nil || hasMetadataLine || hasNotePreview {
+            VStack(alignment: .leading, spacing: 2) {
                 if let p = progress {
                     HStack(spacing: 6) {
-                        // Slim custom bar: native linear ProgressView is tall
-                        // and accent-blue, too strong on the paper canvas.
                         GeometryReader { geo in
                             let ratio = Double(max(0, min(100, Int(p)))) / 100.0
                             ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.black.opacity(0.08))
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(nestedDepthColor(row.depth).opacity(0.65))
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Color.primary.opacity(0.06))
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Color.secondary.opacity(0.45))
                                     .frame(width: geo.size.width * ratio)
                             }
                         }
-                        .frame(height: 4)
+                        .frame(height: 2)
                         Text("\(max(0, min(100, Int(p))))%")
-                            .font(.caption).bold()
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.secondary.opacity(0.65))
                     }
                 }
-                HStack(spacing: 6) {
-                    if let date = dateLabel {
-                        Label(date.text, systemImage: "calendar")
-                            .labelIconToTitleSpacing(2)
-                            .font(.caption)
-                            .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
-                    }
-                    if let s = summary, s.totalTaskCount > 0 {
-                        Text(taskCountLabel(s))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    if let s = summary, showTracked && s.trackedMinutes > 0 {
-                        Text(trackedMinutesLabel(s))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    ForEach(visibleMetrics, id: \.name) { m in
-                        let overdue = m.isMetricOverdueToday()
-                        HStack(spacing: 2) {
-                            if m.isCompleted {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption2).foregroundStyle(.green)
-                            }
-                            Text(metricLabel(m))
-                        }
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background((overdue ? Color.red : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    // Preview hidden (None): keep a quiet glyph so the note is
-                    // still discoverable without its text taking row space.
-                    if noteLineLimit == 0, let n = note, !n.isEmpty {
-                        Image(systemName: "note.text")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .help("Note")
-                    }
-                    let tags: [TagItem] = item.tags
-                    ForEach(tags, id: \.id) { tag in
-                        // Android parity (compact TagPill): tinted label
-                        // icon plus name instead of a filled pill.
-                        HStack(spacing: 2) {
-                            Image(systemName: "tag.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
-                            Text(tag.name)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                if hasMetadataLine {
+                    metadataLine(
+                        summary: summary,
+                        dateLabel: dateLabel,
+                        showTracked: showTracked,
+                        visibleMetrics: visibleMetrics,
+                        note: note
+                    )
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 }
                 if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
-                        .font(.callout).foregroundStyle(.secondary).italic()
+                        .font(.caption)
+                        .italic()
+                        .foregroundStyle(.secondary.opacity(0.72))
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
+                        .truncationMode(.tail)
                 }
             }
         }
     }
 
-    private func taskCountLabel(_ s: NestedMetricSummary) -> AttributedString {
-        var result = AttributedString("")
-        var value = AttributedString("\(s.doneTaskCount)")
-        value.font = .callout.bold()
-        value.foregroundColor = .accentColor
-        result += value
-        
-        var slash = AttributedString("/")
-        slash.foregroundColor = .secondary
-        result += slash
-        var target = AttributedString("\(s.totalTaskCount)")
-        target.font = .callout.bold()
-        target.foregroundColor = .secondary
-        result += target
-        
-        var suffix = AttributedString(" done")
-        suffix.font = .caption
-        suffix.foregroundColor = .secondary
-        result += suffix
-        return result
+    private func metadataLine(
+        summary: NestedMetricSummary?,
+        dateLabel: NestedDateLabel?,
+        showTracked: Bool,
+        visibleMetrics: [MetricItem],
+        note: String?
+    ) -> Text {
+        var pieces: [Text] = []
+        if let date = dateLabel {
+            let color = date.isOverdue ? Color.red.opacity(0.75) : Color.secondary.opacity(0.65)
+            pieces.append(Text(date.text).foregroundStyle(color))
+        }
+        if let s = summary, s.totalTaskCount > 0 {
+            pieces.append(Text("\(s.doneTaskCount)/\(s.totalTaskCount) done").foregroundStyle(metadataColor))
+        }
+        if let s = summary, showTracked && s.trackedMinutes > 0 {
+            pieces.append(Text("\(s.trackedMinutes) min").foregroundStyle(metadataColor))
+        }
+        for m in visibleMetrics {
+            let overdue = m.isMetricOverdueToday()
+            let prefix = m.isCompleted ? "✓ " : ""
+            let color = overdue ? Color.red.opacity(0.75) : metadataColor
+            pieces.append(Text(prefix + metricPlainText(m)).foregroundStyle(color))
+        }
+        if noteLineLimit == 0, let note, !note.isEmpty {
+            pieces.append(Text(Image(systemName: "note.text")).foregroundStyle(metadataColor))
+        }
+        for tag in item.tags {
+            pieces.append(Text("#\(tag.name)").foregroundStyle(metadataColor))
+        }
+        guard !pieces.isEmpty else { return Text("") }
+        let separator = Text("  ·  ").foregroundStyle(Color.secondary.opacity(0.35))
+        return pieces.dropFirst().reduce(pieces[0]) { result, piece in
+            result + separator + piece
+        }
     }
 
-    private func trackedMinutesLabel(_ s: NestedMetricSummary) -> AttributedString {
-        var result = AttributedString("")
-        var value = AttributedString("\(s.trackedMinutes)")
-        value.font = .callout.bold()
-        value.foregroundColor = .accentColor
-        result += value
-        var suffix = AttributedString(" min")
-        suffix.font = .caption
-        suffix.foregroundColor = .secondary
-        result += suffix
-        return result
+    private var metadataColor: Color {
+        Color.secondary.opacity(0.65)
     }
 
-    private func metricLabel(_ m: MetricItem) -> AttributedString {
-        // Mirrors shared toAnnotatedString: name/unit small and secondary,
-        // value and target bigger, bold and highlighted (red when overdue).
-        var result = AttributedString("")
-        let overdue = m.isMetricOverdueToday()
-        let highlight: Color = overdue ? .red : .accentColor
+    private func metricPlainText(_ m: MetricItem) -> String {
+        var parts: [String] = []
         if !m.name.isEmpty {
-            var name = AttributedString(m.name + " ")
-            name.font = .caption
-            name.foregroundColor = .secondary
-            result += name
+            parts.append(m.name)
         }
         if m.isDateBased() {
-            var value = AttributedString(m.dateBasedDisplayToday())
-            value.font = .callout.bold()
-            value.foregroundColor = highlight
-            result += value
+            parts.append(m.dateBasedDisplayToday())
         } else {
-            if !m.value.isEmpty {
-                var value = AttributedString(m.value)
-                value.font = .callout.bold()
-                value.foregroundColor = highlight
-                result += value
+            var value = m.value
+            if let target = m.targetValue, !target.isEmpty {
+                value += "/\(target)"
             }
-            if let t = m.targetValue, !t.isEmpty {
-                var slash = AttributedString("/")
-                slash.foregroundColor = .secondary
-                result += slash
-                var target = AttributedString(t)
-                target.font = .callout.bold()
-                target.foregroundColor = .secondary
-                result += target
+            if !value.isEmpty {
+                parts.append(value)
             }
-            if let u = m.displayUnit() {
-                var unit = AttributedString(" " + u)
-                unit.font = .caption
-                unit.foregroundColor = .secondary
-                result += unit
+            if let unit = m.displayUnit() {
+                parts.append(unit)
             }
         }
-        return result
+        return parts.joined(separator: " ")
     }
 
     static func == (lhs: NestedRowView, rhs: NestedRowView) -> Bool {
