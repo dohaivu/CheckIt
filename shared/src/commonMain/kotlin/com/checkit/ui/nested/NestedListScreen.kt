@@ -305,8 +305,10 @@ internal fun NestedListScreen(
             }
             // Resolve heavy tree/guide/numbering inputs only when the visible
             // rows or tree change; selection/edit flags are cheap overlays.
-            val rowBases = remember(effectiveVisibleRows, state.tree) {
-                effectiveVisibleRows.map { row -> nestedRowBase(row, state.tree) }
+            val rowBases = remember(effectiveVisibleRows, state.tree, state.cleanModeEnabled) {
+                effectiveVisibleRows.map { row ->
+                    nestedRowBase(row, state.tree, guidesHidden = state.cleanModeEnabled)
+                }
             }
             val rowSnapshots = remember(
                 rowBases,

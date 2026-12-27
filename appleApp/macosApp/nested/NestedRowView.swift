@@ -322,27 +322,32 @@ struct NestedRowView: View, Equatable {
             // Hide only the line owned by a non-outline ancestor; guide-dot
             // ancestors keep drawing through prose rows. Empty slots preserve
             // the tree indentation.
-            ForEach(0..<row.depth, id: \.self) { level in
-                Group {
-                    if !guidesHidden && row.ancestorBlocks[level] == .outline {
-                        let style = row.ancestorGuideStyles[level]
-                        NestedGuideLine()
-                            .stroke(
-                                nestedGuideColor(
-                                    nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                                    emphasized: level == spineLevel
-                                ),
-                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
-                            )
-                            .opacity(focusOpacity)
-                            .animation(.easeOut(duration: 0.15), value: level == spineLevel)
-                    } else {
-                        Color.clear
+            if guidesHidden {
+                Color.clear
+                    .frame(width: CGFloat(row.depth) * 16, height: 1)
+            } else {
+                ForEach(0..<row.depth, id: \.self) { level in
+                    Group {
+                        if row.ancestorBlocks[level] == .outline {
+                            let style = row.ancestorGuideStyles[level]
+                            NestedGuideLine()
+                                .stroke(
+                                    nestedGuideColor(
+                                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                                        emphasized: level == spineLevel
+                                    ),
+                                    style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                                )
+                                .opacity(focusOpacity)
+                                .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                        } else {
+                            Color.clear
+                        }
                     }
+                    .frame(width: 1)
+                    .padding(.leading, 10)
+                    .frame(width: 16, alignment: .leading)
                 }
-                .frame(width: 1)
-                .padding(.leading, 10)
-                .frame(width: 16, alignment: .leading)
             }
             // Collapse toggle: chevron wrapped in an outside circle (parents)
             // or a small filled dot (leaves), matching the attachment where
@@ -353,7 +358,24 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if guidesHidden || !isOutlineBlock || hidesLeafDot {
+                if guidesHidden {
+                    if isOutlineBlock && row.node.hasChildren && isSelected {
+                        Button {
+                            state.toggleCollapse(id: item.id)
+                        } label: {
+                            Image(systemName: item.collapsed ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .opacity(0.65)
+                                .frame(width: 16, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.collapsed ? "Expand" : "Collapse")
+                    } else {
+                        Color.clear.frame(width: 16, height: 24)
+                    }
+                } else if !isOutlineBlock || hidesLeafDot {
                     Color.clear.frame(width: 16, height: 24)
                 } else if row.node.hasChildren {
                     Button {

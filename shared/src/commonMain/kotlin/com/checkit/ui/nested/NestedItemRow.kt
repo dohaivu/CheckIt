@@ -29,11 +29,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -330,9 +332,30 @@ internal data class NestedRowBase(
  */
 internal fun nestedRowBase(
     row: VisibleNestedRow,
-    tree: NestedDocumentTree
+    tree: NestedDocumentTree,
+    guidesHidden: Boolean = false
 ): NestedRowBase {
     val item = row.node.item
+    if (guidesHidden) {
+        // Clean mode skips all guide owner/color/style/numbering lookups.
+        return NestedRowBase(
+            item = item,
+            hasChildren = row.node.hasChildren,
+            depth = row.depth,
+            isInCheckedBranch = row.isInCheckedBranch,
+            isContext = row.isContext,
+            summary = tree.metricSummaryById[item.id] ?: NestedMetricSummary(),
+            guideBaseColor = Color.Transparent,
+            guideBaseStyle = NestedGuideStyle.Solid,
+            continuingLevels = emptySet(),
+            branchBaseColor = Color.Transparent,
+            branchGuideStyle = NestedGuideStyle.Solid,
+            continuingGuideColors = emptyMap(),
+            continuingGuideStyles = emptyMap(),
+            parentHasGuideDot = false,
+            numberText = null
+        )
+    }
     val branchBaseColor = (row.depth - 1).takeIf { it >= 0 }?.let { parentDepth ->
         row.ancestorGuideOwners[parentDepth]?.let { parentId ->
             tree.itemById[parentId]?.guideDotColor?.let(::nestedPaletteColor)
@@ -532,6 +555,7 @@ internal fun NestedItemRow(
         GuideDot.isNoDot(item.guideDot) &&
         !hasChildren &&
         numberText == null
+    val showCleanChevron = guidesHidden && isSelected && isOutlineBlock && hasChildren
     val lacksBranchGlyph = !isOutlineBlock || hidesLeafDot
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
@@ -616,8 +640,12 @@ internal fun NestedItemRow(
 
     // Reusable Paths to avoid allocating on every draw frame.
     val branchPath = remember { Path() }
-    val guidePathEffects = remember(density) {
-        NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
+    val guidePathEffects = remember(density, guidesHidden) {
+        if (guidesHidden) {
+            emptyMap()
+        } else {
+            NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
+        }
     }
 
     Box(
@@ -754,14 +782,14 @@ internal fun NestedItemRow(
                         .width(24.dp)
                         .height(36.dp)
                         .then(
-                            if (guidesHidden) {
-                                Modifier
-                            } else {
+                            if (!guidesHidden || showCleanChevron) {
                                 Modifier.noRippleClickable(
                                     enabled = hasChildren && isOutlineBlock,
                                     onClick = { actions.toggleCollapsed(item.id) },
                                     onDoubleClick = { actions.zoomToItem(item.id) }
                                 )
+                            } else {
+                                Modifier
                             }
                         ),
                     contentAlignment = Alignment.TopStart
@@ -877,6 +905,26 @@ internal fun NestedItemRow(
                             }
                         }
                     }
+                    } else if (showCleanChevron) {
+                        Box(
+                            modifier = Modifier
+                                .width(16.dp)
+                                .height(36.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Icon(
+                                imageVector = if (item.collapsed) {
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                } else {
+                                    Icons.Default.KeyboardArrowDown
+                                },
+                                contentDescription = if (item.collapsed) "Expand" else "Collapse",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .padding(top = 7.dp)
+                                    .size(18.dp)
+                            )
+                        }
                     }
                 }
 

@@ -1996,18 +1996,27 @@ struct NestedDetailView: View {
 
     private func draftRow(depth: Int) -> some View {
         HStack(alignment: .center, spacing: 0) {
-            ForEach(0..<depth, id: \.self) { level in
-                Rectangle()
-                    .fill(nestedGuideColor(level))
-                    .frame(width: 1)
-                    .padding(.leading, 10)
-                    .frame(width: 16, alignment: .leading)
+            if state.cleanModeEnabled {
+                Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+            } else {
+                ForEach(0..<depth, id: \.self) { level in
+                    Rectangle()
+                        .fill(nestedGuideColor(level))
+                        .frame(width: 1)
+                        .padding(.leading, 10)
+                        .frame(width: 16, alignment: .leading)
+                }
             }
-            Circle()
-                .fill(nestedDotForDepth(depth))
-                .frame(width: 7, height: 7)
-                .frame(width: 16, height: 24)
-                .padding(.leading, 3)
+            Group {
+                if state.cleanModeEnabled {
+                    Color.clear
+                } else {
+                    Circle().fill(nestedDotForDepth(depth))
+                }
+            }
+            .frame(width: 7, height: 7)
+            .frame(width: 16, height: 24)
+            .padding(.leading, 3)
             TextField("New item…", text: $draftText, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .focused($draftFocused)
