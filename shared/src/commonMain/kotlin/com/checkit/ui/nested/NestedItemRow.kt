@@ -475,6 +475,8 @@ internal fun NestedItemRow(
     isLastTodayFocus: Boolean = false,
     /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
     notePreviewLines: Int = NestedNotePreviewDefault,
+    /** Clean mode: hide vertical guides and guide dots, keeping indentation. */
+    guidesHidden: Boolean = false,
     isDragActive: Boolean = false,
     isDragged: Boolean = false,
     density: Density = LocalDensity.current,
@@ -663,7 +665,7 @@ internal fun NestedItemRow(
                             color = todayFocusWashColor
                         )
                     }
-                    if (!isDragged) {
+                    if (!isDragged && !guidesHidden) {
                         continuingLevels.forEach { level ->
                             val x = level * stepX + baseX
                             drawLine(
@@ -751,14 +753,20 @@ internal fun NestedItemRow(
                     modifier = Modifier
                         .width(24.dp)
                         .height(36.dp)
-                        .noRippleClickable(
-                            enabled = hasChildren && isOutlineBlock,
-                            onClick = { actions.toggleCollapsed(item.id) },
-                            onDoubleClick = { actions.zoomToItem(item.id) }
+                        .then(
+                            if (guidesHidden) {
+                                Modifier
+                            } else {
+                                Modifier.noRippleClickable(
+                                    enabled = hasChildren && isOutlineBlock,
+                                    onClick = { actions.toggleCollapsed(item.id) },
+                                    onDoubleClick = { actions.zoomToItem(item.id) }
+                                )
+                            }
                         ),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    if (isOutlineBlock && !hidesLeafDot) {
+                    if (!guidesHidden && isOutlineBlock && !hidesLeafDot) {
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
@@ -1275,7 +1283,8 @@ internal fun NewItemRow(
     onTextChange: (String) -> Unit,
     onCommit: () -> Unit,
     onCancel: () -> Unit,
-    continuingLevels: Set<Int>
+    continuingLevels: Set<Int>,
+    guidesHidden: Boolean = false
 ) {
     val branchPath = remember { Path() }
 
@@ -1293,6 +1302,7 @@ internal fun NewItemRow(
                 val branchStroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
 
                 onDrawBehind {
+                    if (guidesHidden) return@onDrawBehind
                     continuingLevels.forEach { level ->
                         val x = level * stepX + baseX
                         drawLine(

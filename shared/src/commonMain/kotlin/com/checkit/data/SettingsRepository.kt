@@ -13,6 +13,8 @@ data class UserSettings(
     val nestedDisplayTypeCode: String = "All",
     /** 0 = note icon only, -1 = unlimited, > 0 = preview line cap. */
     val nestedNotePreviewLines: Int = 2,
+    /** Clean mode hides vertical guide lines and guide dots in nested outlines. */
+    val nestedCleanMode: Boolean = false,
     /** Today Focus item ids, shared by all nested documents. */
     val nestedTodayFocusIds: List<String> = emptyList(),
     /** Local epoch day the focus ids were saved for; cleared on a new day. */
@@ -50,6 +52,7 @@ interface SettingsRepository {
     suspend fun setTaskListDisplayTypeCode(code: String)
     suspend fun setNestedDisplayTypeCode(code: String)
     suspend fun setNestedNotePreviewLines(lines: Int)
+    suspend fun setNestedCleanMode(enabled: Boolean)
     suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?)
     suspend fun setTaskShowCompleted(showCompleted: Boolean)
     suspend fun setTaskSortOptionCode(code: String)

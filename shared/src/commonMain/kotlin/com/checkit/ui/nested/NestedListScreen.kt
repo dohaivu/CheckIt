@@ -176,7 +176,9 @@ internal fun NestedListScreen(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
                     notePreviewLines = state.notePreviewLines,
-                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
+                    cleanModeEnabled = state.cleanModeEnabled,
+                    onSelectCleanMode = viewModel::updateCleanMode
                 )
             }
 
@@ -422,7 +424,8 @@ internal fun NestedListScreen(
                             onTextChange = viewModel::updateNewItemText,
                             onCommit = { viewModel.commitNewItem(thenContinue = false) },
                             onCancel = viewModel::cancelAddItem,
-                            continuingLevels = emptySet()
+                            continuingLevels = emptySet(),
+                            guidesHidden = state.cleanModeEnabled
                         )
                     }
                 }
@@ -563,6 +566,7 @@ internal fun NestedListScreen(
                                     isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
                                     isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
                                     notePreviewLines = state.notePreviewLines,
+                                    guidesHidden = state.cleanModeEnabled,
                                     isDragActive = isDragActive,
                                     isDragged = isDragged,
                                     density = density,
@@ -580,7 +584,8 @@ internal fun NestedListScreen(
                                 onTextChange = viewModel::updateNewItemText,
                                 onCommit = { viewModel.commitNewItem(thenContinue = true) },
                                 onCancel = viewModel::cancelAddItem,
-                                continuingLevels = row.continuingLevels
+                                continuingLevels = row.continuingLevels,
+                                guidesHidden = state.cleanModeEnabled
                             )
                         }
                     }

@@ -41,6 +41,10 @@ class FakeSettingsRepository(initialSettings: UserSettings = UserSettings()) : S
         settingsFlow.update { it.copy(nestedNotePreviewLines = lines) }
     }
 
+    override suspend fun setNestedCleanMode(enabled: Boolean) {
+        settingsFlow.update { it.copy(nestedCleanMode = enabled) }
+    }
+
     override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
         settingsFlow.update {
             it.copy(nestedTodayFocusIds = ids, nestedTodayFocusEpochDay = epochDay)

@@ -1033,7 +1033,9 @@ internal fun NestedDisplayTypeMenu(
     selected: NestedDisplayType,
     onSelect: (NestedDisplayType) -> Unit,
     notePreviewLines: Int,
-    onSelectNotePreviewLines: (Int) -> Unit
+    onSelectNotePreviewLines: (Int) -> Unit,
+    cleanModeEnabled: Boolean,
+    onSelectCleanMode: (Boolean) -> Unit
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false) }
@@ -1051,7 +1053,7 @@ internal fun NestedDisplayTypeMenu(
             Icon(
                 imageVector = selected.icon(),
                 contentDescription = "view options",
-                tint = if (selected == NestedDisplayType.All) {
+                tint = if (selected == NestedDisplayType.All && !cleanModeEnabled) {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -1137,6 +1139,20 @@ internal fun NestedDisplayTypeMenu(
                                     )
                                 }
                             }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "View",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            NestedFilterChip(
+                                label = "Clean mode",
+                                selected = cleanModeEnabled,
+                                onClick = { onSelectCleanMode(!cleanModeEnabled) }
+                            )
                         }
                     }
                 }

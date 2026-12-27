@@ -199,6 +199,11 @@ sealed interface NestedEditorState {
          */
         val notePreviewLines: Int = NestedNotePreviewDefault,
         /**
+         * Clean mode hides vertical guide lines and guide dots while keeping
+         * the indentation/tree shape. Persisted app-wide like the note preview.
+         */
+        val cleanModeEnabled: Boolean = false,
+        /**
          * Transient view mode: dim everything outside the selection branch.
          * Reset per document; never persisted or written to data.
          */
@@ -287,6 +292,7 @@ class NestedListsViewModel(
     private var latestTags: List<TagItem> = emptyList()
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
     private var latestNotePreviewLines: Int = NestedNotePreviewDefault
+    private var latestNestedCleanMode: Boolean = false
     private var latestTodayFocusIds: Set<String> = emptySet()
 
     init {
@@ -319,6 +325,8 @@ class NestedListsViewModel(
                 latestNestedDisplayType = displayType
                 val noteLines = settings.nestedNotePreviewLines.coerceIn(-1, 50)
                 latestNotePreviewLines = noteLines
+                val cleanMode = settings.nestedCleanMode
+                latestNestedCleanMode = cleanMode
                 val todayEpochDay = today().toEpochDays().toInt()
                 val focusIds = if (settings.nestedTodayFocusEpochDay == todayEpochDay) {
                     settings.nestedTodayFocusIds.toSet()
@@ -331,8 +339,10 @@ class NestedListsViewModel(
                     else active.copy(filters = active.filters.copy(displayType = displayType))
                     val withNoteLines = if (withDisplay.notePreviewLines == noteLines) withDisplay
                     else withDisplay.copy(notePreviewLines = noteLines)
-                    if (withNoteLines.todayFocusIds == focusIds) withNoteLines
-                    else withNoteLines.copy(todayFocusIds = focusIds)
+                    val withCleanMode = if (withNoteLines.cleanModeEnabled == cleanMode) withNoteLines
+                    else withNoteLines.copy(cleanModeEnabled = cleanMode)
+                    if (withCleanMode.todayFocusIds == focusIds) withCleanMode
+                    else withCleanMode.copy(todayFocusIds = focusIds)
                 }
             }
         }
@@ -388,6 +398,7 @@ class NestedListsViewModel(
                             availableTags = latestTags,
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
                             notePreviewLines = latestNotePreviewLines,
+                            cleanModeEnabled = latestNestedCleanMode,
                             todayFocusIds = latestTodayFocusIds,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
@@ -672,6 +683,22 @@ class NestedListsViewModel(
         if (shouldPersist) {
             viewModelScope.launch {
                 settingsRepository.setNestedNotePreviewLines(clamped)
+            }
+        }
+    }
+
+    fun updateCleanMode(enabled: Boolean) {
+        var shouldPersist = false
+        updateActiveEditor { active ->
+            if (active.cleanModeEnabled == enabled) active
+            else {
+                shouldPersist = true
+                active.copy(cleanModeEnabled = enabled)
+            }
+        }
+        if (shouldPersist) {
+            viewModelScope.launch {
+                settingsRepository.setNestedCleanMode(enabled)
             }
         }
     }

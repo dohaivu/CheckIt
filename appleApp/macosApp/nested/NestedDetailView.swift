@@ -581,6 +581,14 @@ struct NestedDetailView: View {
                         priorityFilterToggle(.medium, label: "Medium+")
                         priorityFilterToggle(.low, label: "Low+")
                     }
+                    Divider()
+                    Toggle(
+                        "Clean mode",
+                        isOn: Binding(
+                            get: { state.cleanModeEnabled },
+                            set: { state.cleanModeEnabled = $0 }
+                        )
+                    )
                 } label: {
                     Image(systemName: state.displayType == .all ? "list.bullet" : "briefcase")
                         .imageScale(.medium)
@@ -589,7 +597,7 @@ struct NestedDetailView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
-                .help("Show all/working items, Today Focus, or a priority")
+                .help("Show all/working items, Today Focus, priority, or Clean mode")
                 
                 Menu {
                     Toggle(isOn: Binding(
@@ -1013,7 +1021,7 @@ struct NestedDetailView: View {
 
     /// The Display icon tints when any display scope/quick filter is active.
     private var displayFilterActive: Bool {
-        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil
+        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil || state.cleanModeEnabled
     }
 
     private var priorityFilterMenuTitle: String {
@@ -1163,6 +1171,7 @@ struct NestedDetailView: View {
                                 isEditing: state.editingId == row.id,
                                 isSelected: state.selectedIds.contains(row.id),
                                 noteLineLimit: state.noteLineLimit,
+                                guidesHidden: state.cleanModeEnabled,
                                 focusTier: state.focusSnapshot.tier(for: row),
                                 selectionBranch: state.selectionBranch,
                                 todayFocusRanges: state.todayFocusRanges

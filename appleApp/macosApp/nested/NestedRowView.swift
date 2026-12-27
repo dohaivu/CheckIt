@@ -276,6 +276,7 @@ struct NestedRowView: View, Equatable {
     let isEditing: Bool
     let isSelected: Bool
     let noteLineLimit: Int
+    let guidesHidden: Bool
     let focusTier: NestedFocusTier
     let selectionBranch: NestedSelectionBranch?
     /// Today Focus subtree ranges; their rows carry one continuous wash.
@@ -323,7 +324,7 @@ struct NestedRowView: View, Equatable {
             // the tree indentation.
             ForEach(0..<row.depth, id: \.self) { level in
                 Group {
-                    if row.ancestorBlocks[level] == .outline {
+                    if !guidesHidden && row.ancestorBlocks[level] == .outline {
                         let style = row.ancestorGuideStyles[level]
                         NestedGuideLine()
                             .stroke(
@@ -352,7 +353,7 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if !isOutlineBlock || hidesLeafDot {
+                if guidesHidden || !isOutlineBlock || hidesLeafDot {
                     Color.clear.frame(width: 16, height: 24)
                 } else if row.node.hasChildren {
                     Button {
@@ -535,7 +536,7 @@ struct NestedRowView: View, Equatable {
             // Same 16pt grid x as the guides. The toggle is a circle in a 16pt
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
-            if isOutlineBlock && row.node.hasChildren && !item.collapsed {
+            if !guidesHidden && isOutlineBlock && row.node.hasChildren && !item.collapsed {
                 NestedGuideLine()
                     .stroke(
                         nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
@@ -1132,6 +1133,7 @@ struct NestedRowView: View, Equatable {
             && lhs.isEditing == rhs.isEditing
             && lhs.isSelected == rhs.isSelected
             && lhs.noteLineLimit == rhs.noteLineLimit
+            && lhs.guidesHidden == rhs.guidesHidden
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
             && lhs.todayFocusRanges == rhs.todayFocusRanges
