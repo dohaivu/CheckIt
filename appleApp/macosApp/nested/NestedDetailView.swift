@@ -35,7 +35,8 @@ struct NestedDetailView: View {
     @State private var selectedTemplateId: String? = nil
     @State private var deleteTemplateId: String? = nil
     @State private var draftText = ""
-    /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
+    /// N opens the note sheet read-only; Ctrl+N opens the editor. Reset
+    /// whenever the sheet closes.
     @State private var noteStartsInPreview = false
     @State private var editorBarWidth: CGFloat = 0
 
@@ -1533,10 +1534,10 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("n"), KeyEquivalent("N")]) { press in
                 guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
-                // ⌘N stays free for the standard New command; ⌃N opens the
-                // sheet straight into the read-only preview.
+                // ⌘N stays free for the standard New command; N opens the
+                // sheet in read-only preview, ⌃N opens the editor instead.
                 guard !press.modifiers.contains(.command) else { return .ignored }
-                noteStartsInPreview = press.modifiers.contains(.control)
+                noteStartsInPreview = !press.modifiers.contains(.control)
                 state.showNoteSheet = true
                 return .handled
             }
@@ -1773,8 +1774,8 @@ struct NestedDetailView: View {
                         (["Esc"], "Blur search"),
                         (["E"], "Edit text"),
                         (["⇧⌘H"], "Clean mode"),
-                        (["N"], "Note"),
-                        (["⌃N"], "Note preview"),
+                        (["N"], "Note preview"),
+                        (["⌃N"], "Note editor"),
                         (["D"], "Item details"),
                         (["⌘⇧P"], "Preview formatting (editor)"),
                         (["⌘⌥I"], "Toggle inspector"),

@@ -230,7 +230,7 @@ struct NestedTextSheet: View {
     let initialText: String
     var placeholder: String = "Write text…"
     var maxLength: Int = nestedTextMaxLength
-    /// ⌃N opens the note sheet in read-only preview instead of the editor.
+    /// N opens the note sheet in read-only preview; ⌃N opens the editor.
     var startsInPreview: Bool = false
     /// Notes may be cleared; item text must not be blank.
     var allowBlank: Bool = true
