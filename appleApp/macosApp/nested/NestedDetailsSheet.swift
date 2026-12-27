@@ -62,6 +62,11 @@ struct NestedTextEditor: View {
     /// Opt-in preview shortcut so a sheet and the inspector behind it do not
     /// register duplicate ⌘⇧P buttons at the same time.
     var previewShortcut: KeyboardShortcut? = nil
+    /// Whether the current text is valid to save (item text cannot be blank).
+    var canSave: Bool = true
+    /// Saves the current draft without closing the editor; nil hides the Save
+    /// button next to the unsaved-changes hint.
+    var onSave: (() -> Void)? = nil
 
     @State private var mode: Mode
 
@@ -72,7 +77,9 @@ struct NestedTextEditor: View {
         startsInPreview: Bool = false,
         placeholder: String = "Write text…",
         maxLength: Int = nestedTextMaxLength,
-        previewShortcut: KeyboardShortcut? = nil
+        previewShortcut: KeyboardShortcut? = nil,
+        canSave: Bool = true,
+        onSave: (() -> Void)? = nil
     ) {
         self._text = text
         self.baselineText = baselineText
@@ -81,10 +88,16 @@ struct NestedTextEditor: View {
         self.placeholder = placeholder
         self.maxLength = maxLength
         self.previewShortcut = previewShortcut
+        self.canSave = canSave
+        self.onSave = onSave
         self._mode = State(initialValue: startsInPreview ? .preview : .edit)
     }
 
     private var isPreview: Bool { mode == .preview }
+
+    private var isDirty: Bool {
+        nestedTextIsDirty(text, baseline: baselineText)
+    }
 
     private var limitedTextBinding: Binding<String> {
         Binding(
@@ -146,9 +159,19 @@ struct NestedTextEditor: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
 
             HStack(spacing: 8) {
-                if nestedTextIsDirty(text, baseline: baselineText) {
+                if isDirty {
                     Text("Unsaved changes")
                         .font(.caption).foregroundStyle(.secondary)
+                    if let onSave {
+                        Button("Save") {
+                            onSave()
+                        }
+                        .font(.caption)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                        .disabled(!canSave)
+                        .help("Save changes without closing")
+                    }
                 }
                 Spacer()
                 // UTF-16 count matches shared Kotlin String.length / .take.
@@ -214,6 +237,7 @@ struct NestedTextSheet: View {
     let onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text: String = ""
+    @State private var savedText: String? = nil
     @State private var focused = false
     @State private var showDiscardConfirm = false
 
@@ -222,12 +246,17 @@ struct NestedTextSheet: View {
             Text(title).font(.headline)
             NestedTextEditor(
                 text: $text,
-                baselineText: initialText,
+                baselineText: baselineText,
                 focused: $focused,
                 startsInPreview: startsInPreview,
                 placeholder: placeholder,
                 maxLength: maxLength,
-                previewShortcut: KeyboardShortcut("p", modifiers: [.command, .shift])
+                previewShortcut: KeyboardShortcut("p", modifiers: [.command, .shift]),
+                canSave: canSave,
+                onSave: {
+                    onSave(text)
+                    savedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
             )
             HStack {
                 Spacer()
@@ -239,12 +268,14 @@ struct NestedTextSheet: View {
                     }
                 }
                 .keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    onSave(text)
+                Button(isDirty ? "Save" : "Close") {
+                    if isDirty {
+                        onSave(text)
+                    }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!allowBlank && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(isDirty && !canSave)
             }
         }
         .padding()
@@ -258,6 +289,7 @@ struct NestedTextSheet: View {
         .interactiveDismissDisabled(isDirty)
         .onAppear {
             text = initialText
+            savedText = initialText
             // MarkdownTextView takes first responder when it mounts in a
             // window and this binding is true. Preview mode is read-only, so
             // it never grabs focus.
@@ -267,10 +299,18 @@ struct NestedTextSheet: View {
         }
     }
 
+    private var baselineText: String {
+        savedText ?? initialText
+    }
+
+    private var canSave: Bool {
+        allowBlank || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// True when the draft differs from the persisted value (drives the hint
     /// and the discard confirmation).
     private var isDirty: Bool {
-        nestedTextIsDirty(text, baseline: initialText)
+        nestedTextIsDirty(text, baseline: baselineText)
     }
 }
 

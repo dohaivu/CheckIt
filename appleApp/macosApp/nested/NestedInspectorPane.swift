@@ -90,7 +90,8 @@ struct NestedInspectorPane: View {
                     baselineText: noteBaseline,
                     focused: $noteFocused,
                     startsInPreview: true,
-                    placeholder: "Write a note…"
+                    placeholder: "Write a note…",
+                    onSave: { commitNote(item: item) }
                 )
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
