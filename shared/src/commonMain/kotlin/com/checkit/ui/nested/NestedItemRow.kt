@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,14 +31,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +72,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -106,12 +101,12 @@ import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.hasMissedDeadline
-import com.checkit.ui.components.DateRangePill
-import com.checkit.ui.components.MetricChip
-import com.checkit.ui.components.TagPill
 import com.checkit.ui.components.renderInlineMarkdown
+import com.checkit.ui.isMetricOverdue
 import com.checkit.ui.isValidForSave
+import com.checkit.ui.nestedDateRangeLabel
 import com.checkit.ui.noRippleClickable
+import com.checkit.ui.toPlainString
 import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
 import com.checkit.ui.today
@@ -1124,7 +1119,7 @@ internal fun NestedItemRow(
                                         .clip(CircleShape)
                                         .background(
                                             MaterialTheme.colorScheme.secondaryContainer.copy(
-                                                alpha = 0.85f
+                                                alpha = 0.35f
                                             )
                                         )
                                         .align(Alignment.Top)
@@ -1208,113 +1203,127 @@ internal fun NestedItemMetadataPreview(
     modifier: Modifier = Modifier
 ) {
     val hasNote = !item.note.isNullOrBlank()
-    val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val visibleMetrics = item.manualMetrics.filter { it.enabled && (it.isCompleted || it.isValidForSave()) }
+    val dateLabel = nestedDateRangeLabel(item.startDate, item.endDate, todayDate)
+    val hasMetadataLine = dateLabel != null ||
+        summary.totalTaskCount > 0 ||
+        (showTracked && summary.trackedMinutes > 0) ||
+        visibleMetrics.isNotEmpty() ||
+        (hasNote && notePreviewLines == NestedNotePreviewNone) ||
+        item.tags.isNotEmpty()
+    val metadataColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val separatorColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val errorColor = MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+    val metadataLine = remember(
+        dateLabel,
+        item.hasMissedDeadline(todayDate),
+        summary.doneTaskCount,
+        summary.totalTaskCount,
+        summary.trackedMinutes,
+        showTracked,
+        visibleMetrics,
+        hasNote,
+        notePreviewLines,
+        item.tags,
+        metadataColor,
+        separatorColor,
+        errorColor
+    ) {
+        buildAnnotatedString {
+            var hasPiece = false
+            fun addPiece(text: String, color: Color = metadataColor) {
+                if (hasPiece) {
+                    withStyle(SpanStyle(color = separatorColor)) { append("  ·  ") }
+                }
+                withStyle(SpanStyle(color = color)) { append(text) }
+                hasPiece = true
+            }
+            if (dateLabel != null) {
+                addPiece(
+                    dateLabel,
+                    if (item.hasMissedDeadline(todayDate)) errorColor else metadataColor
+                )
+            }
+            if (summary.totalTaskCount > 0) {
+                addPiece("${summary.doneTaskCount}/${summary.totalTaskCount} done")
+            }
+            if (showTracked && summary.trackedMinutes > 0) {
+                addPiece("${summary.trackedMinutes} min")
+            }
+            visibleMetrics.forEach { metric ->
+                val prefix = if (metric.isCompleted) "✓ " else ""
+                addPiece(
+                    prefix + metric.toPlainString(),
+                    if (metric.isMetricOverdue()) errorColor else metadataColor
+                )
+            }
+            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
+                addPiece("Note")
+            }
+            item.tags.forEach { tag -> addPiece("#${tag.name}") }
+        }
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         if (progress != null) {
+            val pct = progress.coerceIn(0, 100)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LinearProgressIndicator(
-                    progress = { (progress.coerceIn(0, 100)) / 100f },
-                    modifier = Modifier.weight(1f),
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(pct / 100f)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+                    )
+                }
                 Text(
-                    text = "${progress.coerceIn(0, 100)}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
+                    text = "$pct%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = metadataColor
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (hasDateRange) {
-                DateRangePill(
-                    startDate = item.startDate,
-                    endDate = item.endDate,
-                    hasMissedDeadline = item.hasMissedDeadline(todayDate)
-                )
-            }
-            if (summary.totalTaskCount > 0) {
-                val content = remember(summary.doneTaskCount, summary.totalTaskCount, primaryColor) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
-                            append("${summary.doneTaskCount}/${summary.totalTaskCount}")
-                        }
-                        append(" done")
-                    }
-                }
-                SummaryChip(content)
-            }
-            if (showTracked && summary.trackedMinutes > 0) {
-                val content = remember(summary.trackedMinutes, primaryColor) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
-                            append("${summary.trackedMinutes}")
-                        }
-                        append(" min")
-                    }
-                }
-                SummaryChip(content)
-            }
-            item.manualMetrics.forEach { metric ->
-                if (metric.enabled && (metric.isCompleted || metric.isValidForSave())) {
-                    MetricChip(metric = metric)
-                }
-            }
-            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
-                Icon(
-                    imageVector = Icons.Default.EditNote,
-                    contentDescription = "Has note",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
+        if (hasMetadataLine) {
+            Text(
+                text = metadataLine,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = metadataColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (hasNote && notePreviewLines != NestedNotePreviewNone) {
             Text(
                 text = remember(item.note) {
                     renderInlineMarkdown(item.note.orEmpty())
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 maxLines = nestedNotePreviewMaxLines(notePreviewLines),
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-internal fun SummaryChip(content: AnnotatedString) {
-    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Text(
-            text = content,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            maxLines = 1
-        )
     }
 }
 
