@@ -325,6 +325,7 @@ struct NestedRowView: View, Equatable {
             if guidesHidden {
                 Color.clear
                     .frame(width: CGFloat(row.depth) * 16, height: 1)
+                    .transition(.opacity)
             } else {
                 ForEach(0..<row.depth, id: \.self) { level in
                     Group {
@@ -348,6 +349,7 @@ struct NestedRowView: View, Equatable {
                     .padding(.leading, 10)
                     .frame(width: 16, alignment: .leading)
                 }
+                .transition(.opacity)
             }
             // Collapse toggle: chevron wrapped in an outside circle (parents)
             // or a small filled dot (leaves), matching the attachment where
@@ -372,11 +374,16 @@ struct NestedRowView: View, Equatable {
                         }
                         .buttonStyle(.plain)
                         .help(item.collapsed ? "Expand" : "Collapse")
+                        .transition(.opacity)
                     } else {
-                        Color.clear.frame(width: 16, height: 24)
+                        Color.clear
+                            .frame(width: 16, height: 24)
+                            .transition(.opacity)
                     }
                 } else if !isOutlineBlock || hidesLeafDot {
-                    Color.clear.frame(width: 16, height: 24)
+                    Color.clear
+                        .frame(width: 16, height: 24)
+                        .transition(.opacity)
                 } else if row.node.hasChildren {
                     Button {
                         state.toggleCollapse(id: item.id)
@@ -385,11 +392,14 @@ struct NestedRowView: View, Equatable {
                     }
                     .buttonStyle(.plain)
                     .help(item.collapsed ? "Expand" : "Collapse")
+                    .transition(.opacity)
                 } else {
                     guideDotGlyph
+                        .transition(.opacity)
                 }
             }
             .padding(.top, 2).padding(.leading, 3)
+            .animation(.easeOut(duration: 0.12), value: isSelected)
 
             VStack(alignment: .leading, spacing: calloutHeaderSpacing) {
                 // Tab's badge lives on the card border (see the overlay
@@ -421,7 +431,7 @@ struct NestedRowView: View, Equatable {
                         Image(systemName: "flag.fill")
                             .imageScale(.small)
                             .foregroundStyle(color)
-                            .opacity(focusOpacity)
+                            .opacity(metadataOpacity)
                             .padding(.top, 3)
                             .help("Priority: \(item.priority.name)")
                     }
@@ -435,7 +445,7 @@ struct NestedRowView: View, Equatable {
                             .background(Color.accentColor.opacity(0.15), in: Capsule())
                             .frame(maxWidth: 160, alignment: .leading)
                             .fixedSize(horizontal: true, vertical: false)
-                            .opacity(focusOpacity)
+                            .opacity(metadataOpacity)
                             .help("Label: \(label)")
                     }
                     // Direct field (not overlay): multiline growth needs a
@@ -516,7 +526,9 @@ struct NestedRowView: View, Equatable {
                             .contentShape(Rectangle())
                     }
                 }
-                metadata.opacity(focusOpacity)
+                metadata
+                    .opacity(metadataOpacity)
+                    .animation(.easeOut(duration: 0.15), value: metadataOpacity)
             }
             // Tab's badge straddles the border: half sits above the card, so
             // the content starts below the badge's lower half plus the gap.
@@ -570,6 +582,7 @@ struct NestedRowView: View, Equatable {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .opacity(focusOpacity)
                     .animation(.easeOut(duration: 0.15), value: isEmphasized || isSpineRoot)
+                    .transition(.opacity)
             }
         }
         .background {
@@ -605,13 +618,16 @@ struct NestedRowView: View, Equatable {
                 rowHeight: rowHeight
             )
         )
+        .animation(.easeOut(duration: 0.15), value: guidesHidden)
     }
 
     private var dragPreview: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(nestedDepthColor(row.depth))
-                .frame(width: 7, height: 7)
+            if !guidesHidden {
+                Circle()
+                    .fill(nestedDepthColor(row.depth))
+                    .frame(width: 7, height: 7)
+            }
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
                 .font(nestedRowFont(item.textStyle.name, block: item.block))
                 .foregroundStyle(nestedTextColor)
@@ -656,6 +672,11 @@ struct NestedRowView: View, Equatable {
         case .path: return 0.72
         case .outside: return 0.45
         }
+    }
+
+    /// Clean mode dims row metadata until the row is selected.
+    private var metadataOpacity: Double {
+        focusOpacity * ((guidesHidden && !isSelected) ? 0.45 : 1.0)
     }
 
     /// Guide dot diameter. A parent ring grows to hold its emoji or symbol at
@@ -1166,18 +1187,23 @@ struct NestedRowView: View, Equatable {
 
 struct DropIndicatorLine: View {
     let depth: Int
+    var guidesHidden: Bool = false
     var label: String? = nil
     var hint: String? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
             HStack(alignment: .center, spacing: 0) {
-                ForEach(0..<depth, id: \.self) { level in
-                    Rectangle()
-                        .fill(nestedGuideColor(level))
-                        .frame(width: 1)
-                        .padding(.leading, 10)
-                        .frame(width: 16, alignment: .leading)
+                if guidesHidden {
+                    Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+                } else {
+                    ForEach(0..<depth, id: \.self) { level in
+                        Rectangle()
+                            .fill(nestedGuideColor(level))
+                            .frame(width: 1)
+                            .padding(.leading, 10)
+                            .frame(width: 16, alignment: .leading)
+                    }
                 }
                 Circle()
                     .fill(Color.accentColor)

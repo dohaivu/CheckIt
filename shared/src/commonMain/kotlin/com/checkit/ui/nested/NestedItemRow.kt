@@ -500,6 +500,8 @@ internal fun NestedItemRow(
     notePreviewLines: Int = NestedNotePreviewDefault,
     /** Clean mode: hide vertical guides and guide dots, keeping indentation. */
     guidesHidden: Boolean = false,
+    /** Animated guide/dot opacity (1 = normal, 0 = Clean mode). */
+    guideAlpha: Float = 1f,
     isDragActive: Boolean = false,
     isDragged: Boolean = false,
     density: Density = LocalDensity.current,
@@ -555,8 +557,13 @@ internal fun NestedItemRow(
         GuideDot.isNoDot(item.guideDot) &&
         !hasChildren &&
         numberText == null
-    val showCleanChevron = guidesHidden && isSelected && isOutlineBlock && hasChildren
+    val showCleanChevron = isSelected && isOutlineBlock && hasChildren && (guidesHidden || guideAlpha < 1f)
     val lacksBranchGlyph = !isOutlineBlock || hidesLeafDot
+    val metadataAlpha by animateFloatAsState(
+        targetValue = if (guidesHidden && !isSelected) 0.45f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "nestedMetadataAlpha"
+    )
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
         hasGuideGlyph -> 18.dp
@@ -640,8 +647,8 @@ internal fun NestedItemRow(
 
     // Reusable Paths to avoid allocating on every draw frame.
     val branchPath = remember { Path() }
-    val guidePathEffects = remember(density, guidesHidden) {
-        if (guidesHidden) {
+    val guidePathEffects = remember(density, guideAlpha > 0f) {
+        if (guideAlpha <= 0f) {
             emptyMap()
         } else {
             NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
@@ -693,7 +700,7 @@ internal fun NestedItemRow(
                             color = todayFocusWashColor
                         )
                     }
-                    if (!isDragged && !guidesHidden) {
+                    if (!isDragged && guideAlpha > 0f) {
                         continuingLevels.forEach { level ->
                             val x = level * stepX + baseX
                             drawLine(
@@ -705,7 +712,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)]
+                                pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)],
+                                alpha = guideAlpha
                             )
                         }
 
@@ -729,7 +737,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[branchGuideStyle]
+                                pathEffect = guidePathEffects[branchGuideStyle],
+                                alpha = guideAlpha
                             )
                         }
 
@@ -752,7 +761,8 @@ internal fun NestedItemRow(
                                     branchBaseColor,
                                     emphasized = depth - 1 == spineLevel
                                 ),
-                                style = branchStroke
+                                style = branchStroke,
+                                alpha = guideAlpha
                             )
                         }
 
@@ -764,7 +774,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[guideBaseStyle]
+                                pathEffect = guidePathEffects[guideBaseStyle],
+                                alpha = guideAlpha
                             )
                         }
                     }
@@ -794,7 +805,7 @@ internal fun NestedItemRow(
                         ),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    if (!guidesHidden && isOutlineBlock && !hidesLeafDot) {
+                    if (guideAlpha > 0f && isOutlineBlock && !hidesLeafDot) {
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
@@ -818,7 +829,8 @@ internal fun NestedItemRow(
                     Box(
                         modifier = Modifier
                             .width(16.dp)
-                            .height(36.dp),
+                            .height(36.dp)
+                            .graphicsLayer { alpha = guideAlpha },
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Box(
@@ -905,11 +917,13 @@ internal fun NestedItemRow(
                             }
                         }
                     }
-                    } else if (showCleanChevron) {
+                    }
+                    if (showCleanChevron) {
                         Box(
                             modifier = Modifier
                                 .width(16.dp)
-                                .height(36.dp),
+                                .height(36.dp)
+                                .graphicsLayer { alpha = 1f - guideAlpha },
                             contentAlignment = Alignment.TopCenter
                         ) {
                             Icon(
@@ -1084,7 +1098,8 @@ internal fun NestedItemRow(
                                     summary = snapshot.summary,
                                     isLeaf = !hasChildren,
                                     notePreviewLines = notePreviewLines,
-                                    todayDate = todayDate
+                                    todayDate = todayDate,
+                                    modifier = Modifier.graphicsLayer { alpha = metadataAlpha }
                                 )
                             }
 
@@ -1093,7 +1108,10 @@ internal fun NestedItemRow(
                                     imageVector = Icons.Default.Flag,
                                     contentDescription = null,
                                     tint = priorityColor(item.priority),
-                                    modifier = Modifier.size(18.dp).align(Alignment.Top)
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .align(Alignment.Top)
+                                        .graphicsLayer { alpha = metadataAlpha }
                                 )
                             }
 
@@ -1110,6 +1128,7 @@ internal fun NestedItemRow(
                                             )
                                         )
                                         .align(Alignment.Top)
+                                        .graphicsLayer { alpha = metadataAlpha }
                                 ) {
                                     Text(
                                         text = item.label,
@@ -1185,14 +1204,18 @@ internal fun NestedItemMetadataPreview(
     summary: NestedMetricSummary,
     isLeaf: Boolean,
     notePreviewLines: Int = NestedNotePreviewDefault,
-    todayDate: LocalDate = today()
+    todayDate: LocalDate = today(),
+    modifier: Modifier = Modifier
 ) {
     val hasNote = !item.note.isNullOrBlank()
     val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
     val primaryColor = MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         if (progress != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1332,7 +1355,7 @@ internal fun NewItemRow(
     onCommit: () -> Unit,
     onCancel: () -> Unit,
     continuingLevels: Set<Int>,
-    guidesHidden: Boolean = false
+    guideAlpha: Float = 1f
 ) {
     val branchPath = remember { Path() }
 
@@ -1350,7 +1373,7 @@ internal fun NewItemRow(
                 val branchStroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
 
                 onDrawBehind {
-                    if (guidesHidden) return@onDrawBehind
+                    if (guideAlpha <= 0f) return@onDrawBehind
                     continuingLevels.forEach { level ->
                         val x = level * stepX + baseX
                         drawLine(
@@ -1358,7 +1381,8 @@ internal fun NewItemRow(
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
                             strokeWidth = strokeWidth,
-                            cap = StrokeCap.Round
+                            cap = StrokeCap.Round,
+                            alpha = guideAlpha
                         )
                     }
 
@@ -1378,7 +1402,8 @@ internal fun NewItemRow(
                         drawPath(
                             path = branchPath,
                             color = nestedGuideColor(depth - 1),
-                            style = branchStroke
+                            style = branchStroke,
+                            alpha = guideAlpha
                         )
                     }
                 }

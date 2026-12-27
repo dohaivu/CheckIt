@@ -890,8 +890,9 @@ struct NestedFormattingBar: View {
                 )
             }
             .buttonStyle(.borderless)
+            .disabled(state.cleanModeEnabled)
             .accessibilityLabel("Guide dot, line and color")
-            .help("Guide dot, line and color")
+            .help(state.cleanModeEnabled ? "Guide dot, line and color (hidden in Clean mode)" : "Guide dot, line and color")
             .popover(isPresented: $showGuidePicker, arrowEdge: .bottom) {
                 NestedGuidePickerView(
                     item: item,

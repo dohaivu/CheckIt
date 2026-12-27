@@ -314,6 +314,7 @@ internal fun NestedFormattingBar(
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
     onTagsChange: (List<String>) -> Unit,
+    cleanModeEnabled: Boolean,
     onEditText: () -> Unit,
     onToggleNote: () -> Unit,
     onToggleCheckbox: () -> Unit,
@@ -382,6 +383,7 @@ internal fun NestedFormattingBar(
                 guideDotColor = item.guideDotColor,
                 guideStyle = item.guideStyle,
                 numberingStyle = item.numberingStyle,
+                enabled = !cleanModeEnabled,
                 onDotChange = { emoji -> onGuideDotChange(emoji) },
                 onColorChange = { token -> onGuideDotColorChange(token.takeIf { it != NestedColorToken.Default }) },
                 onGuideStyleChange = onGuideStyleChange,
@@ -1389,7 +1391,11 @@ internal fun EditorToolbar(
                     NestedMenuItem("Move to…", Icons.AutoMirrored.Filled.DriveFileMove, canMoveTo) {
                         showMore = false; onMoveTo()
                     }
-                    NestedMenuItem("Document root numbering", Icons.Default.FormatListNumbered, true) {
+                    NestedMenuItem(
+                        "Document root numbering",
+                        Icons.Default.FormatListNumbered,
+                        !state.cleanModeEnabled
+                    ) {
                         showMore = false
                         showRootNumbering = true
                     }
