@@ -384,7 +384,7 @@ struct NestedRowView: View, Equatable {
             // disabled control dims its label, which washed out leaf emoji.
             Group {
                 if guidesHidden {
-                    if isOutlineBlock && row.node.hasChildren && isSelected {
+                    if isOutlineBlock && row.node.hasChildren && (isSelected || isHovering) {
                         Button {
                             state.toggleCollapse(id: item.id)
                         } label: {
@@ -423,6 +423,7 @@ struct NestedRowView: View, Equatable {
             }
             .padding(.top, 2).padding(.leading, 3)
             .animation(.easeOut(duration: 0.12), value: isSelected)
+            .animation(.easeOut(duration: 0.12), value: isHovering)
 
             VStack(alignment: .leading, spacing: calloutHeaderSpacing) {
                 // Tab's badge lives on the card border (see the overlay
@@ -1028,9 +1029,10 @@ struct NestedRowView: View, Equatable {
                     )
                 )
             }
-            // Row-local hover feedback: only this card's border changes.
+            // Row-local hover feedback: subtler accent border, with an
+            // opacity floor inside Focus Selection so dimmed rows still respond.
             rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
-                .opacity(isHovering && !isEmphasized ? 0.38 * focusOpacity : 0)
+                .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
             if let stateBorderColor {
                 rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
             }
