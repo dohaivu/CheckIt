@@ -306,6 +306,7 @@ struct NestedRowView: View, Equatable {
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
+    @State private var isHovering = false
     @FocusState private var fieldFocused: Bool
 
     private var item: NestedListItem { row.node.item }
@@ -644,6 +645,11 @@ struct NestedRowView: View, Equatable {
             )
         )
         .animation(.easeOut(duration: 0.15), value: guidesHidden)
+        .onHover { hovering in
+            guard isHovering != hovering else { return }
+            isHovering = hovering
+        }
+        .onDisappear { isHovering = false }
     }
 
     private var dragPreview: some View {
@@ -699,9 +705,10 @@ struct NestedRowView: View, Equatable {
         }
     }
 
-    /// Clean mode dims row metadata until the row is selected.
+    /// Clean mode dims row metadata until the row is selected or hovered.
     private var metadataOpacity: Double {
-        focusOpacity * ((guidesHidden && !isSelected) ? 0.45 : 1.0)
+        let quiet = guidesHidden && !isSelected && !isHovering
+        return focusOpacity * (quiet ? 0.45 : 1.0)
     }
 
     /// Guide dot diameter. A parent ring grows to hold its emoji or symbol at
@@ -1021,10 +1028,14 @@ struct NestedRowView: View, Equatable {
                     )
                 )
             }
+            // Row-local hover feedback: only this card's border changes.
+            rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
+                .opacity(isHovering && !isEmphasized ? 0.38 * focusOpacity : 0)
             if let stateBorderColor {
                 rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
             }
         }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
     }
 
     @ViewBuilder
