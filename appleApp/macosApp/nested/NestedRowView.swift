@@ -522,7 +522,6 @@ struct NestedRowView: View, Equatable {
                             .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough(item.checked && isOutlineBlock)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                 }
@@ -565,6 +564,9 @@ struct NestedRowView: View, Equatable {
                 }
             }
         }
+        // Keep the row container full width for hit testing, drag/drop, guides,
+        // Today Focus wash and height measurement while the card hugs content.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .topLeading) {
             // Guide continuation from the toggle down through the children.
             // Same 16pt grid x as the guides. The toggle is a circle in a 16pt
@@ -1026,7 +1028,7 @@ struct NestedRowView: View, Equatable {
                                     .frame(width: geo.size.width * ratio)
                             }
                         }
-                        .frame(height: 2)
+                        .frame(width: 90, height: 2)
                         Text("\(max(0, min(100, Int(p))))%")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(Color.secondary.opacity(0.65))
