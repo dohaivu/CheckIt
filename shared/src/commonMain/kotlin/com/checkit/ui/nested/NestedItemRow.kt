@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -941,10 +942,31 @@ internal fun NestedItemRow(
                     modifier = Modifier
                         .weight(1f)
                         .offset(x = (-8).dp)
+                        .combinedClickable(
+                            onClick = {
+                                if (snapshot.isSelectionActive) {
+                                    actions.toggleSelect(item.id)
+                                } else {
+                                    actions.selectItem(item.id)
+                                    if (snapshot.isAddingItem) actions.cancelAddItem()
+                                }
+                            },
+                            onDoubleClick = {
+                                if (!snapshot.isSelectionActive) actions.startEditText(item.id)
+                            }
+                        )
                 ) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            // Hug the content like the macOS row card; expand
+                            // full width only while editing multiline text.
+                            .then(
+                                if (isEditing) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier.width(IntrinsicSize.Max)
+                                }
+                            )
                             // Reserve the badge's top half above the card so
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
@@ -972,19 +994,6 @@ internal fun NestedItemRow(
                                     }
                                 } else {
                                     Modifier
-                                }
-                            )
-                            .combinedClickable(
-                                onClick = {
-                                    if (snapshot.isSelectionActive) {
-                                        actions.toggleSelect(item.id)
-                                    } else {
-                                        actions.selectItem(item.id)
-                                        if (snapshot.isAddingItem) actions.cancelAddItem()
-                                    }
-                                },
-                                onDoubleClick = {
-                                    if (!snapshot.isSelectionActive) actions.startEditText(item.id)
                                 }
                             )
                             .padding(
@@ -1272,13 +1281,12 @@ internal fun NestedItemMetadataPreview(
         if (progress != null) {
             val pct = progress.coerceIn(0, 100)
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(90.dp)
                         .height(2.dp)
                         .clip(RoundedCornerShape(1.dp))
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
