@@ -112,6 +112,7 @@ import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
 import com.checkit.ui.today
 import kotlinx.datetime.LocalDate
+import kotlin.math.pow
 
 // Palette shared with macOS NestedRowView (nestedDepthSolids).
 private val nestedDepthSolids: List<Color> = listOf(
@@ -199,6 +200,7 @@ internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
 private const val italicTextAlpha = 0.72f
 private const val quoteBarAlpha = 0.55f
 private val quoteBarWidth = 3.dp
+private val nestedRowMinCardWidth = 44.dp
 
 @Composable
 internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
@@ -213,6 +215,19 @@ internal fun nestedColor(token: NestedColorToken): Color =
 
 private fun nestedPaletteColor(token: NestedColorToken): Color =
     token.hex()?.parseHexColorOrNull() ?: Color.Unspecified
+
+/// Slightly lift pale swatches and soften dark ones so every paper tint has
+/// similar presence on the warm canvas.
+private fun nestedAdjustedBackgroundAlpha(token: NestedColorToken, base: Float): Float {
+    val color = token.hex()?.parseHexColorOrNull() ?: return base
+    fun linear(channel: Float): Float =
+        if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
+    val luminance = 0.2126f * linear(color.red) +
+        0.7152f * linear(color.green) +
+        0.0722f * linear(color.blue)
+    val factor = (0.90f + (luminance - 0.15f) / 0.15f * 0.30f).coerceIn(0.90f, 1.20f)
+    return base * factor
+}
 
 /**
  * Immutable inputs for one row, resolved once from the editor snapshot.
@@ -608,7 +623,9 @@ internal fun NestedItemRow(
     val frameShapeForPadding = visuals.shape
 
     val frameTint = if (visuals.bgToken != NestedColorToken.Default) {
-        nestedColor(visuals.bgToken).copy(alpha = visuals.bgAlpha)
+        nestedColor(visuals.bgToken).copy(
+            alpha = nestedAdjustedBackgroundAlpha(visuals.bgToken, visuals.bgAlpha)
+        )
     } else {
         null
     }
@@ -629,16 +646,13 @@ internal fun NestedItemRow(
 
     // Card fill behind the callout frame. The Tab badge is drawn as an
     // overlay sibling, so this wash does not need to hide the top stroke.
-    val frameBackground = when {
-        isEditing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        frameTint != null -> frameTint
-        else -> Color.Transparent
-    }
-    val railBackground = when {
-        isEditing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        else -> Color.Transparent
+    // Selection and editing keep the chosen paper tint and use a border.
+    val frameBackground = frameTint ?: Color.Transparent
+    val railBackground = Color.Transparent
+    val emphasisStroke = if (isEmphasized) {
+        Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round)
+    } else {
+        null
     }
 
     // Reusable Paths to avoid allocating on every draw frame.
@@ -958,6 +972,7 @@ internal fun NestedItemRow(
                 ) {
                     Column(
                         modifier = Modifier
+                            .widthIn(min = nestedRowMinCardWidth)
                             // Hug the content like the macOS row card; expand
                             // full width only while editing multiline text.
                             .then(
@@ -972,8 +987,8 @@ internal fun NestedItemRow(
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
                                 if (hasLeftRailLayout) {
-                                    // The rail replaces the card, but selection and
-                                    // editing still need their chrome behind the text.
+                                    // The rail replaces the card; keep the bar
+                                    // and draw bordering chrome only when selected.
                                     Modifier
                                         .clip(RectangleShape)
                                         .background(railBackground)
@@ -981,7 +996,6 @@ internal fun NestedItemRow(
                                     Modifier
                                         .clip(frameShape)
                                         .background(frameBackground)
-                                        .nestedCardBorder(frameShape, frameStroke, frameBorderColor)
                                 }
                             )
                             .then(
@@ -996,8 +1010,23 @@ internal fun NestedItemRow(
                                     Modifier
                                 }
                             )
+                            .then(
+                                when {
+                                    isEmphasized -> Modifier.nestedCardBorder(
+                                        frameShape,
+                                        emphasisStroke,
+                                        MaterialTheme.colorScheme.primary
+                                    )
+                                    hasLeftRailLayout -> Modifier
+                                    else -> Modifier.nestedCardBorder(
+                                        frameShape,
+                                        frameStroke,
+                                        frameBorderColor
+                                    )
+                                }
+                            )
                             .padding(
-                                horizontal = 2.dp + frameShapeForPadding.horizontalContentPadding()
+                                horizontal = 8.dp + frameShapeForPadding.horizontalContentPadding()
                             )
                             .padding(
                                 // Tab's badge straddles the border: reserve its

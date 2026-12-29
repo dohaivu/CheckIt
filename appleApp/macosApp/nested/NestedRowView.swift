@@ -17,6 +17,25 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
+/// Slightly lift pale swatches and soften dark ones so every paper tint has
+/// similar presence on the warm canvas.
+private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Double) -> Double {
+    guard let hex = token.hex() else { return base }
+    var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.hasPrefix("#") { s.removeFirst() }
+    guard s.count == 6, let v = UInt32(s, radix: 16) else { return base }
+    func linear(_ channel: UInt32) -> Double {
+        let x = Double(channel) / 255.0
+        return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+    }
+    let r = linear((v >> 16) & 0xFF)
+    let g = linear((v >> 8) & 0xFF)
+    let b = linear(v & 0xFF)
+    let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    let factor = min(1.20, max(0.90, 0.90 + (luminance - 0.15) / 0.15 * 0.30))
+    return base * factor
+}
+
 func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
     if block == .quote { return .body.italic() }
     switch styleName {
@@ -176,6 +195,9 @@ let nestedGuideStrongOpacity = 0.92
 let nestedDotSubtleOpacity = 0.5
 let nestedLeafDotSubtleOpacity = 0.35
 
+/// Minimum card width so very short nodes and decorative shapes do not
+/// collapse into slivers.
+private let nestedCardMinWidth: CGFloat = 44
 /// Horizontal indent per outline depth. Single source so the row guides,
 /// drop indicator, and `resolveDropTarget` depth snapping cannot drift.
 let nestedIndentWidth: CGFloat = 16
@@ -533,7 +555,8 @@ struct NestedRowView: View, Equatable {
             // the content starts below the badge's lower half plus the gap.
             .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
             .padding(.bottom, 5 + shapeExtraVerticalPadding)
-            .padding(.horizontal, 6 + shapeExtraHorizontalPadding)
+            .padding(.horizontal, 8 + shapeExtraHorizontalPadding)
+            .frame(minWidth: nestedCardMinWidth, alignment: .leading)
             .background {
                 // Border behind the content so the Tab badge can mask the top
                 // stroke where it sits.
@@ -891,15 +914,22 @@ struct NestedRowView: View, Equatable {
     }
 
     private var rowBackground: Color {
-        if isEditing { return nestedEditingColor }
-        if isSelected { return nestedSelectedColor }
         // Quote blocks and rail callouts draw only a bar; card stays transparent.
         if isQuoteBlock || isRailCallout { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
-            return nestedTokenColor(token).opacity(Double(visuals.bgAlpha) * focusOpacity)
+            let alpha = nestedAdjustedBackgroundAlpha(token, base: Double(visuals.bgAlpha))
+            return nestedTokenColor(token).opacity(alpha * focusOpacity)
         }
         return .clear
+    }
+
+    /// Selection and editing keep the chosen paper tint and mark the row
+    /// with a border instead.
+    private var stateBorderColor: Color? {
+        if isEditing { return Color.accentColor.opacity(0.95 * focusOpacity) }
+        if isSelected { return Color.accentColor.opacity(focusOpacity) }
+        return nil
     }
 
     private var rowShape: NestedCardShape {
@@ -965,30 +995,35 @@ struct NestedRowView: View, Equatable {
 
     @ViewBuilder
     private var rowBorderOverlay: some View {
-        if isQuoteBlock {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color.secondary.opacity(0.55 * focusOpacity))
-                    .frame(width: 3)
-                Spacer(minLength: 0)
-            }
-        } else if isRailCallout {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(effectiveCalloutAccent)
-                    .frame(width: CGFloat(visuals.borderWidthDp))
-                Spacer(minLength: 0)
-            }
-            .opacity(focusOpacity)
-        } else if effectiveBorderStyle != NestedBorderStyle.none {
-            rowShape.strokeBorder(
-                rowBorderColor,
-                style: StrokeStyle(
-                    lineWidth: CGFloat(visuals.borderWidthDp),
-                    lineCap: .round,
-                    dash: rowBorderDash
+        ZStack {
+            if isQuoteBlock {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.55 * focusOpacity))
+                        .frame(width: 3)
+                    Spacer(minLength: 0)
+                }
+            } else if isRailCallout {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .fill(effectiveCalloutAccent)
+                        .frame(width: CGFloat(visuals.borderWidthDp))
+                    Spacer(minLength: 0)
+                }
+                .opacity(focusOpacity)
+            } else if !isEmphasized && effectiveBorderStyle != NestedBorderStyle.none {
+                rowShape.strokeBorder(
+                    rowBorderColor,
+                    style: StrokeStyle(
+                        lineWidth: CGFloat(visuals.borderWidthDp),
+                        lineCap: .round,
+                        dash: rowBorderDash
+                    )
                 )
-            )
+            }
+            if let stateBorderColor {
+                rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+            }
         }
     }
 
