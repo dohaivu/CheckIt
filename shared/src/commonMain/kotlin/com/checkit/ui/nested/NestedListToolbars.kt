@@ -314,6 +314,7 @@ internal fun NestedFormattingBar(
     onDateRangeChange: (LocalDate?, LocalDate?) -> Unit,
     availableTags: List<TagItem>,
     onTagsChange: (List<String>) -> Unit,
+    cleanModeEnabled: Boolean,
     onEditText: () -> Unit,
     onToggleNote: () -> Unit,
     onToggleCheckbox: () -> Unit,
@@ -382,6 +383,7 @@ internal fun NestedFormattingBar(
                 guideDotColor = item.guideDotColor,
                 guideStyle = item.guideStyle,
                 numberingStyle = item.numberingStyle,
+                enabled = !cleanModeEnabled,
                 onDotChange = { emoji -> onGuideDotChange(emoji) },
                 onColorChange = { token -> onGuideDotColorChange(token.takeIf { it != NestedColorToken.Default }) },
                 onGuideStyleChange = onGuideStyleChange,
@@ -1033,7 +1035,9 @@ internal fun NestedDisplayTypeMenu(
     selected: NestedDisplayType,
     onSelect: (NestedDisplayType) -> Unit,
     notePreviewLines: Int,
-    onSelectNotePreviewLines: (Int) -> Unit
+    onSelectNotePreviewLines: (Int) -> Unit,
+    cleanModeEnabled: Boolean,
+    onSelectCleanMode: (Boolean) -> Unit
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false) }
@@ -1051,7 +1055,7 @@ internal fun NestedDisplayTypeMenu(
             Icon(
                 imageVector = selected.icon(),
                 contentDescription = "view options",
-                tint = if (selected == NestedDisplayType.All) {
+                tint = if (selected == NestedDisplayType.All && !cleanModeEnabled) {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -1137,6 +1141,20 @@ internal fun NestedDisplayTypeMenu(
                                     )
                                 }
                             }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "View",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            NestedFilterChip(
+                                label = "Clean mode",
+                                selected = cleanModeEnabled,
+                                onClick = { onSelectCleanMode(!cleanModeEnabled) }
+                            )
                         }
                     }
                 }
@@ -1373,7 +1391,11 @@ internal fun EditorToolbar(
                     NestedMenuItem("Move to…", Icons.AutoMirrored.Filled.DriveFileMove, canMoveTo) {
                         showMore = false; onMoveTo()
                     }
-                    NestedMenuItem("Document root numbering", Icons.Default.FormatListNumbered, true) {
+                    NestedMenuItem(
+                        "Document root numbering",
+                        Icons.Default.FormatListNumbered,
+                        !state.cleanModeEnabled
+                    ) {
                         showMore = false
                         showRootNumbering = true
                     }

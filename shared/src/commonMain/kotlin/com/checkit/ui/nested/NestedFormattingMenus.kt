@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -517,6 +518,7 @@ internal fun GuideMenu(
     guideDotColor: NestedColorToken?,
     guideStyle: NestedGuideStyle,
     numberingStyle: NestedNumberingStyle,
+    enabled: Boolean = true,
     onDotChange: (String?) -> Unit,
     onColorChange: (NestedColorToken) -> Unit,
     onGuideStyleChange: (NestedGuideStyle) -> Unit,
@@ -533,28 +535,31 @@ internal fun GuideMenu(
     Box {
         IconButton(
             onClick = { expanded = true },
+            enabled = enabled,
             modifier = Modifier.size(32.dp)
         ) {
-            when {
-                noDot -> Icon(
-                    imageVector = Icons.Default.RemoveCircle,
-                    contentDescription = "Guide dot and color",
-                    tint = guideTint,
-                    modifier = Modifier.size(18.dp)
-                )
-                symbolKey != null -> Icon(
-                    imageVector = AppSymbols.materialIcon(symbolKey),
-                    contentDescription = "Guide dot and color",
-                    tint = guideTint,
-                    modifier = Modifier.size(18.dp)
-                )
-                emoji != null -> Text(text = emoji, fontSize = 15.sp)
-                else -> Icon(
-                    imageVector = Icons.Outlined.EmojiEmotions,
-                    contentDescription = "Guide dot and color",
-                    tint = guideTint,
-                    modifier = Modifier.size(18.dp)
-                )
+            Box(modifier = Modifier.alpha(if (enabled) 1f else 0.35f)) {
+                when {
+                    noDot -> Icon(
+                        imageVector = Icons.Default.RemoveCircle,
+                        contentDescription = "Guide dot and color",
+                        tint = guideTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    symbolKey != null -> Icon(
+                        imageVector = AppSymbols.materialIcon(symbolKey),
+                        contentDescription = "Guide dot and color",
+                        tint = guideTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    emoji != null -> Text(text = emoji, fontSize = 15.sp)
+                    else -> Icon(
+                        imageVector = Icons.Outlined.EmojiEmotions,
+                        contentDescription = "Guide dot and color",
+                        tint = guideTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

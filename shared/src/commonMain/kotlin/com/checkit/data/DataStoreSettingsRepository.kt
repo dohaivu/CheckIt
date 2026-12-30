@@ -36,6 +36,10 @@ class DataStoreSettingsRepository(
         dataStore.setNestedNotePreviewLines(lines)
     }
 
+    override suspend fun setNestedCleanMode(enabled: Boolean) {
+        dataStore.setNestedCleanMode(enabled)
+    }
+
     override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
         dataStore.setNestedTodayFocus(ids, epochDay)
     }

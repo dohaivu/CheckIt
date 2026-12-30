@@ -338,6 +338,11 @@ final class NestedEditorState {
     var noteLineLimit: Int = 5 {
         didSet { UserDefaults.standard.set(noteLineLimit, forKey: "nested.noteLineLimit") }
     }
+    /// Clean mode: hide vertical guides and guide dots while keeping
+    /// indentation and tree shape. Persisted app-wide.
+    var cleanModeEnabled = false {
+        didSet { UserDefaults.standard.set(cleanModeEnabled, forKey: "nested.cleanMode") }
+    }
     /// Search behavior: highlight matches in place (default) or filter the
     /// outline. Persisted so the choice survives relaunches.
     var searchMode: NestedSearchMode = .highlight {
@@ -511,6 +516,9 @@ final class NestedEditorState {
         }
         if let v = UserDefaults.standard.object(forKey: "nested.noteLineLimit") as? Int {
             noteLineLimit = max(-1, min(50, v))
+        }
+        if let v = UserDefaults.standard.object(forKey: "nested.cleanMode") as? Bool {
+            cleanModeEnabled = v
         }
         // This build repurposes 0 as "None"; it used to mean "Unlimited".
         // Translate a stored 0 once, then mark the scale so a deliberate None

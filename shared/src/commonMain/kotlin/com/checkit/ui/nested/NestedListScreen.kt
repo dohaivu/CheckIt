@@ -1,5 +1,7 @@
 package com.checkit.ui.nested
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -176,7 +178,9 @@ internal fun NestedListScreen(
                     selected = state.filters.displayType,
                     onSelect = viewModel::updateDisplayType,
                     notePreviewLines = state.notePreviewLines,
-                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines
+                    onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
+                    cleanModeEnabled = state.cleanModeEnabled,
+                    onSelectCleanMode = viewModel::updateCleanMode
                 )
             }
 
@@ -301,10 +305,19 @@ internal fun NestedListScreen(
                     }
                 }
             }
+            val guideAlpha by animateFloatAsState(
+                targetValue = if (state.cleanModeEnabled) 0f else 1f,
+                animationSpec = tween(durationMillis = 150),
+                label = "nestedGuideAlpha"
+            )
+            val guidesFullyHidden = state.cleanModeEnabled && guideAlpha == 0f
             // Resolve heavy tree/guide/numbering inputs only when the visible
             // rows or tree change; selection/edit flags are cheap overlays.
-            val rowBases = remember(effectiveVisibleRows, state.tree) {
-                effectiveVisibleRows.map { row -> nestedRowBase(row, state.tree) }
+            // Keep full guide data while fading out, then drop it once hidden.
+            val rowBases = remember(effectiveVisibleRows, state.tree, guidesFullyHidden) {
+                effectiveVisibleRows.map { row ->
+                    nestedRowBase(row, state.tree, guidesHidden = guidesFullyHidden)
+                }
             }
             val rowSnapshots = remember(
                 rowBases,
@@ -422,7 +435,8 @@ internal fun NestedListScreen(
                             onTextChange = viewModel::updateNewItemText,
                             onCommit = { viewModel.commitNewItem(thenContinue = false) },
                             onCancel = viewModel::cancelAddItem,
-                            continuingLevels = emptySet()
+                            continuingLevels = emptySet(),
+                            guideAlpha = guideAlpha
                         )
                     }
                 }
@@ -563,6 +577,8 @@ internal fun NestedListScreen(
                                     isFirstTodayFocus = todayFocusWashRanges.any { it.first == index },
                                     isLastTodayFocus = todayFocusWashRanges.any { it.last == index },
                                     notePreviewLines = state.notePreviewLines,
+                                    guidesHidden = state.cleanModeEnabled,
+                                    guideAlpha = guideAlpha,
                                     isDragActive = isDragActive,
                                     isDragged = isDragged,
                                     density = density,
@@ -580,7 +596,8 @@ internal fun NestedListScreen(
                                 onTextChange = viewModel::updateNewItemText,
                                 onCommit = { viewModel.commitNewItem(thenContinue = true) },
                                 onCancel = viewModel::cancelAddItem,
-                                continuingLevels = row.continuingLevels
+                                continuingLevels = row.continuingLevels,
+                                guideAlpha = guideAlpha
                             )
                         }
                     }
@@ -638,6 +655,7 @@ internal fun NestedListScreen(
                             },
                             availableTags = state.availableTags,
                             onTagsChange = { viewModel.updateItemTags(selectedItem.id, it) },
+                            cleanModeEnabled = state.cleanModeEnabled,
                             onEditText = { viewModel.startEditItemText(selectedItem.id) },
                             onToggleNote = { viewModel.startEditNote(selectedItem.id) },
                             onToggleCheckbox = { viewModel.toggleCheckboxEnabled(selectedItem.id) },

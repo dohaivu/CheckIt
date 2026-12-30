@@ -35,7 +35,8 @@ struct NestedDetailView: View {
     @State private var selectedTemplateId: String? = nil
     @State private var deleteTemplateId: String? = nil
     @State private var draftText = ""
-    /// Ctrl+N opens the note sheet read-only; reset whenever the sheet closes.
+    /// N opens the note sheet read-only; Ctrl+N opens the editor. Reset
+    /// whenever the sheet closes.
     @State private var noteStartsInPreview = false
     @State private var editorBarWidth: CGFloat = 0
 
@@ -581,6 +582,14 @@ struct NestedDetailView: View {
                         priorityFilterToggle(.medium, label: "Medium+")
                         priorityFilterToggle(.low, label: "Low+")
                     }
+                    Divider()
+                    Toggle(
+                        "Clean mode",
+                        isOn: Binding(
+                            get: { state.cleanModeEnabled },
+                            set: { state.cleanModeEnabled = $0 }
+                        )
+                    )
                 } label: {
                     Image(systemName: state.displayType == .all ? "list.bullet" : "briefcase")
                         .imageScale(.medium)
@@ -589,7 +598,7 @@ struct NestedDetailView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Display")
-                .help("Show all/working items, Today Focus, or a priority")
+                .help("Show all/working items, Today Focus, priority, or Clean mode (⇧⌘H)")
                 
                 Menu {
                     Toggle(isOn: Binding(
@@ -636,6 +645,7 @@ struct NestedDetailView: View {
                     } label: {
                         Label("Root Numbering…", systemImage: "textformat.123")
                     }
+                    .disabled(state.cleanModeEnabled)
                     Divider()
                     Button("Save as Template…") {
                         templateName = state.defaultTemplateName
@@ -1013,7 +1023,7 @@ struct NestedDetailView: View {
 
     /// The Display icon tints when any display scope/quick filter is active.
     private var displayFilterActive: Bool {
-        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil
+        state.displayType == .working || state.todayFocusOnly || state.priorityFilter != nil || state.cleanModeEnabled
     }
 
     private var priorityFilterMenuTitle: String {
@@ -1151,7 +1161,12 @@ struct NestedDetailView: View {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: 0) {
                             if state.dropTarget?.displayRowId == row.id && !state.dropTarget!.below {
-                                DropIndicatorLine(depth: state.dropTarget!.depth, label: state.dropTargetLabel, hint: state.dropTargetHint)
+                                DropIndicatorLine(
+                                    depth: state.dropTarget!.depth,
+                                    guidesHidden: state.cleanModeEnabled,
+                                    label: state.dropTargetLabel,
+                                    hint: state.dropTargetHint
+                                )
                                     .contentShape(Rectangle())
                                     .onDrop(of: [.text], delegate: GapDropDelegate(hoveredRow: row, isBelow: false, state: state))
                                     .transition(.opacity)
@@ -1163,6 +1178,7 @@ struct NestedDetailView: View {
                                 isEditing: state.editingId == row.id,
                                 isSelected: state.selectedIds.contains(row.id),
                                 noteLineLimit: state.noteLineLimit,
+                                guidesHidden: state.cleanModeEnabled,
                                 focusTier: state.focusSnapshot.tier(for: row),
                                 selectionBranch: state.selectionBranch,
                                 todayFocusRanges: state.todayFocusRanges
@@ -1172,7 +1188,12 @@ struct NestedDetailView: View {
                             // doesn't rebuild the drag source view mid-drag.
                             .opacity(state.draggedId == row.id ? 0.35 : 1.0)
                             if state.dropTarget?.displayRowId == row.id && state.dropTarget!.below {
-                                DropIndicatorLine(depth: state.dropTarget!.depth, label: state.dropTargetLabel, hint: state.dropTargetHint)
+                                DropIndicatorLine(
+                                    depth: state.dropTarget!.depth,
+                                    guidesHidden: state.cleanModeEnabled,
+                                    label: state.dropTargetLabel,
+                                    hint: state.dropTargetHint
+                                )
                                     .contentShape(Rectangle())
                                     .onDrop(of: [.text], delegate: GapDropDelegate(hoveredRow: row, isBelow: true, state: state))
                                     .transition(.opacity)
@@ -1513,10 +1534,10 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("n"), KeyEquivalent("N")]) { press in
                 guard state.editingId == nil, state.draft == nil, state.selectedId != nil else { return .ignored }
-                // ⌘N stays free for the standard New command; ⌃N opens the
-                // sheet straight into the read-only preview.
+                // ⌘N stays free for the standard New command; N opens the
+                // sheet in read-only preview, ⌃N opens the editor instead.
                 guard !press.modifiers.contains(.command) else { return .ignored }
-                noteStartsInPreview = press.modifiers.contains(.control)
+                noteStartsInPreview = !press.modifiers.contains(.control)
                 state.showNoteSheet = true
                 return .handled
             }
@@ -1525,6 +1546,15 @@ struct NestedDetailView: View {
                       state.editingId == nil, state.draft == nil,
                       state.selectedId != nil else { return .ignored }
                 state.showItemTextSheet = true
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("h"), KeyEquivalent("H")]) { press in
+                guard press.modifiers.contains(.command),
+                      press.modifiers.contains(.shift),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.cleanModeEnabled.toggle()
                 return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("d"), KeyEquivalent("D")]) { press in
@@ -1743,8 +1773,9 @@ struct NestedDetailView: View {
                         (["⌘G", "⇧⌘G"], "Find next / previous"),
                         (["Esc"], "Blur search"),
                         (["E"], "Edit text"),
-                        (["N"], "Note"),
-                        (["⌃N"], "Note preview"),
+                        (["⇧⌘H"], "Clean mode"),
+                        (["N"], "Note preview"),
+                        (["⌃N"], "Note editor"),
                         (["D"], "Item details"),
                         (["⌘⇧P"], "Preview formatting (editor)"),
                         (["⌘⌥I"], "Toggle inspector"),
@@ -1987,18 +2018,33 @@ struct NestedDetailView: View {
 
     private func draftRow(depth: Int) -> some View {
         HStack(alignment: .center, spacing: 0) {
-            ForEach(0..<depth, id: \.self) { level in
-                Rectangle()
-                    .fill(nestedGuideColor(level))
-                    .frame(width: 1)
-                    .padding(.leading, 10)
-                    .frame(width: 16, alignment: .leading)
+            if state.cleanModeEnabled {
+                Color.clear
+                    .frame(width: CGFloat(depth) * 16, height: 1)
+                    .transition(.opacity)
+            } else {
+                ForEach(0..<depth, id: \.self) { level in
+                    Rectangle()
+                        .fill(nestedGuideColor(level))
+                        .frame(width: 1)
+                        .padding(.leading, 10)
+                        .frame(width: 16, alignment: .leading)
+                }
+                .transition(.opacity)
             }
-            Circle()
-                .fill(nestedDotForDepth(depth))
-                .frame(width: 7, height: 7)
-                .frame(width: 16, height: 24)
-                .padding(.leading, 3)
+            Group {
+                if state.cleanModeEnabled {
+                    Color.clear
+                        .transition(.opacity)
+                } else {
+                    Circle()
+                        .fill(nestedDotForDepth(depth))
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: 7, height: 7)
+            .frame(width: 16, height: 24)
+            .padding(.leading, 3)
             TextField("New item…", text: $draftText, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .focused($draftFocused)
@@ -2062,6 +2108,7 @@ struct NestedDetailView: View {
             .buttonStyle(.plain)
             .help("Cancel")
         }
+        .animation(.easeOut(duration: 0.15), value: state.cleanModeEnabled)
         // No vertical padding here either: it would cut the guides
         // around the draft row. (Horizontal is owned by the LazyVStack.)
         .onAppear {

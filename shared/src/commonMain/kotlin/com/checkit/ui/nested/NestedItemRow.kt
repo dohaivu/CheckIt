@@ -6,10 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,16 +28,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +73,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -104,16 +102,17 @@ import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.hasMissedDeadline
-import com.checkit.ui.components.DateRangePill
-import com.checkit.ui.components.MetricChip
-import com.checkit.ui.components.TagPill
 import com.checkit.ui.components.renderInlineMarkdown
+import com.checkit.ui.isMetricOverdue
 import com.checkit.ui.isValidForSave
+import com.checkit.ui.nestedDateRangeLabel
 import com.checkit.ui.noRippleClickable
+import com.checkit.ui.toPlainString
 import com.checkit.ui.theme.AppSymbols
 import com.checkit.ui.theme.parseHexColorOrNull
 import com.checkit.ui.today
 import kotlinx.datetime.LocalDate
+import kotlin.math.pow
 
 // Palette shared with macOS NestedRowView (nestedDepthSolids).
 private val nestedDepthSolids: List<Color> = listOf(
@@ -201,6 +200,7 @@ internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
 private const val italicTextAlpha = 0.72f
 private const val quoteBarAlpha = 0.55f
 private val quoteBarWidth = 3.dp
+private val nestedRowMinCardWidth = 44.dp
 
 @Composable
 internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
@@ -215,6 +215,19 @@ internal fun nestedColor(token: NestedColorToken): Color =
 
 private fun nestedPaletteColor(token: NestedColorToken): Color =
     token.hex()?.parseHexColorOrNull() ?: Color.Unspecified
+
+/// Slightly lift pale swatches and soften dark ones so every paper tint has
+/// similar presence on the warm canvas.
+private fun nestedAdjustedBackgroundAlpha(token: NestedColorToken, base: Float): Float {
+    val color = token.hex()?.parseHexColorOrNull() ?: return base
+    fun linear(channel: Float): Float =
+        if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
+    val luminance = 0.2126f * linear(color.red) +
+        0.7152f * linear(color.green) +
+        0.0722f * linear(color.blue)
+    val factor = (0.90f + (luminance - 0.15f) / 0.15f * 0.30f).coerceIn(0.90f, 1.20f)
+    return base * factor
+}
 
 /**
  * Immutable inputs for one row, resolved once from the editor snapshot.
@@ -330,9 +343,30 @@ internal data class NestedRowBase(
  */
 internal fun nestedRowBase(
     row: VisibleNestedRow,
-    tree: NestedDocumentTree
+    tree: NestedDocumentTree,
+    guidesHidden: Boolean = false
 ): NestedRowBase {
     val item = row.node.item
+    if (guidesHidden) {
+        // Clean mode skips all guide owner/color/style/numbering lookups.
+        return NestedRowBase(
+            item = item,
+            hasChildren = row.node.hasChildren,
+            depth = row.depth,
+            isInCheckedBranch = row.isInCheckedBranch,
+            isContext = row.isContext,
+            summary = tree.metricSummaryById[item.id] ?: NestedMetricSummary(),
+            guideBaseColor = Color.Transparent,
+            guideBaseStyle = NestedGuideStyle.Solid,
+            continuingLevels = emptySet(),
+            branchBaseColor = Color.Transparent,
+            branchGuideStyle = NestedGuideStyle.Solid,
+            continuingGuideColors = emptyMap(),
+            continuingGuideStyles = emptyMap(),
+            parentHasGuideDot = false,
+            numberText = null
+        )
+    }
     val branchBaseColor = (row.depth - 1).takeIf { it >= 0 }?.let { parentDepth ->
         row.ancestorGuideOwners[parentDepth]?.let { parentId ->
             tree.itemById[parentId]?.guideDotColor?.let(::nestedPaletteColor)
@@ -475,6 +509,10 @@ internal fun NestedItemRow(
     isLastTodayFocus: Boolean = false,
     /** 0 = note icon only, -1 = unlimited, else the preview line cap. */
     notePreviewLines: Int = NestedNotePreviewDefault,
+    /** Clean mode: hide vertical guides and guide dots, keeping indentation. */
+    guidesHidden: Boolean = false,
+    /** Animated guide/dot opacity (1 = normal, 0 = Clean mode). */
+    guideAlpha: Float = 1f,
     isDragActive: Boolean = false,
     isDragged: Boolean = false,
     density: Density = LocalDensity.current,
@@ -530,7 +568,13 @@ internal fun NestedItemRow(
         GuideDot.isNoDot(item.guideDot) &&
         !hasChildren &&
         numberText == null
+    val showCleanChevron = isSelected && isOutlineBlock && hasChildren && (guidesHidden || guideAlpha < 1f)
     val lacksBranchGlyph = !isOutlineBlock || hidesLeafDot
+    val metadataAlpha by animateFloatAsState(
+        targetValue = if (guidesHidden && !isSelected) 0.45f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "nestedMetadataAlpha"
+    )
     val dotSize = when {
         hasChildren && hasGuideGlyph -> 20.dp
         hasGuideGlyph -> 18.dp
@@ -579,7 +623,9 @@ internal fun NestedItemRow(
     val frameShapeForPadding = visuals.shape
 
     val frameTint = if (visuals.bgToken != NestedColorToken.Default) {
-        nestedColor(visuals.bgToken).copy(alpha = visuals.bgAlpha)
+        nestedColor(visuals.bgToken).copy(
+            alpha = nestedAdjustedBackgroundAlpha(visuals.bgToken, visuals.bgAlpha)
+        )
     } else {
         null
     }
@@ -600,22 +646,23 @@ internal fun NestedItemRow(
 
     // Card fill behind the callout frame. The Tab badge is drawn as an
     // overlay sibling, so this wash does not need to hide the top stroke.
-    val frameBackground = when {
-        isEditing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        frameTint != null -> frameTint
-        else -> Color.Transparent
-    }
-    val railBackground = when {
-        isEditing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        else -> Color.Transparent
+    // Selection and editing keep the chosen paper tint and use a border.
+    val frameBackground = frameTint ?: Color.Transparent
+    val railBackground = Color.Transparent
+    val emphasisStroke = if (isEmphasized) {
+        Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round)
+    } else {
+        null
     }
 
     // Reusable Paths to avoid allocating on every draw frame.
     val branchPath = remember { Path() }
-    val guidePathEffects = remember(density) {
-        NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
+    val guidePathEffects = remember(density, guideAlpha > 0f) {
+        if (guideAlpha <= 0f) {
+            emptyMap()
+        } else {
+            NestedGuideStyle.entries.associateWith { it.toPathEffect(density) }
+        }
     }
 
     Box(
@@ -663,7 +710,7 @@ internal fun NestedItemRow(
                             color = todayFocusWashColor
                         )
                     }
-                    if (!isDragged) {
+                    if (!isDragged && guideAlpha > 0f) {
                         continuingLevels.forEach { level ->
                             val x = level * stepX + baseX
                             drawLine(
@@ -675,7 +722,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)]
+                                pathEffect = guidePathEffects[continuingGuideStyles.getValue(level)],
+                                alpha = guideAlpha
                             )
                         }
 
@@ -699,7 +747,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[branchGuideStyle]
+                                pathEffect = guidePathEffects[branchGuideStyle],
+                                alpha = guideAlpha
                             )
                         }
 
@@ -722,7 +771,8 @@ internal fun NestedItemRow(
                                     branchBaseColor,
                                     emphasized = depth - 1 == spineLevel
                                 ),
-                                style = branchStroke
+                                style = branchStroke,
+                                alpha = guideAlpha
                             )
                         }
 
@@ -734,7 +784,8 @@ internal fun NestedItemRow(
                                 end = Offset(x, size.height),
                                 strokeWidth = strokeWidth,
                                 cap = StrokeCap.Round,
-                                pathEffect = guidePathEffects[guideBaseStyle]
+                                pathEffect = guidePathEffects[guideBaseStyle],
+                                alpha = guideAlpha
                             )
                         }
                     }
@@ -751,14 +802,20 @@ internal fun NestedItemRow(
                     modifier = Modifier
                         .width(24.dp)
                         .height(36.dp)
-                        .noRippleClickable(
-                            enabled = hasChildren && isOutlineBlock,
-                            onClick = { actions.toggleCollapsed(item.id) },
-                            onDoubleClick = { actions.zoomToItem(item.id) }
+                        .then(
+                            if (!guidesHidden || showCleanChevron) {
+                                Modifier.noRippleClickable(
+                                    enabled = hasChildren && isOutlineBlock,
+                                    onClick = { actions.toggleCollapsed(item.id) },
+                                    onDoubleClick = { actions.zoomToItem(item.id) }
+                                )
+                            } else {
+                                Modifier
+                            }
                         ),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    if (isOutlineBlock && !hidesLeafDot) {
+                    if (guideAlpha > 0f && isOutlineBlock && !hidesLeafDot) {
                     val dotColor = nestedDotColor(
                         guideBaseColor,
                         emphasized = isEmphasized || isSpineRoot,
@@ -782,7 +839,8 @@ internal fun NestedItemRow(
                     Box(
                         modifier = Modifier
                             .width(16.dp)
-                            .height(36.dp),
+                            .height(36.dp)
+                            .graphicsLayer { alpha = guideAlpha },
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Box(
@@ -870,23 +928,67 @@ internal fun NestedItemRow(
                         }
                     }
                     }
+                    if (showCleanChevron) {
+                        Box(
+                            modifier = Modifier
+                                .width(16.dp)
+                                .height(36.dp)
+                                .graphicsLayer { alpha = 1f - guideAlpha },
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Icon(
+                                imageVector = if (item.collapsed) {
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                } else {
+                                    Icons.Default.KeyboardArrowDown
+                                },
+                                contentDescription = if (item.collapsed) "Expand" else "Collapse",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .padding(top = 7.dp)
+                                    .size(18.dp)
+                            )
+                        }
+                    }
                 }
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .offset(x = (-8).dp)
+                        .combinedClickable(
+                            onClick = {
+                                if (snapshot.isSelectionActive) {
+                                    actions.toggleSelect(item.id)
+                                } else {
+                                    actions.selectItem(item.id)
+                                    if (snapshot.isAddingItem) actions.cancelAddItem()
+                                }
+                            },
+                            onDoubleClick = {
+                                if (!snapshot.isSelectionActive) actions.startEditText(item.id)
+                            }
+                        )
                 ) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .widthIn(min = nestedRowMinCardWidth)
+                            // Hug the content like the macOS row card; expand
+                            // full width only while editing multiline text.
+                            .then(
+                                if (isEditing) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier.width(IntrinsicSize.Max)
+                                }
+                            )
                             // Reserve the badge's top half above the card so
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
                                 if (hasLeftRailLayout) {
-                                    // The rail replaces the card, but selection and
-                                    // editing still need their chrome behind the text.
+                                    // The rail replaces the card; keep the bar
+                                    // and draw bordering chrome only when selected.
                                     Modifier
                                         .clip(RectangleShape)
                                         .background(railBackground)
@@ -894,7 +996,6 @@ internal fun NestedItemRow(
                                     Modifier
                                         .clip(frameShape)
                                         .background(frameBackground)
-                                        .nestedCardBorder(frameShape, frameStroke, frameBorderColor)
                                 }
                             )
                             .then(
@@ -909,21 +1010,23 @@ internal fun NestedItemRow(
                                     Modifier
                                 }
                             )
-                            .combinedClickable(
-                                onClick = {
-                                    if (snapshot.isSelectionActive) {
-                                        actions.toggleSelect(item.id)
-                                    } else {
-                                        actions.selectItem(item.id)
-                                        if (snapshot.isAddingItem) actions.cancelAddItem()
-                                    }
-                                },
-                                onDoubleClick = {
-                                    if (!snapshot.isSelectionActive) actions.startEditText(item.id)
+                            .then(
+                                when {
+                                    isEmphasized -> Modifier.nestedCardBorder(
+                                        frameShape,
+                                        emphasisStroke,
+                                        MaterialTheme.colorScheme.primary
+                                    )
+                                    hasLeftRailLayout -> Modifier
+                                    else -> Modifier.nestedCardBorder(
+                                        frameShape,
+                                        frameStroke,
+                                        frameBorderColor
+                                    )
                                 }
                             )
                             .padding(
-                                horizontal = 2.dp + frameShapeForPadding.horizontalContentPadding()
+                                horizontal = 8.dp + frameShapeForPadding.horizontalContentPadding()
                             )
                             .padding(
                                 // Tab's badge straddles the border: reserve its
@@ -1028,7 +1131,8 @@ internal fun NestedItemRow(
                                     summary = snapshot.summary,
                                     isLeaf = !hasChildren,
                                     notePreviewLines = notePreviewLines,
-                                    todayDate = todayDate
+                                    todayDate = todayDate,
+                                    modifier = Modifier.graphicsLayer { alpha = metadataAlpha }
                                 )
                             }
 
@@ -1037,7 +1141,10 @@ internal fun NestedItemRow(
                                     imageVector = Icons.Default.Flag,
                                     contentDescription = null,
                                     tint = priorityColor(item.priority),
-                                    modifier = Modifier.size(18.dp).align(Alignment.Top)
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .align(Alignment.Top)
+                                        .graphicsLayer { alpha = metadataAlpha }
                                 )
                             }
 
@@ -1050,10 +1157,11 @@ internal fun NestedItemRow(
                                         .clip(CircleShape)
                                         .background(
                                             MaterialTheme.colorScheme.secondaryContainer.copy(
-                                                alpha = 0.85f
+                                                alpha = 0.35f
                                             )
                                         )
                                         .align(Alignment.Top)
+                                        .graphicsLayer { alpha = metadataAlpha }
                                 ) {
                                     Text(
                                         text = item.label,
@@ -1129,113 +1237,130 @@ internal fun NestedItemMetadataPreview(
     summary: NestedMetricSummary,
     isLeaf: Boolean,
     notePreviewLines: Int = NestedNotePreviewDefault,
-    todayDate: LocalDate = today()
+    todayDate: LocalDate = today(),
+    modifier: Modifier = Modifier
 ) {
     val hasNote = !item.note.isNullOrBlank()
-    val hasDateRange = item.startDate != null || item.endDate != null
     val progress = item.progressPercent
     val showTracked = isLeaf || item.showTrackedMinutes
-    val primaryColor = MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (progress != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LinearProgressIndicator(
-                    progress = { (progress.coerceIn(0, 100)) / 100f },
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "${progress.coerceIn(0, 100)}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
+    val visibleMetrics = item.manualMetrics.filter { it.enabled && (it.isCompleted || it.isValidForSave()) }
+    val dateLabel = nestedDateRangeLabel(item.startDate, item.endDate, todayDate)
+    val hasMetadataLine = dateLabel != null ||
+        summary.totalTaskCount > 0 ||
+        (showTracked && summary.trackedMinutes > 0) ||
+        visibleMetrics.isNotEmpty() ||
+        (hasNote && notePreviewLines == NestedNotePreviewNone) ||
+        item.tags.isNotEmpty()
+    val metadataColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val separatorColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val errorColor = MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+    val metadataLine = remember(
+        dateLabel,
+        item.hasMissedDeadline(todayDate),
+        summary.doneTaskCount,
+        summary.totalTaskCount,
+        summary.trackedMinutes,
+        showTracked,
+        visibleMetrics,
+        hasNote,
+        notePreviewLines,
+        item.tags,
+        metadataColor,
+        separatorColor,
+        errorColor
+    ) {
+        buildAnnotatedString {
+            var hasPiece = false
+            fun addPiece(text: String, color: Color = metadataColor) {
+                if (hasPiece) {
+                    withStyle(SpanStyle(color = separatorColor)) { append("  ·  ") }
+                }
+                withStyle(SpanStyle(color = color)) { append(text) }
+                hasPiece = true
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (hasDateRange) {
-                DateRangePill(
-                    startDate = item.startDate,
-                    endDate = item.endDate,
-                    hasMissedDeadline = item.hasMissedDeadline(todayDate)
+            if (dateLabel != null) {
+                addPiece(
+                    dateLabel,
+                    if (item.hasMissedDeadline(todayDate)) errorColor else metadataColor
                 )
             }
             if (summary.totalTaskCount > 0) {
-                val content = remember(summary.doneTaskCount, summary.totalTaskCount, primaryColor) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
-                            append("${summary.doneTaskCount}/${summary.totalTaskCount}")
-                        }
-                        append(" done")
-                    }
-                }
-                SummaryChip(content)
+                addPiece("${summary.doneTaskCount}/${summary.totalTaskCount} done")
             }
             if (showTracked && summary.trackedMinutes > 0) {
-                val content = remember(summary.trackedMinutes, primaryColor) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
-                            append("${summary.trackedMinutes}")
-                        }
-                        append(" min")
-                    }
-                }
-                SummaryChip(content)
+                addPiece("${summary.trackedMinutes} min")
             }
-            item.manualMetrics.forEach { metric ->
-                if (metric.enabled && (metric.isCompleted || metric.isValidForSave())) {
-                    MetricChip(metric = metric)
-                }
-            }
-            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
-                Icon(
-                    imageVector = Icons.Default.EditNote,
-                    contentDescription = "Has note",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    modifier = Modifier.size(14.dp)
+            visibleMetrics.forEach { metric ->
+                val prefix = if (metric.isCompleted) "✓ " else ""
+                addPiece(
+                    prefix + metric.toPlainString(),
+                    if (metric.isMetricOverdue()) errorColor else metadataColor
                 )
             }
-            item.tags.forEach { tag -> TagPill(tag, isCompact = true) }
+            if (hasNote && notePreviewLines == NestedNotePreviewNone) {
+                addPiece("Note")
+            }
+            item.tags.forEach { tag -> addPiece("#${tag.name}") }
+        }
+    }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (progress != null) {
+            val pct = progress.coerceIn(0, 100)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(90.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(pct / 100f)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+                    )
+                }
+                Text(
+                    text = "$pct%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = metadataColor
+                )
+            }
+        }
+        if (hasMetadataLine) {
+            Text(
+                text = metadataLine,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = metadataColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (hasNote && notePreviewLines != NestedNotePreviewNone) {
             Text(
                 text = remember(item.note) {
                     renderInlineMarkdown(item.note.orEmpty())
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 maxLines = nestedNotePreviewMaxLines(notePreviewLines),
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-internal fun SummaryChip(content: AnnotatedString) {
-    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Text(
-            text = content,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            maxLines = 1
-        )
     }
 }
 
@@ -1275,7 +1400,8 @@ internal fun NewItemRow(
     onTextChange: (String) -> Unit,
     onCommit: () -> Unit,
     onCancel: () -> Unit,
-    continuingLevels: Set<Int>
+    continuingLevels: Set<Int>,
+    guideAlpha: Float = 1f
 ) {
     val branchPath = remember { Path() }
 
@@ -1293,6 +1419,7 @@ internal fun NewItemRow(
                 val branchStroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
 
                 onDrawBehind {
+                    if (guideAlpha <= 0f) return@onDrawBehind
                     continuingLevels.forEach { level ->
                         val x = level * stepX + baseX
                         drawLine(
@@ -1300,7 +1427,8 @@ internal fun NewItemRow(
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
                             strokeWidth = strokeWidth,
-                            cap = StrokeCap.Round
+                            cap = StrokeCap.Round,
+                            alpha = guideAlpha
                         )
                     }
 
@@ -1320,7 +1448,8 @@ internal fun NewItemRow(
                         drawPath(
                             path = branchPath,
                             color = nestedGuideColor(depth - 1),
-                            style = branchStroke
+                            style = branchStroke,
+                            alpha = guideAlpha
                         )
                     }
                 }

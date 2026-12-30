@@ -17,6 +17,25 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
+/// Slightly lift pale swatches and soften dark ones so every paper tint has
+/// similar presence on the warm canvas.
+private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Double) -> Double {
+    guard let hex = token.hex() else { return base }
+    var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.hasPrefix("#") { s.removeFirst() }
+    guard s.count == 6, let v = UInt32(s, radix: 16) else { return base }
+    func linear(_ channel: UInt32) -> Double {
+        let x = Double(channel) / 255.0
+        return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+    }
+    let r = linear((v >> 16) & 0xFF)
+    let g = linear((v >> 8) & 0xFF)
+    let b = linear(v & 0xFF)
+    let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    let factor = min(1.20, max(0.90, 0.90 + (luminance - 0.15) / 0.15 * 0.30))
+    return base * factor
+}
+
 func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
     if block == .quote { return .body.italic() }
     switch styleName {
@@ -176,6 +195,9 @@ let nestedGuideStrongOpacity = 0.92
 let nestedDotSubtleOpacity = 0.5
 let nestedLeafDotSubtleOpacity = 0.35
 
+/// Minimum card width so very short nodes and decorative shapes do not
+/// collapse into slivers.
+private let nestedCardMinWidth: CGFloat = 44
 /// Horizontal indent per outline depth. Single source so the row guides,
 /// drop indicator, and `resolveDropTarget` depth snapping cannot drift.
 let nestedIndentWidth: CGFloat = 16
@@ -276,6 +298,7 @@ struct NestedRowView: View, Equatable {
     let isEditing: Bool
     let isSelected: Bool
     let noteLineLimit: Int
+    let guidesHidden: Bool
     let focusTier: NestedFocusTier
     let selectionBranch: NestedSelectionBranch?
     /// Today Focus subtree ranges; their rows carry one continuous wash.
@@ -283,6 +306,7 @@ struct NestedRowView: View, Equatable {
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
+    @State private var isHovering = false
     @FocusState private var fieldFocused: Bool
 
     private var item: NestedListItem { row.node.item }
@@ -321,27 +345,34 @@ struct NestedRowView: View, Equatable {
             // Hide only the line owned by a non-outline ancestor; guide-dot
             // ancestors keep drawing through prose rows. Empty slots preserve
             // the tree indentation.
-            ForEach(0..<row.depth, id: \.self) { level in
-                Group {
-                    if row.ancestorBlocks[level] == .outline {
-                        let style = row.ancestorGuideStyles[level]
-                        NestedGuideLine()
-                            .stroke(
-                                nestedGuideColor(
-                                    nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
-                                    emphasized: level == spineLevel
-                                ),
-                                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
-                            )
-                            .opacity(focusOpacity)
-                            .animation(.easeOut(duration: 0.15), value: level == spineLevel)
-                    } else {
-                        Color.clear
+            if guidesHidden {
+                Color.clear
+                    .frame(width: CGFloat(row.depth) * 16, height: 1)
+                    .transition(.opacity)
+            } else {
+                ForEach(0..<row.depth, id: \.self) { level in
+                    Group {
+                        if row.ancestorBlocks[level] == .outline {
+                            let style = row.ancestorGuideStyles[level]
+                            NestedGuideLine()
+                                .stroke(
+                                    nestedGuideColor(
+                                        nestedGuideBaseColor(level, override: row.ancestorGuideColors[level]),
+                                        emphasized: level == spineLevel
+                                    ),
+                                    style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: style.guideDash)
+                                )
+                                .opacity(focusOpacity)
+                                .animation(.easeOut(duration: 0.15), value: level == spineLevel)
+                        } else {
+                            Color.clear
+                        }
                     }
+                    .frame(width: 1)
+                    .padding(.leading, 10)
+                    .frame(width: 16, alignment: .leading)
                 }
-                .frame(width: 1)
-                .padding(.leading, 10)
-                .frame(width: 16, alignment: .leading)
+                .transition(.opacity)
             }
             // Collapse toggle: chevron wrapped in an outside circle (parents)
             // or a small filled dot (leaves), matching the attachment where
@@ -352,8 +383,30 @@ struct NestedRowView: View, Equatable {
             // Leaves get the bare glyph instead of a disabled Button: a
             // disabled control dims its label, which washed out leaf emoji.
             Group {
-                if !isOutlineBlock || hidesLeafDot {
-                    Color.clear.frame(width: 16, height: 24)
+                if guidesHidden {
+                    if isOutlineBlock && row.node.hasChildren && (isSelected || isHovering) {
+                        Button {
+                            state.toggleCollapse(id: item.id)
+                        } label: {
+                            Image(systemName: item.collapsed ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .opacity(0.65)
+                                .frame(width: 16, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.collapsed ? "Expand" : "Collapse")
+                        .transition(.opacity)
+                    } else {
+                        Color.clear
+                            .frame(width: 16, height: 24)
+                            .transition(.opacity)
+                    }
+                } else if !isOutlineBlock || hidesLeafDot {
+                    Color.clear
+                        .frame(width: 16, height: 24)
+                        .transition(.opacity)
                 } else if row.node.hasChildren {
                     Button {
                         state.toggleCollapse(id: item.id)
@@ -362,11 +415,15 @@ struct NestedRowView: View, Equatable {
                     }
                     .buttonStyle(.plain)
                     .help(item.collapsed ? "Expand" : "Collapse")
+                    .transition(.opacity)
                 } else {
                     guideDotGlyph
+                        .transition(.opacity)
                 }
             }
             .padding(.top, 2).padding(.leading, 3)
+            .animation(.easeOut(duration: 0.12), value: isSelected)
+            .animation(.easeOut(duration: 0.12), value: isHovering)
 
             VStack(alignment: .leading, spacing: calloutHeaderSpacing) {
                 // Tab's badge lives on the card border (see the overlay
@@ -398,7 +455,7 @@ struct NestedRowView: View, Equatable {
                         Image(systemName: "flag.fill")
                             .imageScale(.small)
                             .foregroundStyle(color)
-                            .opacity(focusOpacity)
+                            .opacity(metadataOpacity)
                             .padding(.top, 3)
                             .help("Priority: \(item.priority.name)")
                     }
@@ -409,10 +466,10 @@ struct NestedRowView: View, Equatable {
                             .truncationMode(.tail)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                            .background(Color.accentColor.opacity(0.08), in: Capsule())
                             .frame(maxWidth: 160, alignment: .leading)
                             .fixedSize(horizontal: true, vertical: false)
-                            .opacity(focusOpacity)
+                            .opacity(metadataOpacity)
                             .help("Label: \(label)")
                     }
                     // Direct field (not overlay): multiline growth needs a
@@ -489,17 +546,19 @@ struct NestedRowView: View, Equatable {
                             .font(nestedRowFont(item.textStyle.name, block: item.block))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough(item.checked && isOutlineBlock)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                 }
-                metadata.opacity(focusOpacity)
+                metadata
+                    .opacity(metadataOpacity)
+                    .animation(.easeOut(duration: 0.15), value: metadataOpacity)
             }
             // Tab's badge straddles the border: half sits above the card, so
             // the content starts below the badge's lower half plus the gap.
             .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
             .padding(.bottom, 5 + shapeExtraVerticalPadding)
-            .padding(.horizontal, 6 + shapeExtraHorizontalPadding)
+            .padding(.horizontal, 8 + shapeExtraHorizontalPadding)
+            .frame(minWidth: nestedCardMinWidth, alignment: .leading)
             .background {
                 // Border behind the content so the Tab badge can mask the top
                 // stroke where it sits.
@@ -530,12 +589,15 @@ struct NestedRowView: View, Equatable {
                 }
             }
         }
+        // Keep the row container full width for hit testing, drag/drop, guides,
+        // Today Focus wash and height measurement while the card hugs content.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .topLeading) {
             // Guide continuation from the toggle down through the children.
             // Same 16pt grid x as the guides. The toggle is a circle in a 16pt
             // slot with 2pt top padding, so start the line at its bottom edge
             // (which drops as the ring grows to hold an emoji) to touch it.
-            if isOutlineBlock && row.node.hasChildren && !item.collapsed {
+            if !guidesHidden && isOutlineBlock && row.node.hasChildren && !item.collapsed {
                 NestedGuideLine()
                     .stroke(
                         nestedGuideColor(guideBaseColor, emphasized: isEmphasized || isSpineRoot),
@@ -547,6 +609,7 @@ struct NestedRowView: View, Equatable {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .opacity(focusOpacity)
                     .animation(.easeOut(duration: 0.15), value: isEmphasized || isSpineRoot)
+                    .transition(.opacity)
             }
         }
         .background {
@@ -582,13 +645,21 @@ struct NestedRowView: View, Equatable {
                 rowHeight: rowHeight
             )
         )
+        .animation(.easeOut(duration: 0.15), value: guidesHidden)
+        .onHover { hovering in
+            guard isHovering != hovering else { return }
+            isHovering = hovering
+        }
+        .onDisappear { isHovering = false }
     }
 
     private var dragPreview: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(nestedDepthColor(row.depth))
-                .frame(width: 7, height: 7)
+            if !guidesHidden {
+                Circle()
+                    .fill(nestedDepthColor(row.depth))
+                    .frame(width: 7, height: 7)
+            }
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
                 .font(nestedRowFont(item.textStyle.name, block: item.block))
                 .foregroundStyle(nestedTextColor)
@@ -633,6 +704,12 @@ struct NestedRowView: View, Equatable {
         case .path: return 0.72
         case .outside: return 0.45
         }
+    }
+
+    /// Clean mode dims row metadata until the row is selected or hovered.
+    private var metadataOpacity: Double {
+        let quiet = guidesHidden && !isSelected && !isHovering
+        return focusOpacity * (quiet ? 0.45 : 1.0)
     }
 
     /// Guide dot diameter. A parent ring grows to hold its emoji or symbol at
@@ -845,15 +922,22 @@ struct NestedRowView: View, Equatable {
     }
 
     private var rowBackground: Color {
-        if isEditing { return nestedEditingColor }
-        if isSelected { return nestedSelectedColor }
         // Quote blocks and rail callouts draw only a bar; card stays transparent.
         if isQuoteBlock || isRailCallout { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
-            return nestedTokenColor(token).opacity(Double(visuals.bgAlpha) * focusOpacity)
+            let alpha = nestedAdjustedBackgroundAlpha(token, base: Double(visuals.bgAlpha))
+            return nestedTokenColor(token).opacity(alpha * focusOpacity)
         }
         return .clear
+    }
+
+    /// Selection and editing keep the chosen paper tint and mark the row
+    /// with a border instead.
+    private var stateBorderColor: Color? {
+        if isEditing { return Color.accentColor.opacity(0.95 * focusOpacity) }
+        if isSelected { return Color.accentColor.opacity(focusOpacity) }
+        return nil
     }
 
     private var rowShape: NestedCardShape {
@@ -919,31 +1003,41 @@ struct NestedRowView: View, Equatable {
 
     @ViewBuilder
     private var rowBorderOverlay: some View {
-        if isQuoteBlock {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color.secondary.opacity(0.55 * focusOpacity))
-                    .frame(width: 3)
-                Spacer(minLength: 0)
-            }
-        } else if isRailCallout {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(effectiveCalloutAccent)
-                    .frame(width: CGFloat(visuals.borderWidthDp))
-                Spacer(minLength: 0)
-            }
-            .opacity(focusOpacity)
-        } else if effectiveBorderStyle != NestedBorderStyle.none {
-            rowShape.strokeBorder(
-                rowBorderColor,
-                style: StrokeStyle(
-                    lineWidth: CGFloat(visuals.borderWidthDp),
-                    lineCap: .round,
-                    dash: rowBorderDash
+        ZStack {
+            if isQuoteBlock {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.55 * focusOpacity))
+                        .frame(width: 3)
+                    Spacer(minLength: 0)
+                }
+            } else if isRailCallout {
+                HStack(spacing: 0) {
+                    Rectangle()
+                        .fill(effectiveCalloutAccent)
+                        .frame(width: CGFloat(visuals.borderWidthDp))
+                    Spacer(minLength: 0)
+                }
+                .opacity(focusOpacity)
+            } else if !isEmphasized && effectiveBorderStyle != NestedBorderStyle.none {
+                rowShape.strokeBorder(
+                    rowBorderColor,
+                    style: StrokeStyle(
+                        lineWidth: CGFloat(visuals.borderWidthDp),
+                        lineCap: .round,
+                        dash: rowBorderDash
+                    )
                 )
-            )
+            }
+            // Row-local hover feedback: subtler accent border, with an
+            // opacity floor inside Focus Selection so dimmed rows still respond.
+            rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
+                .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            if let stateBorderColor {
+                rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+            }
         }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
     }
 
     @ViewBuilder
@@ -961,168 +1055,118 @@ struct NestedRowView: View, Equatable {
         let isLeaf = !row.node.hasChildren
         let showTracked = isLeaf || item.showTrackedMinutes
         let visibleMetrics = item.manualMetrics.filter { $0.enabled && ($0.isCompleted || $0.isValidForSave()) }
-        if progress != nil || (summary?.totalTaskCount ?? 0) > 0
+        let hasNotePreview = note.map { !$0.isEmpty && noteLineLimit != 0 } ?? false
+        let hasMetadataLine = dateLabel != nil
+            || (summary?.totalTaskCount ?? 0) > 0
             || (showTracked && (summary?.trackedMinutes ?? 0) > 0)
-            || (note != nil && !(note!.isEmpty)) || !item.tags.isEmpty || dateLabel != nil
+            || (noteLineLimit == 0 && note?.isEmpty == false)
+            || !item.tags.isEmpty
             || !visibleMetrics.isEmpty
-        {
-            VStack(alignment: .leading, spacing: 3) {
+        if progress != nil || hasMetadataLine || hasNotePreview {
+            VStack(alignment: .leading, spacing: 2) {
                 if let p = progress {
                     HStack(spacing: 6) {
-                        // Slim custom bar: native linear ProgressView is tall
-                        // and accent-blue, too strong on the paper canvas.
                         GeometryReader { geo in
                             let ratio = Double(max(0, min(100, Int(p)))) / 100.0
                             ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.black.opacity(0.08))
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(nestedDepthColor(row.depth).opacity(0.65))
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Color.primary.opacity(0.06))
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Color.secondary.opacity(0.45))
                                     .frame(width: geo.size.width * ratio)
                             }
                         }
-                        .frame(height: 4)
+                        .frame(width: 90, height: 2)
                         Text("\(max(0, min(100, Int(p))))%")
-                            .font(.caption).bold()
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.secondary.opacity(0.65))
                     }
                 }
-                HStack(spacing: 6) {
-                    if let date = dateLabel {
-                        Label(date.text, systemImage: "calendar")
-                            .labelIconToTitleSpacing(2)
-                            .font(.caption)
-                            .foregroundStyle(date.isOverdue ? Color.red : Color.secondary)
-                    }
-                    if let s = summary, s.totalTaskCount > 0 {
-                        Text(taskCountLabel(s))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    if let s = summary, showTracked && s.trackedMinutes > 0 {
-                        Text(trackedMinutesLabel(s))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    ForEach(visibleMetrics, id: \.name) { m in
-                        let overdue = m.isMetricOverdueToday()
-                        HStack(spacing: 2) {
-                            if m.isCompleted {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption2).foregroundStyle(.green)
-                            }
-                            Text(metricLabel(m))
-                        }
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background((overdue ? Color.red : Color.accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    // Preview hidden (None): keep a quiet glyph so the note is
-                    // still discoverable without its text taking row space.
-                    if noteLineLimit == 0, let n = note, !n.isEmpty {
-                        Image(systemName: "note.text")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .help("Note")
-                    }
-                    let tags: [TagItem] = item.tags
-                    ForEach(tags, id: \.id) { tag in
-                        // Android parity (compact TagPill): tinted label
-                        // icon plus name instead of a filled pill.
-                        HStack(spacing: 2) {
-                            Image(systemName: "tag.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(Color(nestedHex: tag.color) ?? .secondary)
-                            Text(tag.name)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                if hasMetadataLine {
+                    metadataLine(
+                        summary: summary,
+                        dateLabel: dateLabel,
+                        showTracked: showTracked,
+                        visibleMetrics: visibleMetrics,
+                        note: note
+                    )
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 }
                 if let n = note, !n.isEmpty, noteLineLimit != 0 {
                     Text(renderInlineMarkdown(n))
-                        .font(.callout).foregroundStyle(.secondary).italic()
+                        .font(.caption)
+                        .italic()
+                        .foregroundStyle(.secondary.opacity(0.72))
                         .lineLimit(noteLineLimit > 0 ? noteLineLimit : nil)
+                        .truncationMode(.tail)
                 }
             }
         }
     }
 
-    private func taskCountLabel(_ s: NestedMetricSummary) -> AttributedString {
-        var result = AttributedString("")
-        var value = AttributedString("\(s.doneTaskCount)")
-        value.font = .callout.bold()
-        value.foregroundColor = .accentColor
-        result += value
-        
-        var slash = AttributedString("/")
-        slash.foregroundColor = .secondary
-        result += slash
-        var target = AttributedString("\(s.totalTaskCount)")
-        target.font = .callout.bold()
-        target.foregroundColor = .secondary
-        result += target
-        
-        var suffix = AttributedString(" done")
-        suffix.font = .caption
-        suffix.foregroundColor = .secondary
-        result += suffix
-        return result
+    private func metadataLine(
+        summary: NestedMetricSummary?,
+        dateLabel: NestedDateLabel?,
+        showTracked: Bool,
+        visibleMetrics: [MetricItem],
+        note: String?
+    ) -> Text {
+        var pieces: [Text] = []
+        if let date = dateLabel {
+            let color = date.isOverdue ? Color.red.opacity(0.75) : Color.secondary.opacity(0.65)
+            pieces.append(Text(date.text).foregroundStyle(color))
+        }
+        if let s = summary, s.totalTaskCount > 0 {
+            pieces.append(Text("\(s.doneTaskCount)/\(s.totalTaskCount) done").foregroundStyle(metadataColor))
+        }
+        if let s = summary, showTracked && s.trackedMinutes > 0 {
+            pieces.append(Text("\(s.trackedMinutes) min").foregroundStyle(metadataColor))
+        }
+        for m in visibleMetrics {
+            let overdue = m.isMetricOverdueToday()
+            let prefix = m.isCompleted ? "✓ " : ""
+            let color = overdue ? Color.red.opacity(0.75) : metadataColor
+            pieces.append(Text(prefix + metricPlainText(m)).foregroundStyle(color))
+        }
+        if noteLineLimit == 0, let note, !note.isEmpty {
+            pieces.append(Text(Image(systemName: "note.text")).foregroundStyle(metadataColor))
+        }
+        for tag in item.tags {
+            pieces.append(Text("#\(tag.name)").foregroundStyle(metadataColor))
+        }
+        guard !pieces.isEmpty else { return Text("") }
+        let separator = Text("  ·  ").foregroundStyle(Color.secondary.opacity(0.35))
+        return pieces.dropFirst().reduce(pieces[0]) { result, piece in
+            result + separator + piece
+        }
     }
 
-    private func trackedMinutesLabel(_ s: NestedMetricSummary) -> AttributedString {
-        var result = AttributedString("")
-        var value = AttributedString("\(s.trackedMinutes)")
-        value.font = .callout.bold()
-        value.foregroundColor = .accentColor
-        result += value
-        var suffix = AttributedString(" min")
-        suffix.font = .caption
-        suffix.foregroundColor = .secondary
-        result += suffix
-        return result
+    private var metadataColor: Color {
+        Color.secondary.opacity(0.65)
     }
 
-    private func metricLabel(_ m: MetricItem) -> AttributedString {
-        // Mirrors shared toAnnotatedString: name/unit small and secondary,
-        // value and target bigger, bold and highlighted (red when overdue).
-        var result = AttributedString("")
-        let overdue = m.isMetricOverdueToday()
-        let highlight: Color = overdue ? .red : .accentColor
+    private func metricPlainText(_ m: MetricItem) -> String {
+        var parts: [String] = []
         if !m.name.isEmpty {
-            var name = AttributedString(m.name + " ")
-            name.font = .caption
-            name.foregroundColor = .secondary
-            result += name
+            parts.append(m.name)
         }
         if m.isDateBased() {
-            var value = AttributedString(m.dateBasedDisplayToday())
-            value.font = .callout.bold()
-            value.foregroundColor = highlight
-            result += value
+            parts.append(m.dateBasedDisplayToday())
         } else {
-            if !m.value.isEmpty {
-                var value = AttributedString(m.value)
-                value.font = .callout.bold()
-                value.foregroundColor = highlight
-                result += value
+            var value = m.value
+            if let target = m.targetValue, !target.isEmpty {
+                value += "/\(target)"
             }
-            if let t = m.targetValue, !t.isEmpty {
-                var slash = AttributedString("/")
-                slash.foregroundColor = .secondary
-                result += slash
-                var target = AttributedString(t)
-                target.font = .callout.bold()
-                target.foregroundColor = .secondary
-                result += target
+            if !value.isEmpty {
+                parts.append(value)
             }
-            if let u = m.displayUnit() {
-                var unit = AttributedString(" " + u)
-                unit.font = .caption
-                unit.foregroundColor = .secondary
-                result += unit
+            if let unit = m.displayUnit() {
+                parts.append(unit)
             }
         }
-        return result
+        return parts.joined(separator: " ")
     }
 
     static func == (lhs: NestedRowView, rhs: NestedRowView) -> Bool {
@@ -1132,6 +1176,7 @@ struct NestedRowView: View, Equatable {
             && lhs.isEditing == rhs.isEditing
             && lhs.isSelected == rhs.isSelected
             && lhs.noteLineLimit == rhs.noteLineLimit
+            && lhs.guidesHidden == rhs.guidesHidden
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
             && lhs.todayFocusRanges == rhs.todayFocusRanges
@@ -1142,18 +1187,23 @@ struct NestedRowView: View, Equatable {
 
 struct DropIndicatorLine: View {
     let depth: Int
+    var guidesHidden: Bool = false
     var label: String? = nil
     var hint: String? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
             HStack(alignment: .center, spacing: 0) {
-                ForEach(0..<depth, id: \.self) { level in
-                    Rectangle()
-                        .fill(nestedGuideColor(level))
-                        .frame(width: 1)
-                        .padding(.leading, 10)
-                        .frame(width: 16, alignment: .leading)
+                if guidesHidden {
+                    Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+                } else {
+                    ForEach(0..<depth, id: \.self) { level in
+                        Rectangle()
+                            .fill(nestedGuideColor(level))
+                            .frame(width: 1)
+                            .padding(.leading, 10)
+                            .frame(width: 16, alignment: .leading)
+                    }
                 }
                 Circle()
                     .fill(Color.accentColor)
