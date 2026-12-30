@@ -1633,6 +1633,8 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("="), KeyEquivalent("+")]) { press in
                 guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
                       state.editingId == nil, state.draft == nil,
                       let sel = state.selectedId,
                       state.indexById[sel]?.hasChildren == true else { return .ignored }
@@ -1641,6 +1643,8 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("-"), KeyEquivalent("_")]) { press in
                 guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
                       state.editingId == nil, state.draft == nil,
                       !state.zoomPath.isEmpty else { return .ignored }
                 state.zoomOut()
@@ -1654,6 +1658,54 @@ struct NestedDetailView: View {
             .onKeyPress(keys: [KeyEquivalent("f")]) { press in
                 guard press.modifiers.contains(.command) else { return .ignored }
                 searchFocused = true
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("b"), KeyEquivalent("B")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.bold)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("i"), KeyEquivalent("I")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.italic)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("u"), KeyEquivalent("U")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.underline)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("="), KeyEquivalent("+")]) { press in
+                guard press.modifiers.contains(.command),
+                      press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.stepTextSizeForSelection(by: 1)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("-"), KeyEquivalent("_")]) { press in
+                guard press.modifiers.contains(.command),
+                      press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.stepTextSizeForSelection(by: -1)
                 return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("i"), KeyEquivalent("I")]) { press in
@@ -1755,6 +1807,8 @@ struct NestedDetailView: View {
                         (["Return"], "Edit selected item"),
                         (["Esc"], "Cancel edit / close draft"),
                         (["Tab", "⇧Tab"], "Indent / outdent"),
+                        (["⌘B", "⌘I", "⌘U"], "Bold / italic / underline"),
+                        (["⌘⌥=", "⌘⌥-"], "Increase / decrease text size"),
                     ])
                     cheatSection("Structure", rows: [
                         (["⌘↵"], "Add child"),

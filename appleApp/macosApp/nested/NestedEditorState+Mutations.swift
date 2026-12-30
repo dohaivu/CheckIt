@@ -67,6 +67,14 @@ extension NestedEditorState {
         )
     }
 
+    /// Toggles one style flag on every selected row (or the active row when
+    /// multi-selection is empty), preserving each row's other flags.
+    func toggleTextStyleFlagForSelection(_ flag: NestedTextStyleFlag) {
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty else { return }
+        helper.toggleTextStyleFlagForItems(itemIds: ids, flagName: flag.name)
+    }
+
     func clearTextStyle(id: String) {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
@@ -82,6 +90,26 @@ extension NestedEditorState {
             itemIds: batchTargetIds(for: id),
             styleName: nil,
             textSizeName: size.name,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    /// Steps the selected rows through the text-size scale, using the active
+    /// row as the baseline when the selection has mixed sizes.
+    func stepTextSizeForSelection(by delta: Int) {
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty else { return }
+        let activeId = selectedId.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+        guard let currentSize = indexById[activeId]?.item.textSize else { return }
+        let sizes = NestedTextSize.entries
+        guard let index = sizes.firstIndex(where: { $0 == currentSize }) else { return }
+        let nextIndex = min(max(index + delta, 0), sizes.count - 1)
+        guard nextIndex != index else { return }
+        helper.updateFormattingFieldsForItems(
+            itemIds: ids,
+            styleName: nil,
+            textSizeName: sizes[nextIndex].name,
             textColorName: nil,
             backgroundColorName: nil
         )
