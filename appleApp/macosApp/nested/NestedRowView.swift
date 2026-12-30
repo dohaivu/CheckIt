@@ -108,7 +108,8 @@ func nestedCalloutHeader(
     placement: NestedCalloutTitlePlacement,
     title: String,
     accent: Color,
-    focusOpacity: Double
+    focusOpacity: Double,
+    canvas: Color
 ) -> some View {
     switch placement {
     case NestedCalloutTitlePlacement.eyebrow:
@@ -140,7 +141,7 @@ func nestedCalloutHeader(
         .padding(.horizontal, 7)
         .background {
             ZStack {
-                nestedCanvasColor
+                canvas
                 accent.opacity(0.16 * focusOpacity)
             }
             .clipShape(RoundedRectangle(cornerRadius: 5))
@@ -188,14 +189,8 @@ let nestedDepthSolids: [Color] = [
     Color(red: 0xC0 / 255.0, green: 0x9F / 255.0, blue: 0x5E / 255.0), // 3 warm sand
 ]
 let nestedDotColor = nestedDepthSolids[0]
-let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA / 255.0)
-let nestedSelectedColor = Color.accentColor.opacity(0.42)
-/// Editing tint: cool accent wash, distinct from the warm selection cream.
-let nestedEditingColor = Color.accentColor.opacity(0.18)
-/// Today Focus wash: a cool tint spanning each marked subtree, kept faint so
-/// the row cards and selection cream still read on top of it.
-let nestedTodayFocusColor = Color.accentColor.opacity(0.10)
-let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 255.0)
+/// Reading palette colors (canvas, ink, selection, focus wash) are supplied
+/// per-screen via `NestedReadingTheme` / `NestedReadingPalette`.
 
 // Guides and dots are quiet by default: the depth hue is a hint, not a
 // statement. The active row (selected or editing) promotes its own guides
@@ -314,6 +309,9 @@ struct NestedRowView: View, Equatable {
     let selectionBranch: NestedSelectionBranch?
     /// Today Focus subtree ranges; their rows carry one continuous wash.
     let todayFocusRanges: [ClosedRange<Int>]
+    let readingTheme: NestedReadingTheme
+
+    private var palette: NestedReadingPalette { readingTheme.palette }
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
@@ -445,7 +443,8 @@ struct NestedRowView: View, Equatable {
                         placement: effectiveTitlePlacement,
                         title: item.calloutTitle ?? item.callout.displayName(),
                         accent: effectiveCalloutAccent,
-                        focusOpacity: focusOpacity
+                        focusOpacity: focusOpacity,
+                        canvas: palette.canvas
                     )
                 }
                 HStack(alignment: .top, spacing: 6) {
@@ -595,7 +594,8 @@ struct NestedRowView: View, Equatable {
                             placement: effectiveTitlePlacement,
                             title: item.calloutTitle ?? item.callout.displayName(),
                             accent: effectiveCalloutAccent,
-                            focusOpacity: focusOpacity
+                            focusOpacity: focusOpacity,
+                            canvas: palette.canvas
                         )
                         Spacer(minLength: 0)
                     }
@@ -630,7 +630,7 @@ struct NestedRowView: View, Equatable {
             // Today Focus wash sits on the canvas, behind the guides and the
             // row card, so each marked subtree reads as one tinted block.
             ZStack(alignment: .topLeading) {
-                nestedCanvasColor
+                palette.canvas
                 todayFocusBand
             }
         }
@@ -683,7 +683,7 @@ struct NestedRowView: View, Equatable {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(nestedSelectedColor)
+        .background(palette.selected)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     }
@@ -705,7 +705,7 @@ struct NestedRowView: View, Equatable {
         // and vanish on the paper canvas. Warm charcoal is softer than pure
         // black for long sessions.
         let base = item.textColor == NestedColorToken.default_
-            ? nestedInkColor
+            ? palette.ink
             : nestedTokenColor(item.textColor)
         return base.opacity(focusOpacity * italicAlpha)
     }
@@ -902,7 +902,7 @@ struct NestedRowView: View, Equatable {
                 bottomTrailingRadius: isLast ? radius : 0,
                 topTrailingRadius: isFirst ? radius : 0
             )
-            .fill(nestedTodayFocusColor.opacity(focusOpacity))
+            .fill(palette.todayFocus.opacity(focusOpacity))
             .padding(.horizontal, 3)
         }
     }
@@ -1196,12 +1196,14 @@ struct NestedRowView: View, Equatable {
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
             && lhs.todayFocusRanges == rhs.todayFocusRanges
+            && lhs.readingTheme == rhs.readingTheme
     }
 }
 
 // MARK: - Drop Indicator
 
 struct DropIndicatorLine: View {
+    @Environment(\.nestedReadingPalette) private var palette
     let depth: Int
     var guidesHidden: Bool = false
     var label: String? = nil
@@ -1247,7 +1249,7 @@ struct DropIndicatorLine: View {
         }
         .frame(height: 14)
         .padding(.vertical, 1)
-        .background(nestedCanvasColor)
+        .background(palette.canvas)
         .animation(.spring(response: 0.22, dampingFraction: 0.82), value: depth)
     }
 }

@@ -235,7 +235,8 @@ data class NestedUiState(
     val forceRequest: NestedForceRequest? = null,
     /** Null while anonymous: sync stays on this device until Google sign-in. */
     val accountEmail: String? = null,
-    val isAnonymous: Boolean = true
+    val isAnonymous: Boolean = true,
+    val readingTheme: NestedReadingTheme = NestedReadingTheme.Default
 )
 
 class NestedListsViewModel(
@@ -328,6 +329,8 @@ class NestedListsViewModel(
                 latestNotePreviewLines = noteLines
                 val cleanMode = settings.nestedCleanMode
                 latestNestedCleanMode = cleanMode
+                val readingTheme = NestedReadingTheme.fromCode(settings.nestedReadingThemeCode)
+                _uiState.update { it.copy(readingTheme = readingTheme) }
                 val todayEpochDay = today().toEpochDays().toInt()
                 val focusIds = if (settings.nestedTodayFocusEpochDay == todayEpochDay) {
                     settings.nestedTodayFocusIds.toSet()

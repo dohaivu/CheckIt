@@ -81,4 +81,11 @@
     <string name="color_scheme_sunset">Hoàng hôn</string>
     <string name="color_scheme_sky_blue">Xanh da trời</string>
     <string name="color_scheme_system_default">Mặc định hệ thống</string>
+    <string name="reading_theme">Chủ đề đọc</string>
+    <string name="reading_theme_default">Mặc định</string>
+    <string name="reading_theme_paper">Giấy</string>
+    <string name="reading_theme_sepia">Sepia</string>
+    <string name="reading_theme_white">Trắng</string>
+    <string name="reading_theme_gray">Xám</string>
+    <string name="reading_theme_dark_paper">Giấy tối</string>
 </resources>

@@ -57,6 +57,8 @@ struct NestedListsWindowView: View {
                 HSplitView {
                     sidebarColumn
                     NestedDetailView(state: state)
+                        .environment(\.nestedReadingPalette, state.readingTheme.palette)
+                        .environment(\.colorScheme, state.readingTheme.palette.isDark ? .dark : .light)
                         .frame(
                             minWidth: Self.detailMinWidth,
                             idealWidth: Self.detailMinWidth,

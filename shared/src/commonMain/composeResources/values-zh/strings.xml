@@ -81,5 +81,12 @@
     <string name="color_scheme_sunset">日落</string>
     <string name="color_scheme_sky_blue">天空蓝</string>
     <string name="color_scheme_system_default">系统默认</string>
+    <string name="reading_theme">阅读主题</string>
+    <string name="reading_theme_default">默认</string>
+    <string name="reading_theme_paper">纸张</string>
+    <string name="reading_theme_sepia">棕褐</string>
+    <string name="reading_theme_white">白色</string>
+    <string name="reading_theme_gray">灰色</string>
+    <string name="reading_theme_dark_paper">深色纸张</string>
 
 </resources>

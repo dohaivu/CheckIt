@@ -343,6 +343,10 @@ final class NestedEditorState {
     var cleanModeEnabled = false {
         didSet { UserDefaults.standard.set(cleanModeEnabled, forKey: "nested.cleanMode") }
     }
+    /// Reading background palette for the outline editor. Persisted app-wide.
+    var readingTheme: NestedReadingTheme = .default {
+        didSet { UserDefaults.standard.set(readingTheme.rawValue, forKey: "nested.readingTheme") }
+    }
     /// Search behavior: highlight matches in place (default) or filter the
     /// outline. Persisted so the choice survives relaunches.
     var searchMode: NestedSearchMode = .highlight {
@@ -519,6 +523,10 @@ final class NestedEditorState {
         }
         if let v = UserDefaults.standard.object(forKey: "nested.cleanMode") as? Bool {
             cleanModeEnabled = v
+        }
+        if let raw = UserDefaults.standard.string(forKey: "nested.readingTheme"),
+           let theme = NestedReadingTheme(rawValue: raw) {
+            readingTheme = theme
         }
         // This build repurposes 0 as "None"; it used to mean "Unlimited".
         // Translate a stored 0 once, then mark the scale so a deliberate None
