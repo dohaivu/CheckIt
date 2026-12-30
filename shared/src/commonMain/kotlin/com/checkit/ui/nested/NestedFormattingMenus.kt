@@ -90,70 +90,99 @@ internal fun NestedTypographyMenu(
             onClick = { expanded = true }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            MenuSectionHeader("Style")
-            NestedMenuItem(
-                label = "Normal",
-                modifier = selectedRowModifier(item.textStyle.isNormal),
-                onClick = {
-                    onFormattingChange(NestedTextStyle.Normal, item.textSize, item.textColor, item.backgroundColor)
-                }
-            )
-            NestedTextStyleFlag.entries.forEach { flag ->
-                NestedMenuItem(
-                    label = flag.name,
-                    modifier = selectedRowModifier(item.textStyle.has(flag)),
-                    onClick = {
-                        onFormattingChange(item.textStyle.toggled(flag), item.textSize, item.textColor, item.backgroundColor)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                TypographySectionHeader("Style")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SelectableChip(
+                        label = "Normal",
+                        selected = item.textStyle.isNormal
+                    ) {
+                        onFormattingChange(
+                            NestedTextStyle.Normal,
+                            item.textSize,
+                            item.textColor,
+                            item.backgroundColor
+                        )
                     }
+                    NestedTextStyleFlag.entries.forEach { flag ->
+                        SelectableChip(
+                            label = flag.name,
+                            selected = item.textStyle.has(flag)
+                        ) {
+                            onFormattingChange(
+                                item.textStyle.toggled(flag),
+                                item.textSize,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Size")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedTextSize.entries.forEach { size ->
+                        SelectableChip(
+                            label = size.name,
+                            selected = size == item.textSize
+                        ) {
+                            expanded = false
+                            onFormattingChange(
+                                item.textStyle,
+                                size,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Block")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedBlockKind.entries.forEach { block ->
+                        SelectableChip(
+                            label = block.name,
+                            selected = block == item.block
+                        ) {
+                            expanded = false
+                            onBlockChange(block)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            MenuSectionHeader("Size")
-            NestedTextSize.entries.forEach { size ->
                 NestedMenuItem(
-                    label = size.name,
-                    modifier = selectedRowModifier(size == item.textSize),
+                    label = "Checkbox",
+                    modifier = selectedRowModifier(item.checkboxEnabled),
                     onClick = {
                         expanded = false
-                        onFormattingChange(item.textStyle, size, item.textColor, item.backgroundColor)
+                        onToggleCheckbox()
                     }
                 )
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            MenuSectionHeader("Block")
-            NestedBlockKind.entries.forEach { block ->
                 NestedMenuItem(
-                    label = block.name,
-                    modifier = selectedRowModifier(block == item.block),
+                    label = "Add checkbox for children",
+                    enabled = hasChildren,
                     onClick = {
                         expanded = false
-                        onBlockChange(block)
+                        onEnableCheckboxForChildren()
                     }
                 )
             }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            NestedMenuItem(
-                label = "Checkbox",
-                modifier = selectedRowModifier(item.checkboxEnabled),
-                onClick = {
-                    expanded = false
-                    onToggleCheckbox()
-                }
-            )
-            NestedMenuItem(
-                label = "Add checkbox for children",
-                enabled = hasChildren,
-                onClick = {
-                    expanded = false
-                    onEnableCheckboxForChildren()
-                }
-            )
         }
     }
 }
@@ -751,5 +780,15 @@ private fun MenuSectionHeader(title: String) {
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun TypographySectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
