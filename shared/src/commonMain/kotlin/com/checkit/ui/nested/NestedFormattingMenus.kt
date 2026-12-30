@@ -166,6 +166,7 @@ internal fun NestedTypographyMenu(
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
+                Spacer(Modifier.height(4.dp))
                 NestedMenuItem(
                     label = "Checkbox",
                     modifier = selectedRowModifier(item.checkboxEnabled),
@@ -206,83 +207,92 @@ internal fun NestedCalloutMenu(
             onClick = { expanded = true }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            MenuSectionHeader("Callout")
-            NestedCalloutStyle.entries.forEach { style ->
-                NestedMenuItem(
-                    label = style.displayName(),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = nestedCalloutIcon(style),
-                            contentDescription = null,
-                            tint = style.spec()?.accent?.let { nestedColor(it) }
-                                ?: formattingInactiveTint(),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = if (style == item.callout) {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        onCalloutChange(
-                            style,
-                            if (style == NestedCalloutStyle.None) null else item.calloutTitle,
-                            if (style == NestedCalloutStyle.None) null else item.calloutIcon
-                        )
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                TypographySectionHeader("Callout")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedCalloutStyle.entries.forEach { style ->
+                        SelectableChip(
+                            label = style.displayName(),
+                            selected = style == item.callout,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = nestedCalloutIcon(style),
+                                    contentDescription = null,
+                                    tint = style.spec()?.accent?.let { nestedColor(it) }
+                                        ?: formattingInactiveTint(),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        ) {
+                            expanded = false
+                            onCalloutChange(
+                                style,
+                                if (style == NestedCalloutStyle.None) null else item.calloutTitle,
+                                if (style == NestedCalloutStyle.None) null else item.calloutIcon
+                            )
+                        }
                     }
-                )
-            }
-            if (item.callout != NestedCalloutStyle.None) {
-                HorizontalDivider()
-                MenuSectionHeader("Layout")
-                val activeLayout = item.calloutLayout ?: spec?.layout
-                NestedCalloutLayout.entries.forEach { layout ->
+                }
+                if (item.callout != NestedCalloutStyle.None) {
+                    Spacer(Modifier.height(8.dp))
+                    TypographySectionHeader("Layout")
+                    val activeLayout = item.calloutLayout ?: spec?.layout
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        NestedCalloutLayout.entries.forEach { layout ->
+                            SelectableChip(
+                                label = layout.name,
+                                selected = layout == activeLayout
+                            ) {
+                                expanded = false
+                                onCalloutLayoutChange(
+                                    if (layout == spec?.layout) null else layout
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    )
                     NestedMenuItem(
-                        label = layout.name,
-                        trailingIcon = if (layout == activeLayout) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else {
-                            null
+                        label = "Title & icon…",
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
                         onClick = {
                             expanded = false
-                            onCalloutLayoutChange(
-                                if (layout == spec?.layout) null else layout
+                            showTitleDialog = true
+                        }
+                    )
+                    NestedMenuItem(
+                        label = "Reset to callout defaults",
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.RestartAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                        },
+                        onClick = {
+                            expanded = false
+                            onCalloutReset()
                         }
                     )
                 }
-                HorizontalDivider()
-                NestedMenuItem(
-                    label = "Title & icon…",
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        showTitleDialog = true
-                    }
-                )
-                NestedMenuItem(
-                    label = "Reset to callout defaults",
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onCalloutReset()
-                    }
-                )
             }
         }
     }
@@ -328,6 +338,7 @@ internal fun NestedPriorityMenu(
                             modifier = Modifier.size(18.dp)
                         )
                     },
+                    modifier = selectedRowModifier(priority == selected),
                     onClick = {
                         expanded = false
                         onPriorityChange(priority)
@@ -722,17 +733,21 @@ internal fun GuideMenu(
 internal fun SelectableChip(
     label: String,
     selected: Boolean,
+    leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        leadingIcon?.invoke()
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -770,18 +785,16 @@ private fun formattingInactiveTint(): Color =
 
 @Composable
 private fun selectedRowModifier(selected: Boolean): Modifier =
-    if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier
-
-@Composable
-private fun MenuSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-    )
-}
+    if (selected) {
+        Modifier
+            .padding(horizontal = 4.dp)
+            .background(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(7.dp)
+            )
+    } else {
+        Modifier
+    }
 
 @Composable
 private fun TypographySectionHeader(title: String) {
