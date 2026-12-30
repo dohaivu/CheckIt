@@ -1578,9 +1578,9 @@ struct NestedColorPickerView: View {
 
 // MARK: - Text style and priority pickers
 
-/// Text style rows plus checkbox actions for the selected row. Replaces the
-/// former `Menu` so the popover can use the same checkmark rows as the other
-/// formatting pickers.
+/// Text style controls shown side by side in a 3-column popover (Style,
+/// Size, and Block plus checkbox actions). Replaces the former tall single-
+/// column layout and mirrors the other horizontal formatting pickers.
 struct NestedTextStylePickerView: View {
     let item: NestedListItem
     let hasChildren: Bool
@@ -1606,46 +1606,45 @@ struct NestedTextStylePickerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            NestedPickerHeader(title: "Style")
-            NestedPickerRow(title: "Normal", selected: item.textStyle.isNormal) {
-                onClearTextStyle()
-            }
-            ForEach(styleFlags, id: \.self) { flag in
-                NestedPickerRow(title: flag.name, selected: isFlagActive(flag)) {
-                    onToggleStyleFlag(flag)
+        HStack(alignment: .top, spacing: 16) {
+            NestedPickerColumn(title: "Style") {
+                NestedPickerRow(title: "Normal", selected: item.textStyle.isNormal) {
+                    onClearTextStyle()
+                }
+                ForEach(styleFlags, id: \.self) { flag in
+                    NestedPickerRow(title: flag.name, selected: isFlagActive(flag)) {
+                        onToggleStyleFlag(flag)
+                    }
                 }
             }
-            Divider()
-                .padding(.vertical, 4)
-            NestedPickerHeader(title: "Size")
-            ForEach(textSizes, id: \.self) { size in
-                NestedPickerRow(title: size.name, selected: size == item.textSize) {
-                    onTextSize(size)
+            NestedPickerColumn(title: "Size") {
+                ForEach(textSizes, id: \.self) { size in
+                    NestedPickerRow(title: size.name, selected: size == item.textSize) {
+                        onTextSize(size)
+                    }
                 }
             }
-            Divider()
-                .padding(.vertical, 4)
-            NestedPickerHeader(title: "Block")
-            ForEach(blocks, id: \.self) { block in
-                NestedPickerRow(title: block.name, selected: block == item.block) {
-                    onBlock(block)
+            NestedPickerColumn(title: "Block") {
+                ForEach(blocks, id: \.self) { block in
+                    NestedPickerRow(title: block.name, selected: block == item.block) {
+                        onBlock(block)
+                    }
                 }
+                Divider()
+                    .padding(.vertical, 4)
+                NestedPickerHeader(title: "Checkbox")
+                NestedPickerRow(
+                    title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
+                    selected: item.checkboxEnabled
+                ) {
+                    onToggleCheckbox()
+                }
+                NestedPickerRow(title: "Add checkbox for children", selected: false) {
+                    onAddChildCheckboxes()
+                }
+                .disabled(!hasChildren)
+                .opacity(hasChildren ? 1 : 0.4)
             }
-            Divider()
-                .padding(.vertical, 4)
-            NestedPickerHeader(title: "Checkbox")
-            NestedPickerRow(
-                title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
-                selected: item.checkboxEnabled
-            ) {
-                onToggleCheckbox()
-            }
-            NestedPickerRow(title: "Add checkbox for children", selected: false) {
-                onAddChildCheckboxes()
-            }
-            .disabled(!hasChildren)
-            .opacity(hasChildren ? 1 : 0.4)
         }
         .padding(10)
     }
