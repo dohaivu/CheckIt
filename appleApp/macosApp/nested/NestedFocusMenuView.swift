@@ -409,9 +409,10 @@ private struct NestedFocusRowView: View {
 
     private var text: some View {
         Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-            .font(nestedRowFont(item.textStyle.name, block: item.block))
+            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
             .foregroundStyle(textColor)
-            .strikethrough(item.checked && item.block == .outline)
+            .strikethrough((item.checked && item.block == .outline) || item.textStyle.strikethrough)
+            .underline(item.textStyle.underline)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -421,7 +422,7 @@ private struct NestedFocusRowView: View {
         let base: Color = item.textColor != NestedColorToken.default_
             ? nestedTokenColor(item.textColor)
             : .primary
-        let quiet = item.textStyle == .italic || item.block == .quote
+        let quiet = item.textStyle.italic || item.block == .quote
         return base.opacity(quiet ? 0.72 : 1.0)
     }
 

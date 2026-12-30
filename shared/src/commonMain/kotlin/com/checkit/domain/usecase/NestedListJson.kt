@@ -16,6 +16,7 @@ import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.nested.normalizedCallout
@@ -100,7 +101,8 @@ data class NestedItemExportData(
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
     val block: String = "Outline",
-    val textStyle: String = "Body",
+    val textStyle: String = "normal",
+    val textSize: String = "Normal",
     val textColor: String = "Default",
     val backgroundColor: String = "Default",
     val borderShape: String = "Rounded",
@@ -156,7 +158,8 @@ fun NestedItemNode.toExportData(): NestedItemExportData =
         completedAtMillis = item.completedAtMillis,
         collapsed = item.collapsed,
         block = item.block.name,
-        textStyle = item.textStyle.name,
+        textStyle = item.textStyle.encode(),
+        textSize = item.textSize.name,
         textColor = item.textColor.name,
         backgroundColor = item.backgroundColor.name,
         borderShape = item.borderShape.name,
@@ -219,8 +222,9 @@ fun NestedItemExportData.toNestedItemNode(
             completedAtMillis = completedAtMillis,
             collapsed = blockKind.normalizedCollapsed(collapsed),
             block = blockKind,
-            textStyle = runCatching { NestedTextStyle.valueOf(textStyle) }
-                .getOrDefault(NestedTextStyle.Body),
+            textStyle = NestedTextStyle.parse(textStyle),
+            textSize = runCatching { NestedTextSize.valueOf(textSize) }
+                .getOrDefault(NestedTextSize.Normal),
             textColor = runCatching { NestedColorToken.valueOf(textColor) }
                 .getOrDefault(NestedColorToken.Default),
             backgroundColor = runCatching { NestedColorToken.valueOf(backgroundColor) }

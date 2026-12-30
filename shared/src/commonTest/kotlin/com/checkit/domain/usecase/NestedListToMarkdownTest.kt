@@ -20,7 +20,7 @@ class NestedListToMarkdownTest {
         text: String,
         checkbox: Boolean = false,
         checked: Boolean = false,
-        style: NestedTextStyle = NestedTextStyle.Body,
+        style: NestedTextStyle = NestedTextStyle.Normal,
         block: NestedBlockKind = NestedBlockKind.Outline,
         note: String? = null,
         tags: List<TagItem> = emptyList()
@@ -77,7 +77,7 @@ class NestedListToMarkdownTest {
         val child1 = NestedItemNode(item = item("2", "Subtask uncompleted", checkbox = true, checked = false))
         val child2 = NestedItemNode(item = item("3", "Subtask completed", checkbox = true, checked = true))
         val root = NestedItemNode(
-            item = item("1", "Parent Task", checkbox = true, checked = false, style = NestedTextStyle.Heading),
+            item = item("1", "Parent Task", checkbox = true, checked = false, style = NestedTextStyle(bold = true)),
             children = listOf(child1, child2)
         )
         val tree = NestedDocumentTree(
@@ -134,13 +134,39 @@ class NestedListToMarkdownTest {
         fun export(style: NestedTextStyle, text: String) =
             NestedItemNode(item = item("1", text, style = style)).toMarkdown()
 
-        assertEquals("- Plain", export(NestedTextStyle.Body, "Plain"))
-        assertEquals("- ***Title***", export(NestedTextStyle.Title, "Title"))
-        assertEquals("- **Heading**", export(NestedTextStyle.Heading, "Heading"))
-        assertEquals("- *Subheading*", export(NestedTextStyle.Subheading, "Subheading"))
-        assertEquals("- _Italic note_", export(NestedTextStyle.Italic, "Italic note"))
-        assertEquals("- Caption", export(NestedTextStyle.Caption, "Caption"))
-        assertEquals("- `Mono`", export(NestedTextStyle.Monostyled, "Mono"))
+        assertEquals("- Plain", export(NestedTextStyle.Normal, "Plain"))
+        assertEquals("- **Bold**", export(NestedTextStyle(bold = true), "Bold"))
+        assertEquals("- _Italic_", export(NestedTextStyle(italic = true), "Italic"))
+        assertEquals(
+            "- **_Both_**",
+            export(NestedTextStyle(bold = true, italic = true), "Both")
+        )
+        assertEquals("- `Mono`", export(NestedTextStyle(monospaced = true), "Mono"))
+        assertEquals(
+            "- _`Mono italic`_",
+            export(NestedTextStyle(italic = true, monospaced = true), "Mono italic")
+        )
+        assertEquals(
+            "- ~~Strike~~",
+            export(NestedTextStyle(strikethrough = true), "Strike")
+        )
+        assertEquals(
+            "- <u>Under</u>",
+            export(NestedTextStyle(underline = true), "Under")
+        )
+        assertEquals(
+            "- <u>~~**_`All`_**~~</u>",
+            export(
+                NestedTextStyle(
+                    bold = true,
+                    italic = true,
+                    monospaced = true,
+                    strikethrough = true,
+                    underline = true
+                ),
+                "All"
+            )
+        )
     }
 
     @Test
@@ -159,7 +185,7 @@ class NestedListToMarkdownTest {
                 item = item(
                     "1",
                     "Quoted heading",
-                    style = NestedTextStyle.Heading,
+                    style = NestedTextStyle(bold = true),
                     block = NestedBlockKind.Quote
                 )
             ).toMarkdown()

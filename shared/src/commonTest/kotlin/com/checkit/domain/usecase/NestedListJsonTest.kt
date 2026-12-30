@@ -21,6 +21,8 @@ class NestedListJsonTest {
             position = 0,
             text = "Root Item",
             block = com.checkit.domain.nested.NestedBlockKind.Paragraph,
+            textStyle = com.checkit.domain.nested.NestedTextStyle(bold = true, italic = true),
+            textSize = com.checkit.domain.nested.NestedTextSize.Large,
             note = "Some notes",
             label = "🔥 TOP 3",
             checkboxEnabled = true,
@@ -71,6 +73,8 @@ class NestedListJsonTest {
         assertEquals(1, decoded.items.size)
         assertEquals("Root Item", decoded.items[0].text)
         assertEquals("Paragraph", decoded.items[0].block)
+        assertEquals("bold+italic", decoded.items[0].textStyle)
+        assertEquals("Large", decoded.items[0].textSize)
         assertEquals("🔥 TOP 3", decoded.items[0].label)
         assertEquals("Ticket", decoded.items[0].borderShape)
         assertEquals("Dotted", decoded.items[0].borderStyle)
@@ -110,6 +114,19 @@ class NestedListJsonTest {
         assertEquals(null, decoded.items[0].borderWidth)
         assertEquals("none", decoded.items[0].numberingStyle)
         assertEquals("none", decoded.document.numberingStyle)
+    }
+
+    @Test
+    fun testLegacyTextStyleImportsAsNormal() {
+        val legacy = NestedItemExportData(
+            id = "item-1",
+            text = "Legacy",
+            textStyle = "Heading",
+            textSize = "Unknown"
+        )
+        val node = legacy.toNestedItemNode(emptyMap())
+        assertEquals(com.checkit.domain.nested.NestedTextStyle.Normal, node.item.textStyle)
+        assertEquals(com.checkit.domain.nested.NestedTextSize.Normal, node.item.textSize)
     }
 
     @Test

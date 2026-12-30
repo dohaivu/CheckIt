@@ -9,6 +9,7 @@ import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.planNestedItemDuplicate
 import kotlin.test.Test
@@ -112,7 +113,8 @@ class NestedDuplicateTest {
             note = "Keep it short",
             label = "Planning",
             checkboxEnabled = true,
-            textStyle = NestedTextStyle.Heading,
+            textStyle = NestedTextStyle(bold = true, italic = true),
+            textSize = NestedTextSize.ExtraLarge,
             textColor = NestedColorToken.Blue,
             backgroundColor = NestedColorToken.Yellow,
             borderShape = NestedBorderShape.Pill,
@@ -148,6 +150,7 @@ class NestedDuplicateTest {
         assertEquals(source.label, duplicate.label)
         assertTrue(duplicate.checkboxEnabled)
         assertEquals(source.textStyle, duplicate.textStyle)
+        assertEquals(source.textSize, duplicate.textSize)
         assertEquals(source.textColor, duplicate.textColor)
         assertEquals(source.backgroundColor, duplicate.backgroundColor)
         assertEquals(source.borderShape, duplicate.borderShape)

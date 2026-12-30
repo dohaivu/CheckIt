@@ -35,7 +35,9 @@ import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
 import com.checkit.domain.nested.parseNestedMarkdownOutline
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyleFlag
 import com.checkit.domain.nested.computeNestedInsertPosition
 import com.checkit.domain.nested.filterNestedTreeWithContext
 import com.checkit.domain.TagItem
@@ -367,8 +369,14 @@ class NestedAppleHelper(
 
     // --- Formatting & metadata (same use cases as Android) ---
 
-    fun updateFormatting(itemId: String, style: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {
-        scope.launch { runCatching { updateItemFormatting(itemId, style, textColor, backgroundColor) } }
+    fun updateFormatting(
+        itemId: String,
+        style: NestedTextStyle,
+        textSize: NestedTextSize,
+        textColor: NestedColorToken,
+        backgroundColor: NestedColorToken
+    ) {
+        scope.launch { runCatching { updateItemFormatting(itemId, style, textSize, textColor, backgroundColor) } }
     }
 
     /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
@@ -383,12 +391,19 @@ class NestedAppleHelper(
     }
 
     /** String-based overloads so Swift never touches reserved-word enum cases. */
-    fun updateFormattingByName(itemId: String, styleName: String, textColorName: String, backgroundColorName: String) {
+    fun updateFormattingByName(
+        itemId: String,
+        styleName: String,
+        textSizeName: String,
+        textColorName: String,
+        backgroundColorName: String
+    ) {
         scope.launch {
             runCatching {
                 updateItemFormatting(
                     itemId,
-                    NestedTextStyle.valueOf(styleName),
+                    NestedTextStyle.parse(styleName),
+                    runCatching { NestedTextSize.valueOf(textSizeName) }.getOrDefault(NestedTextSize.Normal),
                     NestedColorToken.valueOf(textColorName),
                     NestedColorToken.valueOf(backgroundColorName)
                 )
@@ -404,11 +419,15 @@ class NestedAppleHelper(
     fun updateFormattingFieldsForItems(
         itemIds: List<String>,
         styleName: String?,
+        textSizeName: String?,
         textColorName: String?,
         backgroundColorName: String?
     ) {
         if (itemIds.isEmpty()) return
-        val style = styleName?.let { runCatching { NestedTextStyle.valueOf(it) }.getOrNull() }
+        val style = styleName?.let { NestedTextStyle.parse(it) }
+        val textSize = textSizeName?.let {
+            runCatching { NestedTextSize.valueOf(it) }.getOrNull()
+        }
         val textColor = textColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         val background = backgroundColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         scope.launch {
@@ -419,8 +438,31 @@ class NestedAppleHelper(
                         updateItemFormatting(
                             itemId,
                             style ?: item.textStyle,
+                            textSize ?: item.textSize,
                             textColor ?: item.textColor,
                             background ?: item.backgroundColor
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Toggles one style flag per item, preserving each row's other flags. */
+    fun toggleTextStyleFlagForItems(itemIds: List<String>, flagName: String) {
+        if (itemIds.isEmpty()) return
+        val flag = runCatching { NestedTextStyleFlag.valueOf(flagName) }.getOrNull() ?: return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching {
+                        updateItemFormatting(
+                            itemId,
+                            item.textStyle.toggled(flag),
+                            item.textSize,
+                            item.textColor,
+                            item.backgroundColor
                         )
                     }
                 }

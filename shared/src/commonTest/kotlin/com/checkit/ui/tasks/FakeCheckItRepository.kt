@@ -31,6 +31,7 @@ import com.checkit.domain.nested.NestedItemMove
 import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
 
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.NoteItem
 import com.checkit.domain.reflect.PeriodGoal
@@ -1051,7 +1052,7 @@ class FakeCheckItRepository(initialBoard: TaskBoard = TaskBoard()) : CheckItRepo
     override suspend fun updateNestedItemBlock(itemId: String, block: com.checkit.domain.nested.NestedBlockKind) {
         blockByItemId[itemId] = block
     }
-    override suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {}
+    override suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textSize: NestedTextSize, textColor: NestedColorToken, backgroundColor: NestedColorToken) {}
     override suspend fun updateNestedItemBorder(itemId: String, borderShape: com.checkit.domain.nested.NestedBorderShape, borderStyle: com.checkit.domain.nested.NestedBorderStyle, borderColor: NestedColorToken, borderWidth: com.checkit.domain.nested.NestedBorderWidth?) {}
     override suspend fun updateNestedItemCallout(itemId: String, callout: com.checkit.domain.nested.NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?) {}
     override suspend fun updateNestedItemCalloutLayout(itemId: String, layout: com.checkit.domain.nested.NestedCalloutLayout?) {}

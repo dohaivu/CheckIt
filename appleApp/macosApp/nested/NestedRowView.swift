@@ -36,17 +36,27 @@ private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Doub
     return base * factor
 }
 
-func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
-    if block == .quote { return .body.italic() }
-    switch styleName {
-    case "Title": return .title2.weight(.bold)
-    case "Heading": return .title3.weight(.semibold)
-    case "Subheading": return .headline
-    case "Italic": return .body.italic()
-    case "Caption": return .caption
-    case "Monostyled": return .system(.body, design: .monospaced)
-    default: return .body
+func nestedRowFont(
+    _ style: NestedTextStyle,
+    size: NestedTextSize,
+    block: NestedBlockKind = .outline
+) -> Font {
+    let pointSize: CGFloat
+    switch size {
+    case .small: pointSize = 12
+    case .normal: pointSize = 14
+    case .medium: pointSize = 16
+    case .large: pointSize = 22
+    case .extralarge: pointSize = 24
+    default: pointSize = 14
     }
+    let weight: Font.Weight = style.bold ? .bold : .regular
+    let design: Font.Design = style.monospaced ? .monospaced : .default
+    var font = Font.system(size: pointSize, weight: weight, design: design)
+    if style.italic || block == .quote {
+        font = font.italic()
+    }
+    return font
 }
 
 // MARK: - Symbol & Callout display mappings (mirror AppSymbols.kt & NestedCalloutVisuals.kt)
@@ -478,7 +488,9 @@ struct NestedRowView: View, Equatable {
                     if isEditing {
                         TextField("", text: $editText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(nestedRowFont(item.textStyle.name, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
+                            .strikethrough(item.textStyle.strikethrough)
+                            .underline(item.textStyle.underline)
                             .focused($fieldFocused)
                             .onAppear {
                                 editText = item.text
@@ -543,9 +555,10 @@ struct NestedRowView: View, Equatable {
                             .writingToolsBehavior(.complete)
                     } else {
                         Text(rowText)
-                            .font(nestedRowFont(item.textStyle.name, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
                             .foregroundStyle(nestedTextColor)
-                            .strikethrough(item.checked && isOutlineBlock)
+                            .strikethrough((item.checked && isOutlineBlock) || item.textStyle.strikethrough)
+                            .underline(item.textStyle.underline)
                             .contentShape(Rectangle())
                     }
                 }
@@ -661,8 +674,10 @@ struct NestedRowView: View, Equatable {
                     .frame(width: 7, height: 7)
             }
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-                .font(nestedRowFont(item.textStyle.name, block: item.block))
+                .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
                 .foregroundStyle(nestedTextColor)
+                .strikethrough(item.textStyle.strikethrough)
+                .underline(item.textStyle.underline)
                 .lineLimit(1)
         }
         .padding(.horizontal, 10)
@@ -674,7 +689,7 @@ struct NestedRowView: View, Equatable {
 
     private var nestedTextColor: Color {
         // Android parity: italic and quote rows recede by ~28% while keeping their hue.
-        let italicAlpha: Double = (item.textStyle == .italic || isQuoteBlock) ? 0.72 : 1.0
+        let italicAlpha: Double = (item.textStyle.italic || isQuoteBlock) ? 0.72 : 1.0
         // Context rows (kept only to hold matches under their ancestors)
         // recede so working rows carry the eye; selecting one restores ink.
         if row.isContext && !isEmphasized {

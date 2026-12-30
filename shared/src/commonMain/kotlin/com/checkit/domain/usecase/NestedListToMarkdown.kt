@@ -4,7 +4,6 @@ import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
-import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.nested.formatNestedNumber
 
@@ -100,15 +99,14 @@ fun NestedItemNode.toMarkdown(
     val formattedText = if (item.block == NestedBlockKind.Quote) {
         rawText
     } else {
-        when (item.textStyle) {
-            NestedTextStyle.Title -> "***$rawText***"
-            NestedTextStyle.Heading -> "**$rawText**"
-            NestedTextStyle.Subheading -> "*$rawText*"
-            NestedTextStyle.Monostyled -> "`$rawText`"
-            NestedTextStyle.Italic -> "_${rawText}_"
-            NestedTextStyle.Caption,
-            NestedTextStyle.Body -> rawText
-        }
+        val style = item.textStyle
+        var text = rawText
+        if (style.monospaced) text = "`$text`"
+        if (style.italic) text = "_${text}_"
+        if (style.bold) text = "**$text**"
+        if (style.strikethrough) text = "~~$text~~"
+        if (style.underline) text = "<u>$text</u>"
+        text
     }
     builder.append(formattedText)
 

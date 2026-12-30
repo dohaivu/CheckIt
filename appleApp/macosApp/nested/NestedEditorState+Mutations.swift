@@ -40,11 +40,12 @@ extension NestedEditorState {
     /// Shared predefined label choices, single-sourced in Kotlin.
     var predefinedLabels: [String] { cachedPredefinedLabels }
 
-    func updateFormatting(id: String, style: NestedTextStyle, textColor: NestedColorToken, background: NestedColorToken) {
+    func updateFormatting(id: String, style: NestedTextStyle, textSize: NestedTextSize, textColor: NestedColorToken, background: NestedColorToken) {
         let ids = batchTargetIds(for: id)
         helper.updateFormattingFieldsForItems(
             itemIds: ids,
-            styleName: style.name,
+            styleName: style.encode(),
+            textSizeName: textSize.name,
             textColorName: textColor.name,
             backgroundColorName: background.name
         )
@@ -59,10 +60,28 @@ extension NestedEditorState {
         )
     }
 
-    func updateTextStyle(id: String, style: NestedTextStyle) {
+    func toggleTextStyleFlag(id: String, flag: NestedTextStyleFlag) {
+        helper.toggleTextStyleFlagForItems(
+            itemIds: batchTargetIds(for: id),
+            flagName: flag.name
+        )
+    }
+
+    func clearTextStyle(id: String) {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
-            styleName: style.name,
+            styleName: "normal",
+            textSizeName: nil,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    func updateTextSize(id: String, size: NestedTextSize) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textSizeName: size.name,
             textColorName: nil,
             backgroundColorName: nil
         )
@@ -72,6 +91,7 @@ extension NestedEditorState {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
             styleName: nil,
+            textSizeName: nil,
             textColorName: color.name,
             backgroundColorName: nil
         )
@@ -81,6 +101,7 @@ extension NestedEditorState {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
             styleName: nil,
+            textSizeName: nil,
             textColorName: nil,
             backgroundColorName: color.name
         )

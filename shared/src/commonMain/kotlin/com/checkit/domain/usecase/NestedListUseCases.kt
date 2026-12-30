@@ -15,6 +15,7 @@ import com.checkit.domain.nested.NestedPastedItem
 import com.checkit.domain.nested.NestedSortOrder
 import com.checkit.domain.nested.NestedSubtreeClip
 import com.checkit.domain.TagItem
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedBorderShape
@@ -415,9 +416,10 @@ class UpdateNestedItemFormattingUseCase(
     suspend operator fun invoke(
         itemId: String,
         textStyle: NestedTextStyle,
+        textSize: NestedTextSize,
         textColor: NestedColorToken,
         backgroundColor: NestedColorToken
-    ) = repository.updateNestedItemFormatting(itemId, textStyle, textColor, backgroundColor)
+    ) = repository.updateNestedItemFormatting(itemId, textStyle, textSize, textColor, backgroundColor)
 }
 
 class UpdateNestedItemBorderUseCase(

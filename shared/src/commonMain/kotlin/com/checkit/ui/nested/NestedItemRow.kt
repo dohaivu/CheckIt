@@ -100,6 +100,7 @@ import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.hasMissedDeadline
 import com.checkit.ui.components.renderInlineMarkdown
@@ -183,18 +184,29 @@ internal fun priorityColor(priority: TaskPriority): Color =
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
-internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
-    NestedTextStyle.Title -> MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-    NestedTextStyle.Heading -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-    NestedTextStyle.Subheading -> MaterialTheme.typography.titleMedium
-    NestedTextStyle.Body -> MaterialTheme.typography.bodyMedium
-    NestedTextStyle.Italic -> MaterialTheme.typography.bodyMedium.copy(
-        fontStyle = FontStyle.Italic
-    )
-    NestedTextStyle.Caption -> MaterialTheme.typography.bodySmall
-    NestedTextStyle.Monostyled -> MaterialTheme.typography.bodyMedium.copy(
-        fontFamily = FontFamily.Monospace
-    )
+internal fun nestedTextStyle(
+    style: NestedTextStyle,
+    size: NestedTextSize = NestedTextSize.Normal
+): TextStyle {
+    val base = when (size) {
+        NestedTextSize.Small -> MaterialTheme.typography.bodySmall
+        NestedTextSize.Normal -> MaterialTheme.typography.bodyMedium
+        NestedTextSize.Medium -> MaterialTheme.typography.titleMedium
+        NestedTextSize.Large -> MaterialTheme.typography.titleLarge
+        NestedTextSize.ExtraLarge -> MaterialTheme.typography.headlineSmall
+    }
+    var result = base
+    if (style.bold) result = result.copy(fontWeight = FontWeight.Bold)
+    if (style.italic) result = result.copy(fontStyle = FontStyle.Italic)
+    if (style.monospaced) result = result.copy(fontFamily = FontFamily.Monospace)
+    val decorations = buildList {
+        if (style.strikethrough) add(TextDecoration.LineThrough)
+        if (style.underline) add(TextDecoration.Underline)
+    }
+    if (decorations.isNotEmpty()) {
+        result = result.copy(textDecoration = TextDecoration.combine(decorations))
+    }
+    return result
 }
 
 private const val italicTextAlpha = 0.72f
@@ -203,9 +215,9 @@ private val quoteBarWidth = 3.dp
 private val nestedRowMinCardWidth = 44.dp
 
 @Composable
-internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
+internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Normal): Color {
     val base = if (token == NestedColorToken.Default) MaterialTheme.colorScheme.onSurface else nestedColor(token)
-    return if (style == NestedTextStyle.Italic) base.copy(alpha = base.alpha * italicTextAlpha) else base
+    return if (style.italic) base.copy(alpha = base.alpha * italicTextAlpha) else base
 }
 
 @Composable
@@ -522,7 +534,7 @@ internal fun NestedItemRow(
     val depth = snapshot.depth
     val isOutlineBlock = item.block == NestedBlockKind.Outline
     val isQuoteBlock = item.block == NestedBlockKind.Quote
-    val effectiveTextStyle = if (isQuoteBlock) NestedTextStyle.Italic else item.textStyle
+    val effectiveTextStyle = if (isQuoteBlock) item.textStyle.copy(italic = true) else item.textStyle
     val hasChildren = snapshot.hasChildren
     val continuingLevels = snapshot.continuingLevels
     val guideBaseColor = snapshot.guideBaseColor
@@ -553,10 +565,19 @@ internal fun NestedItemRow(
         item.textColor != NestedColorToken.Default -> nestedColor(item.textColor)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val itemTextColor = if (effectiveTextStyle == NestedTextStyle.Italic) {
+    val itemTextColor = if (effectiveTextStyle.italic) {
         baseTextColor.copy(alpha = baseTextColor.alpha * italicTextAlpha)
     } else {
         baseTextColor
+    }
+    val itemTextStyle = nestedTextStyle(effectiveTextStyle, item.textSize)
+    val itemTextDecoration = run {
+        val baseDecoration = itemTextStyle.textDecoration ?: TextDecoration.None
+        val decorations = buildList {
+            if (baseDecoration != TextDecoration.None) add(baseDecoration)
+            if (item.checked && isOutlineBlock) add(TextDecoration.LineThrough)
+        }
+        if (decorations.isEmpty()) TextDecoration.None else TextDecoration.combine(decorations)
     }
 
     val guideEmoji = GuideDot.emoji(item.guideDot)
@@ -1103,7 +1124,7 @@ internal fun NestedItemRow(
                                         }
                                         BasicTextField(
                                             state = state,
-                                            textStyle = nestedTextStyle(effectiveTextStyle).copy(
+                                            textStyle = itemTextStyle.copy(
                                                 color = nestedTextColor(item.textColor, effectiveTextStyle)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1120,10 +1141,14 @@ internal fun NestedItemRow(
                                         text = remember(item.text) {
                                             renderInlineMarkdown(item.text)
                                         },
-                                        style = nestedTextStyle(effectiveTextStyle),
-                                        textDecoration = if (item.checked && isOutlineBlock) TextDecoration.LineThrough else TextDecoration.None,
+                                        style = itemTextStyle,
+                                        textDecoration = itemTextDecoration,
                                         color = itemTextColor,
-                                        fontWeight = if (isOutlineBlock && depth == 0 && !hasChildren) FontWeight.Bold else null
+                                        fontWeight = if (isOutlineBlock && depth == 0 && !hasChildren && effectiveTextStyle.isNormal) {
+                                            FontWeight.Bold
+                                        } else {
+                                            null
+                                        }
                                     )
                                 }
                                 NestedItemMetadataPreview(

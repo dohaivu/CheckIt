@@ -3,8 +3,9 @@ package com.checkit.domain.nested
 /**
  * Visual formatting of one nested row, detached from its content.
  *
- * This is what "Copy Style" snapshots and "Paste Style" applies: text style and
- * colors, border, callout (including overrides), and the guide dot/color/style.
+ * This is what "Copy Style" snapshots and "Paste Style" applies: text style
+ * flags, text size, colors, border, callout (including overrides), and the
+ * guide dot/color/style.
  * Content (text, note, label, tags, dates, checkbox, metrics) and the
  * per-item numbering style are deliberately excluded.
  *
@@ -14,7 +15,8 @@ package com.checkit.domain.nested
  */
 data class NestedItemStyle(
     val block: NestedBlockKind = NestedBlockKind.Outline,
-    val textStyle: NestedTextStyle = NestedTextStyle.Body,
+    val textStyle: NestedTextStyle = NestedTextStyle.Normal,
+    val textSize: NestedTextSize = NestedTextSize.Normal,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
     val borderShape: NestedBorderShape = NestedCalloutDefaults.borderShape,
@@ -39,6 +41,7 @@ data class NestedItemStyle(
 fun NestedListItem.toNestedItemStyle(): NestedItemStyle = NestedItemStyle(
     block = block,
     textStyle = textStyle,
+    textSize = textSize,
     textColor = textColor,
     backgroundColor = backgroundColor,
     borderShape = borderShape,

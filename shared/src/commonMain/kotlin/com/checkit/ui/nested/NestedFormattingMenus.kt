@@ -56,7 +56,9 @@ import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyleFlag
 import com.checkit.domain.TaskPriority
 import com.checkit.ui.theme.AppSymbols
 
@@ -65,19 +67,20 @@ import com.checkit.ui.theme.AppSymbols
 // sit beside. Each component owns its dropdown (and, for Callout, its title
 // dialog) state.
 
-/** Typography: text styles plus the row's checkbox toggles. */
+/** Typography: combinable style toggles, sizes, and the row's block/checkbox. */
 @Composable
 internal fun NestedTypographyMenu(
     item: NestedListItem,
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
-    onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
+    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedColorToken, NestedColorToken) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isActive = item.block != NestedBlockKind.Outline ||
-        item.textStyle != NestedTextStyle.Body ||
+        !item.textStyle.isNormal ||
+        item.textSize != NestedTextSize.Normal ||
         item.checkboxEnabled
     Box {
         FormattingMenuTrigger(
@@ -87,13 +90,34 @@ internal fun NestedTypographyMenu(
             onClick = { expanded = true }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            NestedTextStyle.entries.forEach { style ->
+            MenuSectionHeader("Style")
+            NestedMenuItem(
+                label = "Normal",
+                modifier = selectedRowModifier(item.textStyle.isNormal),
+                onClick = {
+                    onFormattingChange(NestedTextStyle.Normal, item.textSize, item.textColor, item.backgroundColor)
+                }
+            )
+            NestedTextStyleFlag.entries.forEach { flag ->
                 NestedMenuItem(
-                    label = style.name,
-                    modifier = selectedRowModifier(style == item.textStyle),
+                    label = flag.name,
+                    modifier = selectedRowModifier(item.textStyle.has(flag)),
+                    onClick = {
+                        onFormattingChange(item.textStyle.toggled(flag), item.textSize, item.textColor, item.backgroundColor)
+                    }
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+            MenuSectionHeader("Size")
+            NestedTextSize.entries.forEach { size ->
+                NestedMenuItem(
+                    label = size.name,
+                    modifier = selectedRowModifier(size == item.textSize),
                     onClick = {
                         expanded = false
-                        onFormattingChange(style, item.textColor, item.backgroundColor)
+                        onFormattingChange(item.textStyle, size, item.textColor, item.backgroundColor)
                     }
                 )
             }

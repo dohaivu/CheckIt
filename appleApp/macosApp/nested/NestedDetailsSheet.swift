@@ -707,9 +707,12 @@ struct NestedFormattingBar: View {
     @State private var showSymbolPicker = false
     @State private var showColorPicker = false
 
-    /// Menu order for text styles (largest first, monostyled last).
-    private let textStyles: [NestedTextStyle] = [
-        .title, .heading, .subheading, .body, .italic, .caption, .monostyled
+    /// Toggleable style flags and text sizes in picker order.
+    private let styleFlags: [NestedTextStyleFlag] = [
+        .bold, .italic, .monostyled, .strikethrough, .underline
+    ]
+    private let textSizes: [NestedTextSize] = [
+        .small, .normal, .medium, .large, .extralarge
     ]
 
     /// Row block shapes in picker order.
@@ -758,7 +761,7 @@ struct NestedFormattingBar: View {
             } label: {
                 NestedMenuTrigger(
                     symbol: "textformat.size",
-                    tint: (item.textStyle == NestedTextStyle.body && item.block == NestedBlockKind.outline)
+                    tint: (item.textStyle.isNormal && item.textSize == .normal && item.block == NestedBlockKind.outline)
                         ? .secondary : .accentColor
                 )
             }
@@ -770,12 +773,19 @@ struct NestedFormattingBar: View {
                     item: item,
                     hasChildren: hasChildren,
                     blocks: blocks,
-                    textStyles: textStyles,
+                    styleFlags: styleFlags,
+                    textSizes: textSizes,
                     onBlock: { block in
                         state.updateBlock(id: item.id, block: block)
                     },
-                    onStyle: { style in
-                        state.updateTextStyle(id: item.id, style: style)
+                    onToggleStyleFlag: { flag in
+                        state.toggleTextStyleFlag(id: item.id, flag: flag)
+                    },
+                    onClearTextStyle: {
+                        state.clearTextStyle(id: item.id)
+                    },
+                    onTextSize: { size in
+                        state.updateTextSize(id: item.id, size: size)
                     },
                     onToggleCheckbox: {
                         state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
@@ -1575,18 +1585,43 @@ struct NestedTextStylePickerView: View {
     let item: NestedListItem
     let hasChildren: Bool
     let blocks: [NestedBlockKind]
-    let textStyles: [NestedTextStyle]
+    let styleFlags: [NestedTextStyleFlag]
+    let textSizes: [NestedTextSize]
     let onBlock: (NestedBlockKind) -> Void
-    let onStyle: (NestedTextStyle) -> Void
+    let onToggleStyleFlag: (NestedTextStyleFlag) -> Void
+    let onClearTextStyle: () -> Void
+    let onTextSize: (NestedTextSize) -> Void
     let onToggleCheckbox: () -> Void
     let onAddChildCheckboxes: () -> Void
 
+    private func isFlagActive(_ flag: NestedTextStyleFlag) -> Bool {
+        switch flag {
+        case .bold: return item.textStyle.bold
+        case .italic: return item.textStyle.italic
+        case .monostyled: return item.textStyle.monospaced
+        case .strikethrough: return item.textStyle.strikethrough
+        case .underline: return item.textStyle.underline
+        default: return false
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            NestedPickerHeader(title: "Text style")
-            ForEach(textStyles, id: \.self) { style in
-                NestedPickerRow(title: style.name, selected: style == item.textStyle) {
-                    onStyle(style)
+            NestedPickerHeader(title: "Style")
+            NestedPickerRow(title: "Normal", selected: item.textStyle.isNormal) {
+                onClearTextStyle()
+            }
+            ForEach(styleFlags, id: \.self) { flag in
+                NestedPickerRow(title: flag.name, selected: isFlagActive(flag)) {
+                    onToggleStyleFlag(flag)
+                }
+            }
+            Divider()
+                .padding(.vertical, 4)
+            NestedPickerHeader(title: "Size")
+            ForEach(textSizes, id: \.self) { size in
+                NestedPickerRow(title: size.name, selected: size == item.textSize) {
+                    onTextSize(size)
                 }
             }
             Divider()

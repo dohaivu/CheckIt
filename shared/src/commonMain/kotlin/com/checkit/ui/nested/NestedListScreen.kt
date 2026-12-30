@@ -617,8 +617,8 @@ internal fun NestedListScreen(
                             onBlockChange = { block ->
                                 viewModel.updateItemBlock(selectedItem.id, block)
                             },
-                            onFormattingChange = { style, textColor, backgroundColor ->
-                                viewModel.updateItemFormatting(selectedItem.id, style, textColor, backgroundColor)
+                            onFormattingChange = { style, size, textColor, backgroundColor ->
+                                viewModel.updateItemFormatting(selectedItem.id, style, size, textColor, backgroundColor)
                             },
                             onBorderChange = { shape, style, color, width ->
                                 viewModel.updateItemBorder(selectedItem.id, shape, style, color, width)

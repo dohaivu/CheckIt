@@ -75,7 +75,7 @@ class NestedForceSyncTest {
         label = label,
         checkboxEnabled = false,
         checked = false,
-        textStyle = "Body",
+        textStyle = "normal",
         textColor = "Default",
         backgroundColor = "Default",
         borderWidth = borderWidth,

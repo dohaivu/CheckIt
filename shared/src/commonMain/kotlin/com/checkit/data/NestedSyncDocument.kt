@@ -2,6 +2,8 @@ package com.checkit.data
 
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedTextSize
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.serialization.json.Json
@@ -57,6 +59,7 @@ object NestedSyncDocument {
     const val FIELD_COMPLETED_AT = "completedAtMillis"
     const val FIELD_BLOCK = "block"
     const val FIELD_TEXT_STYLE = "textStyle"
+    const val FIELD_TEXT_SIZE = "textSize"
     const val FIELD_TEXT_COLOR = "textColor"
     const val FIELD_BACKGROUND_COLOR = "backgroundColor"
     const val FIELD_BORDER_SHAPE = "borderShape"
@@ -112,6 +115,7 @@ object NestedSyncDocument {
         completedAtMillis: Long? = null,
         block: String = "Outline",
         textStyle: String,
+        textSize: String = "Normal",
         textColor: String,
         backgroundColor: String,
         borderShape: String = "Rounded",
@@ -152,7 +156,8 @@ object NestedSyncDocument {
         FIELD_CHECKED to checked,
         FIELD_COMPLETED_AT to completedAtMillis,
         FIELD_BLOCK to block,
-        FIELD_TEXT_STYLE to textStyle,
+        FIELD_TEXT_STYLE to NestedTextStyle.parse(textStyle).encode(),
+        FIELD_TEXT_SIZE to runCatching { NestedTextSize.valueOf(textSize) }.getOrDefault(NestedTextSize.Normal).name,
         FIELD_TEXT_COLOR to textColor,
         FIELD_BACKGROUND_COLOR to backgroundColor,
         FIELD_BORDER_SHAPE to borderShape,
@@ -224,7 +229,10 @@ object NestedSyncDocument {
             checked = map[FIELD_CHECKED] as? Boolean ?: false,
             completedAtMillis = (map[FIELD_COMPLETED_AT] as? Number)?.toLong(),
             block = blockKind.name,
-            textStyle = map[FIELD_TEXT_STYLE] as? String ?: "Body",
+            textStyle = NestedTextStyle.parse(map[FIELD_TEXT_STYLE] as? String).encode(),
+            textSize = runCatching {
+                NestedTextSize.valueOf(map[FIELD_TEXT_SIZE] as? String ?: "Normal")
+            }.getOrDefault(NestedTextSize.Normal).name,
             textColor = map[FIELD_TEXT_COLOR] as? String ?: "Default",
             backgroundColor = map[FIELD_BACKGROUND_COLOR] as? String ?: "Default",
             borderShape = map[FIELD_BORDER_SHAPE] as? String ?: "Rounded",
@@ -389,6 +397,7 @@ data class RemoteNestedItem(
     val completedAtMillis: Long? = null,
     val block: String = "Outline",
     val textStyle: String,
+    val textSize: String = "Normal",
     val textColor: String,
     val backgroundColor: String,
     val borderShape: String = "Rounded",

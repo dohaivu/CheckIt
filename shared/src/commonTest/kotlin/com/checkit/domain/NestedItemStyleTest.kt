@@ -10,6 +10,7 @@ import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.toNestedItemStyle
 import com.checkit.domain.usecase.CopyNestedItemStyleUseCase
@@ -39,7 +40,8 @@ class NestedItemStyleTest {
         checkboxEnabled = checkboxEnabled,
         checked = checked,
         block = NestedBlockKind.Paragraph,
-        textStyle = NestedTextStyle.Heading,
+        textStyle = NestedTextStyle(bold = true, italic = true),
+        textSize = NestedTextSize.Large,
         textColor = NestedColorToken.Green,
         backgroundColor = NestedColorToken.Yellow,
         borderShape = NestedBorderShape.Pill,
@@ -62,7 +64,8 @@ class NestedItemStyleTest {
         val style = item().toNestedItemStyle()
 
         assertEquals(NestedBlockKind.Paragraph, style.block)
-        assertEquals(NestedTextStyle.Heading, style.textStyle)
+        assertEquals(NestedTextStyle(bold = true, italic = true), style.textStyle)
+        assertEquals(NestedTextSize.Large, style.textSize)
         assertEquals(NestedColorToken.Green, style.textColor)
         assertEquals(NestedColorToken.Yellow, style.backgroundColor)
         assertEquals(NestedBorderShape.Pill, style.borderShape)
@@ -94,7 +97,8 @@ class NestedItemStyleTest {
 
         assertEquals(NestedItemStyle.Default, plain.toNestedItemStyle())
         assertEquals(NestedBlockKind.Outline, NestedItemStyle.Default.block)
-        assertEquals(NestedTextStyle.Body, NestedItemStyle.Default.textStyle)
+        assertEquals(NestedTextStyle.Normal, NestedItemStyle.Default.textStyle)
+        assertEquals(NestedTextSize.Normal, NestedItemStyle.Default.textSize)
         assertEquals(NestedColorToken.Default, NestedItemStyle.Default.backgroundColor)
         assertEquals(NestedCalloutStyle.None, NestedItemStyle.Default.callout)
         assertNull(NestedItemStyle.Default.borderWidth)

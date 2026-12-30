@@ -14,18 +14,92 @@ import kotlinx.datetime.LocalDate
  */
 
 /**
- * Row typography. Persisted by [name] in Room and sync payloads; the ordering
- * is the picker order. Legacy `Header`/`Subheader` values are intentionally
- * not migrated and read back as [Body].
+ * Toggleable row text styles. [NestedTextStyle] stores every flag
+ * independently so combinations such as Bold+Italic are possible.
  */
-enum class NestedTextStyle {
-    Title,
-    Heading,
-    Subheading,
-    Body,
+enum class NestedTextStyleFlag {
+    Bold,
     Italic,
-    Caption,
-    Monostyled
+    Monostyled,
+    Strikethrough,
+    Underline
+}
+
+/**
+ * Row text style, stored as a canonical lowercase token string (e.g.
+ * `"bold+italic"`) in Room, sync payloads, and JSON exports. An empty flag
+ * set is stored as `"normal"`.
+ *
+ * Parsing is case-sensitive: legacy PascalCase values such as `"Body"`,
+ * `"Heading"`, or `"Italic"` are unknown tokens and reset to [Normal].
+ */
+data class NestedTextStyle(
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val monospaced: Boolean = false,
+    val strikethrough: Boolean = false,
+    val underline: Boolean = false
+) {
+    val isNormal: Boolean
+        get() = !bold && !italic && !monospaced && !strikethrough && !underline
+
+    fun has(flag: NestedTextStyleFlag): Boolean = when (flag) {
+        NestedTextStyleFlag.Bold -> bold
+        NestedTextStyleFlag.Italic -> italic
+        NestedTextStyleFlag.Monostyled -> monospaced
+        NestedTextStyleFlag.Strikethrough -> strikethrough
+        NestedTextStyleFlag.Underline -> underline
+    }
+
+    fun toggled(flag: NestedTextStyleFlag): NestedTextStyle = when (flag) {
+        NestedTextStyleFlag.Bold -> copy(bold = !bold)
+        NestedTextStyleFlag.Italic -> copy(italic = !italic)
+        NestedTextStyleFlag.Monostyled -> copy(monospaced = !monospaced)
+        NestedTextStyleFlag.Strikethrough -> copy(strikethrough = !strikethrough)
+        NestedTextStyleFlag.Underline -> copy(underline = !underline)
+    }
+
+    /** Canonical storage value: `"normal"` or `"bold+italic+..."`. */
+    fun encode(): String =
+        listOfNotNull(
+            "bold".takeIf { bold },
+            "italic".takeIf { italic },
+            "monospaced".takeIf { monospaced },
+            "strikethrough".takeIf { strikethrough },
+            "underline".takeIf { underline }
+        ).joinToString("+").ifEmpty { "normal" }
+
+    companion object {
+        val Normal = NestedTextStyle()
+
+        /** Parses [encode] output; unknown or legacy tokens are ignored. */
+        fun parse(raw: String?): NestedTextStyle {
+            val tokens = raw.orEmpty()
+                .split('+')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            return NestedTextStyle(
+                bold = "bold" in tokens,
+                italic = "italic" in tokens,
+                monospaced = "monospaced" in tokens,
+                strikethrough = "strikethrough" in tokens,
+                underline = "underline" in tokens
+            )
+        }
+    }
+}
+
+/**
+ * Independent row text size. Persisted by [name] in Room, sync payloads, and
+ * JSON exports; entries are append-only. Ordering is the picker order.
+ */
+enum class NestedTextSize {
+    Small,
+    Normal,
+    Medium,
+    Large,
+    ExtraLarge
 }
 
 /**
@@ -501,7 +575,8 @@ data class NestedListItem(
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
     val block: NestedBlockKind = NestedBlockKind.Outline,
-    val textStyle: NestedTextStyle = NestedTextStyle.Body,
+    val textStyle: NestedTextStyle = NestedTextStyle.Normal,
+    val textSize: NestedTextSize = NestedTextSize.Normal,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
     val borderShape: NestedBorderShape = NestedCalloutDefaults.borderShape,

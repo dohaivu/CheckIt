@@ -37,6 +37,7 @@ import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.normalizedCallout
@@ -208,7 +209,7 @@ interface CheckItRepository {
     suspend fun updateNestedItemNote(itemId: String, note: String?)
     suspend fun updateNestedItemLabel(itemId: String, label: String?)
     suspend fun updateNestedItemBlock(itemId: String, block: NestedBlockKind)
-    suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken)
+    suspend fun updateNestedItemFormatting(itemId: String, textStyle: NestedTextStyle, textSize: NestedTextSize, textColor: NestedColorToken, backgroundColor: NestedColorToken)
     suspend fun updateNestedItemBorder(itemId: String, borderShape: NestedBorderShape, borderStyle: NestedBorderStyle, borderColor: NestedColorToken, borderWidth: NestedBorderWidth?)
     suspend fun updateNestedItemCallout(itemId: String, callout: NestedCalloutStyle, calloutTitle: String?, calloutIcon: String?)
     suspend fun updateNestedItemCalloutLayout(itemId: String, layout: NestedCalloutLayout?)
@@ -1647,10 +1648,11 @@ class RoomCheckItRepository(
     override suspend fun updateNestedItemFormatting(
         itemId: String,
         textStyle: NestedTextStyle,
+        textSize: NestedTextSize,
         textColor: NestedColorToken,
         backgroundColor: NestedColorToken
     ) {
-        dao.updateNestedItemFormatting(itemId, textStyle.name, textColor.name, backgroundColor.name, Clock.System.now().toEpochMilliseconds())
+        dao.updateNestedItemFormatting(itemId, textStyle.encode(), textSize.name, textColor.name, backgroundColor.name, Clock.System.now().toEpochMilliseconds())
     }
 
     override suspend fun updateNestedItemBorder(
@@ -1706,7 +1708,8 @@ class RoomCheckItRepository(
         dao.applyNestedItemStyle(
             itemId = itemId,
             block = style.block.name,
-            textStyle = style.textStyle.name,
+            textStyle = style.textStyle.encode(),
+            textSize = style.textSize.name,
             textColor = style.textColor.name,
             backgroundColor = style.backgroundColor.name,
             borderShape = style.borderShape.name,
@@ -1947,7 +1950,8 @@ class RoomCheckItRepository(
                     completedAtMillis = item.completedAtMillis,
                     collapsed = blockKind.normalizedCollapsed(item.collapsed),
                     block = blockKind.name,
-                    textStyle = runCatching { NestedTextStyle.valueOf(item.textStyle) }.getOrDefault(NestedTextStyle.Body).name,
+                    textStyle = NestedTextStyle.parse(item.textStyle).encode(),
+                    textSize = runCatching { NestedTextSize.valueOf(item.textSize) }.getOrDefault(NestedTextSize.Normal).name,
                     textColor = runCatching { NestedColorToken.valueOf(item.textColor) }.getOrDefault(NestedColorToken.Default).name,
                     backgroundColor = runCatching { NestedColorToken.valueOf(item.backgroundColor) }.getOrDefault(NestedColorToken.Default).name,
                     borderShape = runCatching { NestedBorderShape.valueOf(item.borderShape) }.getOrDefault(NestedBorderShape.Rounded).name,
@@ -2357,7 +2361,8 @@ private fun NestedListItem.toNestedListItemEntity(documentId: String): NestedLis
     completedAtMillis = completedAtMillis,
     collapsed = block.normalizedCollapsed(collapsed),
     block = block.name,
-    textStyle = textStyle.name,
+    textStyle = textStyle.encode(),
+    textSize = textSize.name,
     textColor = textColor.name,
     backgroundColor = backgroundColor.name,
     borderShape = borderShape.name,
@@ -2412,7 +2417,8 @@ private fun NestedListItemEntity.toNestedListItem(
         completedAtMillis = completedAtMillis,
         collapsed = blockKind.normalizedCollapsed(collapsed),
         block = blockKind,
-        textStyle = runCatching { com.checkit.domain.nested.NestedTextStyle.valueOf(textStyle) }.getOrDefault(com.checkit.domain.nested.NestedTextStyle.Body),
+        textStyle = NestedTextStyle.parse(textStyle),
+        textSize = runCatching { NestedTextSize.valueOf(textSize) }.getOrDefault(NestedTextSize.Normal),
         textColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(textColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
         backgroundColor = runCatching { com.checkit.domain.nested.NestedColorToken.valueOf(backgroundColor) }.getOrDefault(com.checkit.domain.nested.NestedColorToken.Default),
         borderShape = runCatching { com.checkit.domain.nested.NestedBorderShape.valueOf(borderShape) }.getOrDefault(com.checkit.domain.nested.NestedBorderShape.Rounded),
