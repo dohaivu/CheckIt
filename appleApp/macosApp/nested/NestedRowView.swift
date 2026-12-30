@@ -48,6 +48,7 @@ func nestedRowFont(
     case .medium: pointSize = 16
     case .large: pointSize = 22
     case .extralarge: pointSize = 24
+    case .huge: pointSize = 28
     default: pointSize = 14
     }
     let weight: Font.Weight = style.bold ? .bold : .regular

@@ -712,7 +712,7 @@ struct NestedFormattingBar: View {
         .bold, .italic, .monostyled, .strikethrough, .underline
     ]
     private let textSizes: [NestedTextSize] = [
-        .small, .normal, .medium, .large, .extralarge
+        .small, .normal, .medium, .large, .extralarge, .huge
     ]
 
     /// Row block shapes in picker order.

@@ -194,6 +194,7 @@ internal fun nestedTextStyle(
         NestedTextSize.Medium -> MaterialTheme.typography.titleMedium
         NestedTextSize.Large -> MaterialTheme.typography.titleLarge
         NestedTextSize.ExtraLarge -> MaterialTheme.typography.headlineSmall
+        NestedTextSize.Huge -> MaterialTheme.typography.headlineMedium
     }
     var result = base
     if (style.bold) result = result.copy(fontWeight = FontWeight.Bold)

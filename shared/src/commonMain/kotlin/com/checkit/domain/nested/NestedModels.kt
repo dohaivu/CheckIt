@@ -99,7 +99,8 @@ enum class NestedTextSize {
     Normal,
     Medium,
     Large,
-    ExtraLarge
+    ExtraLarge,
+    Huge
 }
 
 /**
