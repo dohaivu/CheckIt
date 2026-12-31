@@ -198,14 +198,24 @@ enum class NestedBorderShape {
     }
 }
 
-/** Stroke style for a nested row's border. `None` keeps the card unstroked. */
+/**
+ * How a nested row's card is framed. `None` keeps the card unstroked.
+ * The line styles stroke the resolved [EffectiveRowVisuals.shape].
+ *
+ * [Highlighter] is a filled style: the card gets a hand-painted pastel swatch
+ * in its resolved background colour instead of a stroke. It ignores
+ * [NestedBorderShape], border colour and width, and its silhouette varies per
+ * node from a stable hash of the item id (see `NestedHighlighterGeometry`).
+ * Persisted by [name], so entries are append-only.
+ */
 enum class NestedBorderStyle {
     None,
     Solid,
     Dashed,
     Dotted,
     LongDash,
-    DashDot;
+    DashDot,
+    Highlighter;
 
     /**
      * Menu label. The enum name is the persisted value, so this is
@@ -659,15 +669,35 @@ data class NestedListItem(
         val titlePlacement = layout?.titlePlacement()
         val isTextLayout = layout == NestedCalloutLayout.Text
 
+        val borderStyle = when {
+            // "None" is the default, so it means "keep the preset stroke".
+            borderStyle != NestedCalloutDefaults.borderStyle -> borderStyle
+            // Text has no preset frame; an explicit style above still wins.
+            isTextLayout -> NestedBorderStyle.None
+            spec != null -> spec.borderStyle
+            else -> NestedBorderStyle.None
+        }
+        val isHighlighter = borderStyle == NestedBorderStyle.Highlighter
+
         val hasBackground = backgroundColor != NestedCalloutDefaults.backgroundColor
-        val bgToken = when {
+        val resolvedBgToken = when {
             hasBackground -> backgroundColor
             // Text carries the accent in the eyebrow, not in a card wash.
             isTextLayout -> NestedColorToken.Default
             spec != null -> spec.accent
             else -> NestedColorToken.Default
         }
+        // A highlighter always paints, so an unset background falls back to a
+        // default ink the user can change afterwards.
+        val bgToken = if (isHighlighter && resolvedBgToken == NestedColorToken.Default) {
+            EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND
+        } else {
+            resolvedBgToken
+        }
         val bgAlpha = when {
+            // Highlighter paint is opaque; its strength comes from
+            // HIGHLIGHTER_TINT_FRACTION against the surface.
+            isHighlighter -> 1f
             hasBackground -> EffectiveRowVisuals.EXPLICIT_BACKGROUND_ALPHA
             isTextLayout -> 0f
             spec != null -> EffectiveRowVisuals.CALLOUT_BACKGROUND_ALPHA
@@ -690,15 +720,6 @@ data class NestedListItem(
             borderShape != NestedCalloutDefaults.borderShape -> borderShape
             spec?.shape != null -> spec.shape
             else -> borderShape
-        }
-
-        val borderStyle = when {
-            // "None" is the default, so it means "keep the preset stroke".
-            borderStyle != NestedCalloutDefaults.borderStyle -> borderStyle
-            // Text has no preset frame; an explicit style above still wins.
-            isTextLayout -> NestedBorderStyle.None
-            spec != null -> spec.borderStyle
-            else -> NestedBorderStyle.None
         }
 
         val borderWidthDp = borderWidth?.widthDp()
@@ -782,6 +803,10 @@ data class EffectiveRowVisuals(
     val titlePlacementOrDefault: NestedCalloutTitlePlacement
         get() = titlePlacement ?: NestedCalloutTitlePlacement.Eyebrow
 
+    /** True when the card is drawn as a filled highlighter swatch, not a stroke. */
+    val isHighlighterFrame: Boolean
+        get() = borderStyle == NestedBorderStyle.Highlighter
+
     companion object {
         /** Wash strength for a preset callout tint. */
         const val CALLOUT_BACKGROUND_ALPHA = 0.10f
@@ -791,6 +816,16 @@ data class EffectiveRowVisuals(
 
         /** Plain rows and rows without a callout stroke. */
         const val DEFAULT_BORDER_WIDTH_DP = 1.5f
+
+        /**
+         * How strongly the background token tints the surface for
+         * [NestedBorderStyle.Highlighter]. Opaque pastel in light themes and a
+         * muted tint in dark themes; shared by Compose and SwiftUI.
+         */
+        const val HIGHLIGHTER_TINT_FRACTION = 0.30f
+
+        /** Ink used when a highlighter row has no explicit background colour. */
+        val HIGHLIGHTER_DEFAULT_BACKGROUND = NestedColorToken.Yellow
     }
 }
 

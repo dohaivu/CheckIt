@@ -511,65 +511,67 @@ internal fun BorderMenu(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Width",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SelectableChip(
-                        label = "Inherit",
-                        selected = width == null
+                if (style != NestedBorderStyle.Highlighter) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Width",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        SelectableChip(
+                            label = "Inherit",
+                            selected = width == null
+                        ) {
+                            expanded = false
+                            onSelected(shape, style, color, null)
+                        }
+                        NestedBorderWidth.entries.forEach { option ->
+                            SelectableChip(
+                                label = option.displayName(),
+                                selected = option == width
+                            ) {
+                                expanded = false
+                                onSelected(shape, style, color, option)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Shape",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        NestedBorderShape.entries.forEach { option ->
+                            SelectableChip(
+                                label = option.displayName(),
+                                selected = option == shape
+                            ) {
+                                expanded = false
+                                onSelected(option, style, color, width)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Border color",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ColorTokenSwatches(selected = color) {
                         expanded = false
-                        onSelected(shape, style, color, null)
+                        onSelected(shape, style, it, width)
                     }
-                    NestedBorderWidth.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == width
-                        ) {
-                            expanded = false
-                            onSelected(shape, style, color, option)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Shape",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NestedBorderShape.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == shape
-                        ) {
-                            expanded = false
-                            onSelected(option, style, color, width)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Border color",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ColorTokenSwatches(selected = color) {
-                    expanded = false
-                    onSelected(shape, style, it, width)
                 }
             }
         }

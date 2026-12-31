@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.checkit.domain.nested.HighlighterShape
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import kotlin.math.min
@@ -263,7 +265,8 @@ private fun cloudPath(w: Float, h: Float, density: Density): Path {
  * pattern at any density.
  */
 fun NestedBorderStyle.toStroke(widthPx: Float, density: Density): Stroke? = when (this) {
-    NestedBorderStyle.None -> null
+    // Highlighter is a filled swatch; it never strokes the card shape.
+    NestedBorderStyle.None, NestedBorderStyle.Highlighter -> null
     NestedBorderStyle.Solid -> Stroke(width = widthPx)
     NestedBorderStyle.Dashed -> Stroke(
         width = widthPx,
@@ -357,4 +360,25 @@ fun NestedBorderShape.verticalContentPadding(): Dp = when (this) {
     NestedBorderShape.Cloud -> 5.dp
     NestedBorderShape.Ticket -> 2.dp
     else -> 0.dp
+}
+
+
+/**
+ * Converts a shared [HighlighterShape] into a Compose [Path]. Rings are filled
+ * even-odd, so hole contours cut dry-brush streaks without path boolean ops;
+ * the macOS SwiftUI renderer fills the same contours the same way.
+ */
+fun HighlighterShape.toComposePath(): Path {
+    val path = Path()
+    path.fillType = PathFillType.EvenOdd
+    for (contour in contours) {
+        val points = contour.points
+        if (points.isEmpty()) continue
+        path.moveTo(points[0].x, points[0].y)
+        for (index in 1 until points.size) {
+            path.lineTo(points[index].x, points[index].y)
+        }
+        path.close()
+    }
+    return path
 }

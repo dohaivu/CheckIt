@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -98,6 +99,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedHighlighterGeometry
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedTextSize
@@ -630,6 +632,10 @@ internal fun NestedItemRow(
         ?.let { nestedColor(it) }
 
     val frameShape = remember(visuals.shape) { NestedCardShape(visuals.shape) }
+    val hasLeftRailLayout = isRailCallout || isQuoteBlock
+    // Quotes and rail callouts own their leading bar; Highlighter only replaces
+    // the card frame of the remaining layouts.
+    val applyHighlighter = visuals.isHighlighterFrame && !hasLeftRailLayout
 
     val frameStroke = if (isRailCallout) {
         null
@@ -644,7 +650,20 @@ internal fun NestedItemRow(
     val frameBorderColor = baseBorderColor
     val frameShapeForPadding = visuals.shape
 
-    val frameTint = if (visuals.bgToken != NestedColorToken.Default) {
+    val highlighterSeed = remember(item.id) { NestedHighlighterGeometry.seedFor(item.id) }
+    // Opaque pastel in light themes, a muted surface tint in dark themes so
+    // the row text keeps its contrast. `bgAlpha` does not apply here.
+    val highlighterFill = if (applyHighlighter) {
+        lerp(
+            MaterialTheme.colorScheme.surface,
+            nestedColor(visuals.bgToken),
+            EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION
+        )
+    } else {
+        Color.Transparent
+    }
+
+    val frameTint = if (!applyHighlighter && visuals.bgToken != NestedColorToken.Default) {
         nestedColor(visuals.bgToken).copy(
             alpha = nestedAdjustedBackgroundAlpha(visuals.bgToken, visuals.bgAlpha)
         )
@@ -652,7 +671,6 @@ internal fun NestedItemRow(
         null
     }
 
-    val hasLeftRailLayout = isRailCallout || isQuoteBlock
     val leftRailWidth = if (isQuoteBlock) quoteBarWidth else visuals.borderWidthDp.dp
     val leftRailColor: Color? = if (isQuoteBlock) {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = quoteBarAlpha)
@@ -669,7 +687,7 @@ internal fun NestedItemRow(
     // Card fill behind the callout frame. The Tab badge is drawn as an
     // overlay sibling, so this wash does not need to hide the top stroke.
     // Selection and editing keep the chosen paper tint and use a border.
-    val frameBackground = frameTint ?: Color.Transparent
+    val frameBackground = if (applyHighlighter) Color.Transparent else frameTint ?: Color.Transparent
     val railBackground = Color.Transparent
     val emphasisStroke = if (isEmphasized) {
         Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round)
@@ -1008,14 +1026,22 @@ internal fun NestedItemRow(
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
-                                if (hasLeftRailLayout) {
-                                    // The rail replaces the card; keep the bar
-                                    // and draw bordering chrome only when selected.
-                                    Modifier
-                                        .clip(RectangleShape)
-                                        .background(railBackground)
-                                } else {
-                                    Modifier
+                                when {
+                                    applyHighlighter -> Modifier.drawWithCache {
+                                        val path = NestedHighlighterGeometry
+                                            .shape(size.width, size.height, highlighterSeed)
+                                            .toComposePath()
+                                        val fill = highlighterFill
+                                        onDrawBehind { drawPath(path = path, color = fill) }
+                                    }
+                                    hasLeftRailLayout -> {
+                                        // The rail replaces the card; keep the bar
+                                        // and draw bordering chrome only when selected.
+                                        Modifier
+                                            .clip(RectangleShape)
+                                            .background(railBackground)
+                                    }
+                                    else -> Modifier
                                         .clip(frameShape)
                                         .background(frameBackground)
                                 }
@@ -1035,7 +1061,9 @@ internal fun NestedItemRow(
                             .then(
                                 when {
                                     isEmphasized -> Modifier.nestedCardBorder(
-                                        frameShape,
+                                        // Highlighter ignores the card shape; mark
+                                        // selection with a soft rounded outline.
+                                        if (applyHighlighter) RoundedCornerShape(6.dp) else frameShape,
                                         emphasisStroke,
                                         MaterialTheme.colorScheme.primary
                                     )
@@ -1048,7 +1076,12 @@ internal fun NestedItemRow(
                                 }
                             )
                             .padding(
-                                horizontal = 8.dp + frameShapeForPadding.horizontalContentPadding()
+                                horizontal = if (applyHighlighter) {
+                                    // Clear the ragged caps so glyphs stay on paint.
+                                    14.dp
+                                } else {
+                                    8.dp + frameShapeForPadding.horizontalContentPadding()
+                                }
                             )
                             .padding(
                                 // Tab's badge straddles the border: reserve its
@@ -1056,9 +1089,9 @@ internal fun NestedItemRow(
                                 top = if (isTabCallout) {
                                     tabChipHalf + tabHeaderGap
                                 } else {
-                                    6.dp + frameShapeForPadding.verticalContentPadding()
+                                    6.dp + if (applyHighlighter) 0.dp else frameShapeForPadding.verticalContentPadding()
                                 },
-                                bottom = 6.dp + frameShapeForPadding.verticalContentPadding()
+                                bottom = 6.dp + if (applyHighlighter) 0.dp else frameShapeForPadding.verticalContentPadding()
                             )
                             .then(
                                 if (hasLeftRailLayout) Modifier.padding(start = leftRailWidth + 6.dp) else Modifier

@@ -195,4 +195,33 @@ class NestedListJsonTest {
         assertEquals(null, remapped[0].parentId)
         assertEquals(newRootId, remapped[1].parentId)
     }
+
+    @Test
+    fun highlighterBorderStyleExportsAndImportsByName() {
+        val item = NestedListItem(
+            id = "item-h",
+            documentId = "doc-1",
+            position = 0,
+            text = "Highlighted",
+            borderStyle = com.checkit.domain.nested.NestedBorderStyle.Highlighter,
+            createdAtMillis = 1000L,
+            updatedAtMillis = 2000L
+        )
+        val tree = NestedDocumentTree(
+            document = NestedDocument("doc-1", "Doc", 1000L, 2000L),
+            rootNodes = listOf(NestedItemNode(item = item))
+        )
+
+        val export = tree.toExport()
+        assertEquals("Highlighter", export.items[0].borderStyle)
+
+        val decoded = NestedDocumentExport.fromJson(export.toJson())
+        assertEquals("Highlighter", decoded.items[0].borderStyle)
+        assertEquals(
+            com.checkit.domain.nested.NestedBorderStyle.Highlighter,
+            runCatching {
+                com.checkit.domain.nested.NestedBorderStyle.valueOf(decoded.items[0].borderStyle)
+            }.getOrDefault(com.checkit.domain.nested.NestedBorderStyle.None)
+        )
+    }
 }

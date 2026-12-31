@@ -1375,26 +1375,30 @@ struct NestedBorderPickerView: View {
                     }
                 }
             }
-            NestedPickerColumn(title: "Width") {
-                NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
-                    onWidth(nil)
-                }
-                ForEach(NestedBorderWidth.entries, id: \.self) { w in
-                    NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
-                        onWidth(w)
+            // Highlighter is a filled style: it ignores width, shape and
+            // border color, and reads its paint from Background instead.
+            if item.borderStyle != NestedBorderStyle.highlighter {
+                NestedPickerColumn(title: "Width") {
+                    NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
+                        onWidth(nil)
+                    }
+                    ForEach(NestedBorderWidth.entries, id: \.self) { w in
+                        NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
+                            onWidth(w)
+                        }
                     }
                 }
-            }
-            NestedPickerColumn(title: "Shape", width: 100) {
-                ForEach(NestedBorderShape.entries, id: \.self) { s in
-                    NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
-                        onShape(s)
+                NestedPickerColumn(title: "Shape", width: 100) {
+                    ForEach(NestedBorderShape.entries, id: \.self) { s in
+                        NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
+                            onShape(s)
+                        }
                     }
                 }
-            }
-            NestedPickerColumn(title: "Color") {
-                NestedColorSwatchGrid(selected: item.borderColor) { t in
-                    onColor(t)
+                NestedPickerColumn(title: "Color") {
+                    NestedColorSwatchGrid(selected: item.borderColor) { t in
+                        onColor(t)
+                    }
                 }
             }
         }

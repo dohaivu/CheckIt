@@ -570,17 +570,28 @@ struct NestedRowView: View, Equatable {
             // the content starts below the badge's lower half plus the gap.
             .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
             .padding(.bottom, 5 + shapeExtraVerticalPadding)
-            .padding(.horizontal, 8 + shapeExtraHorizontalPadding)
+            .padding(.horizontal, (isHighlighterCard ? 14 : 8) + shapeExtraHorizontalPadding)
             .frame(minWidth: nestedCardMinWidth, alignment: .leading)
             .background {
-                // Border behind the content so the Tab badge can mask the top
-                // stroke where it sits.
-                ZStack {
-                    rowShape.fill(rowBackground)
-                    rowBorderOverlay
+                if isHighlighterCard {
+                    // Procedural pastel swatch from the shared geometry; tint
+                    // strength matches Compose's HIGHLIGHTER_TINT_FRACTION.
+                    // The overlay only contributes hover/selection outlines.
+                    ZStack {
+                        NestedHighlighterShape(seed: highlighterSeed)
+                            .fill(highlighterFill, style: FillStyle(eoFill: true))
+                        rowBorderOverlay
+                    }
+                } else {
+                    // Border behind the content so the Tab badge can mask the top
+                    // stroke where it sits.
+                    ZStack {
+                        rowShape.fill(rowBackground)
+                        rowBorderOverlay
+                    }
                 }
             }
-            .clipShape(rowShape)
+            .modifier(NestedRowCardClip(isHighlighter: isHighlighterCard, shape: rowShape))
             .contentShape(Rectangle())
             // Reserve the badge's top half above the card, then lay the badge
             // on the border at the leading edge. The overlay is outside the
@@ -938,8 +949,9 @@ struct NestedRowView: View, Equatable {
     }
 
     private var rowBackground: Color {
-        // Quote blocks and rail callouts draw only a bar; card stays transparent.
-        if isQuoteBlock || isRailCallout { return .clear }
+        // Quote blocks and rail callouts draw only a bar; highlighter paints
+        // its own swatch. The card stays transparent in all these cases.
+        if isQuoteBlock || isRailCallout || isHighlighterCard { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
             let alpha = nestedAdjustedBackgroundAlpha(token, base: Double(visuals.bgAlpha))
@@ -960,10 +972,31 @@ struct NestedRowView: View, Equatable {
         NestedCardShape(kind: effectiveShapeKind)
     }
 
+    /// Filled highlighter frame (mirrors Compose's `applyHighlighter`): applies
+    /// to cards only, ignoring shape, border colour and width.
+    private var isHighlighterCard: Bool {
+        visuals.borderStyle == NestedBorderStyle.highlighter && !isQuoteBlock && !isRailCallout
+    }
+
+    private var highlighterSeed: Int32 {
+        NestedHighlighterGeometry.shared.seedFor(itemId: item.id)
+    }
+
+    /// Mirrors Compose's `lerp(surface, token, HIGHLIGHTER_TINT_FRACTION)`:
+    /// the canvas shows through a 30% token tint, so it reads as a pastel in
+    /// light themes and a muted wash in dark ones.
+    private var highlighterFill: Color {
+        let token = visuals.bgToken
+        guard token != NestedColorToken.default_ else { return .clear }
+        let fraction = Double(EffectiveRowVisuals.Companion.shared.HIGHLIGHTER_TINT_FRACTION)
+        return nestedTokenColor(token).opacity(fraction * focusOpacity)
+    }
+
     /// Shape-specific breathing room: scallops/notches would otherwise run
     /// into the checkbox, text, and labels. Mirrors
     /// `NestedBorderShape.horizontalContentPadding()` in NestedRowShapes.kt.
     private var shapeExtraHorizontalPadding: CGFloat {
+        if isHighlighterCard { return 0 }
         let extra: CGFloat
         switch effectiveShapeKind {
         case NestedBorderShape.cloud, NestedBorderShape.ticket, NestedBorderShape.ribbon: extra = 8
@@ -984,6 +1017,7 @@ struct NestedRowView: View, Equatable {
     /// Mirrors `NestedBorderShape.verticalContentPadding()` in
     /// NestedRowShapes.kt.
     private var shapeExtraVerticalPadding: CGFloat {
+        if isHighlighterCard { return 0 }
         switch effectiveShapeKind {
         case NestedBorderShape.cloud: return 5
         case NestedBorderShape.ticket: return 2
@@ -1035,7 +1069,7 @@ struct NestedRowView: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .opacity(focusOpacity)
-            } else if !isEmphasized && effectiveBorderStyle != NestedBorderStyle.none {
+            } else if !isEmphasized && !isHighlighterCard && effectiveBorderStyle != NestedBorderStyle.none {
                 rowShape.strokeBorder(
                     rowBorderColor,
                     style: StrokeStyle(
@@ -1047,10 +1081,22 @@ struct NestedRowView: View, Equatable {
             }
             // Row-local hover feedback: subtler accent border, with an
             // opacity floor inside Focus Selection so dimmed rows still respond.
-            rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
-                .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            // Highlighter ignores the card shape, so feedback follows a soft
+            // rounded rect like the Compose selection outline.
+            if isHighlighterCard {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            } else {
+                rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            }
             if let stateBorderColor {
-                rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+                if isHighlighterCard {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(stateBorderColor, lineWidth: 2)
+                } else {
+                    rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+                }
             }
         }
         .animation(.easeOut(duration: 0.12), value: isHovering)
@@ -1469,6 +1515,71 @@ struct OutlineOutsideDropDelegate: DropDelegate {
         state.clearDropTarget()
         state.draggedId = nil
         return false
+    }
+}
+
+// MARK: - Highlighter card
+
+/// Fills the shared [NestedHighlighterGeometry] silhouette in SwiftUI. Paths
+/// are cached per seed + size because `Shape.path(in:)` runs on every layout
+/// pass; the geometry is still authored once in Kotlin for both platforms.
+private struct NestedHighlighterShape: Shape {
+    let seed: Int32
+
+    private final class PathBox {
+        let path: Path
+        init(_ path: Path) { self.path = path }
+    }
+
+    private static let cache: NSCache<NSString, PathBox> = {
+        let cache = NSCache<NSString, PathBox>()
+        cache.countLimit = 512
+        return cache
+    }()
+
+    func path(in rect: CGRect) -> Path {
+        guard rect.width >= 1, rect.height >= 1 else { return Path() }
+        let key = "\(seed)|\(rect.width)|\(rect.height)" as NSString
+        if let cached = Self.cache.object(forKey: key) {
+            return rect.origin == .zero
+                ? cached.path
+                : cached.path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        }
+        let shape = NestedHighlighterGeometry.shared.shape(
+            width: Float(rect.width),
+            height: Float(rect.height),
+            seed: seed
+        )
+        var path = Path()
+        for contour in shape.contours {
+            let points = contour.points
+            guard let first = points.first else { continue }
+            path.move(to: CGPoint(x: CGFloat(first.x), y: CGFloat(first.y)))
+            for point in points.dropFirst() {
+                path.addLine(to: CGPoint(x: CGFloat(point.x), y: CGFloat(point.y)))
+            }
+            path.closeSubpath()
+        }
+        Self.cache.setObject(PathBox(path), forKey: key)
+        return rect.origin == .zero
+            ? path
+            : path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+    }
+}
+
+/// Highlighter cards are never clipped to the configured border shape (which
+/// they ignore); a soft 6pt rounding keeps paint inside the card bounds.
+private struct NestedRowCardClip: ViewModifier {
+    let isHighlighter: Bool
+    let shape: NestedCardShape
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isHighlighter {
+            content.clipShape(RoundedRectangle(cornerRadius: 6))
+        } else {
+            content.clipShape(shape)
+        }
     }
 }
 

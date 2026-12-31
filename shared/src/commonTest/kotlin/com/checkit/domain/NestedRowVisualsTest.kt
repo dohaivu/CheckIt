@@ -327,4 +327,80 @@ class NestedRowVisualsTest {
         assertEquals(tip.shape, visuals.shape)
         assertEquals(tip.borderStyle, visuals.borderStyle)
     }
+
+    @Test
+    fun highlighterWithoutABackgroundUsesTheDefaultInk() {
+        val visuals = item(borderStyle = NestedBorderStyle.Highlighter).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        assertEquals(EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND, visuals.bgToken)
+        assertEquals(NestedColorToken.Yellow, visuals.bgToken)
+        // Paint strength is fixed by HIGHLIGHTER_TINT_FRACTION, not a wash alpha.
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterKeepsAnExplicitBackground() {
+        val visuals = item(
+            borderStyle = NestedBorderStyle.Highlighter,
+            backgroundColor = NestedColorToken.Blue
+        ).resolveVisuals()
+
+        assertTrue(visuals.isHighlighterFrame)
+        assertEquals(NestedColorToken.Blue, visuals.bgToken)
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterOverridesAPresetStrokeAndIgnoresShapeColorAndWidth() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Note,
+            borderShape = NestedBorderShape.Cloud,
+            borderStyle = NestedBorderStyle.Highlighter,
+            borderColor = NestedColorToken.Red,
+            borderWidth = NestedBorderWidth.Thick
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        // Shape/colour/width keep their stored values but the renderer ignores them.
+        assertEquals(NestedBorderShape.Cloud, visuals.shape)
+        assertEquals(NestedColorToken.Red, visuals.borderToken)
+        assertEquals(2f, visuals.borderWidthDp)
+        // The callout accent still supplies the paint colour when no explicit
+        // background is chosen.
+        assertEquals(NestedCalloutStyle.Note.spec()!!.accent, visuals.bgToken)
+    }
+
+    @Test
+    fun highlighterOnATextCalloutFallsBackToTheDefaultInk() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Note,
+            calloutLayout = NestedCalloutLayout.Text,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertTrue(visuals.isHighlighterFrame)
+        assertEquals(NestedColorToken.Yellow, visuals.bgToken)
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterIsNotDerivedForOtherStyles() {
+        assertFalse(item(borderStyle = NestedBorderStyle.Dashed).resolveVisuals().isHighlighterFrame)
+        assertFalse(item().resolveVisuals().isHighlighterFrame)
+    }
+
+    @Test
+    fun quoteBlockNeverBecomesAHighlighter() {
+        val visuals = item(
+            block = NestedBlockKind.Quote,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.None, visuals.borderStyle)
+        assertFalse(visuals.isHighlighterFrame)
+        assertEquals(NestedColorToken.Default, visuals.bgToken)
+    }
 }

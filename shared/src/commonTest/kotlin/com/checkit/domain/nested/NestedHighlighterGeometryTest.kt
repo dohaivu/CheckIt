@@ -1,0 +1,111 @@
+package com.checkit.domain.nested
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/**
+ * Locks down the shared highlighter swatches: both Compose and SwiftUI fill
+ * exactly these polygons, so they must be deterministic, stay inside their
+ * card bounds and vary per node.
+ */
+class NestedHighlighterGeometryTest {
+
+    private val width = 320f
+    private val height = 44f
+
+    private fun shape(seed: Int, w: Float = width, h: Float = height) =
+        NestedHighlighterGeometry.shape(w, h, seed)
+
+    @Test
+    fun sameSeedAndSizeProduceIdenticalGeometry() {
+        val seed = NestedHighlighterGeometry.seedFor("item-1")
+        assertEquals(shape(seed), shape(seed))
+    }
+
+    @Test
+    fun seedIsStableAndSensitiveToId() {
+        assertEquals(NestedHighlighterGeometry.seedFor("item-1"), NestedHighlighterGeometry.seedFor("item-1"))
+        assertNotEquals(NestedHighlighterGeometry.seedFor("item-1"), NestedHighlighterGeometry.seedFor("item-2"))
+        // Pinned value guards accidental hash/PRNG changes across platforms.
+        assertEquals(NestedHighlighterGeometry.seedFor(""), 1572119809) // FNV-1a basis mixed once
+    }
+
+    @Test
+    fun differentNodesGetDifferentSilhouettes() {
+        val shapes = (1..6).map { id -> shape(NestedHighlighterGeometry.seedFor("node-$id")) }
+        val signatures = shapes.map { s -> s.contours.joinToString("|") { c -> c.points.joinToString(";") { "${it.x},${it.y}" } } }
+        assertEquals(signatures.size, signatures.toSet().size)
+    }
+
+    @Test
+    fun everyShapeFitsInsideItsBounds() {
+        for (seed in 0 until 64) {
+            val w = 140f + (seed % 5) * 80f
+            val h = 28f + (seed % 4) * 12f
+            val s = shape(NestedHighlighterGeometry.seedFor("bounds-$seed"), w, h)
+            assertTrue(s.contours.isNotEmpty(), "seed $seed has an outer contour")
+            for (contour in s.contours) {
+                assertTrue(contour.points.size >= 3)
+                for (point in contour.points) {
+                    assertTrue(point.x in 0f..w, "x ${point.x} out of 0..$w for seed $seed")
+                    assertTrue(point.y in 0f..h, "y ${point.y} out of 0..$h for seed $seed")
+                    assertTrue(point.x.isFinite() && point.y.isFinite())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tinyAndDegenerateCardsAreSafe() {
+        assertTrue(shape(7, 0f, height).contours.isEmpty())
+        assertTrue(shape(7, width, 0f).contours.isEmpty())
+        assertTrue(shape(7, 2f, 2f).contours.isNotEmpty())
+        assertTrue(shape(7, 44f, 24f).contours.isNotEmpty())
+    }
+
+    @Test
+    fun wideningStretchesTheMiddleNotTheCaps() {
+        val seed = NestedHighlighterGeometry.seedFor("stretch")
+        val short = shape(seed, 180f, height)
+        val long = shape(seed, 320f, height)
+        // Same seed means the same archetype and cap geometry; only the body
+        // length changes. Sample the first few vertices of the outer contour.
+        val shortOuter = short.contours.first().points
+        val longOuter = long.contours.first().points
+        assertEquals(shortOuter.take(3), longOuter.take(3))
+        assertTrue(longOuter.maxOf { it.x } > shortOuter.maxOf { it.x })
+    }
+
+    @Test
+    fun shapesScaleWithHeight() {
+        val seed = NestedHighlighterGeometry.seedFor("scale")
+        val small = shape(seed, 320f, 32f)
+        val large = shape(seed, 320f, 64f)
+        val smallMaxY = small.contours.first().points.maxOf { it.y }
+        val largeMaxY = large.contours.first().points.maxOf { it.y }
+        assertTrue(largeMaxY > smallMaxY)
+        assertTrue(largeMaxY <= 64f)
+    }
+
+    @Test
+    fun holesStayInsideThePaintedArea() {
+        // Holes are filled even-odd; they must never sit outside the outer
+        // contour's bounding box or they would toggle the background.
+        for (seed in 0 until 64) {
+            val s = shape(NestedHighlighterGeometry.seedFor("holes-$seed"), 280f, 40f)
+            val outer = s.contours.first().points
+            val outerMinX = outer.minOf { it.x }
+            val outerMaxX = outer.maxOf { it.x }
+            val outerMinY = outer.minOf { it.y }
+            val outerMaxY = outer.maxOf { it.y }
+            for (hole in s.contours.drop(1)) {
+                for (p in hole.points) {
+                    assertTrue(p.x > outerMinX && p.x < outerMaxX, "hole x ${p.x} outside $outerMinX..$outerMaxX")
+                    assertTrue(p.y > outerMinY && p.y < outerMaxY, "hole y ${p.y} outside $outerMinY..$outerMaxY")
+                }
+            }
+        }
+    }
+}

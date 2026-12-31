@@ -71,6 +71,13 @@ class NestedRowShapesTest {
         assertEquals("Dotted", NestedBorderStyle.Dotted.displayName())
         assertEquals("Long dash", NestedBorderStyle.LongDash.displayName())
         assertEquals("Dash dot", NestedBorderStyle.DashDot.displayName())
+        assertEquals("Highlighter", NestedBorderStyle.Highlighter.displayName())
+    }
+
+    @Test
+    fun highlighterHasNoStroke() {
+        assertNull(NestedBorderStyle.Highlighter.toStroke(2f, density))
+        assertNotNull(NestedBorderStyle.Solid.toStroke(2f, density))
     }
 
     @Test
