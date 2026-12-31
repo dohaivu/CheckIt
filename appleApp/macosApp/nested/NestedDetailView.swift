@@ -124,7 +124,6 @@ struct NestedDetailView: View {
             VStack(spacing: 0) {
                 detailHeader
                 outlineList
-                Divider()
                 bottomBar
             }
             .onChange(of: state.isGoToOpen) { _, open in

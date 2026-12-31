@@ -694,6 +694,7 @@ struct NestedFormattingBar: View {
     let state: NestedEditorState
     let item: NestedListItem
 
+    @Environment(\.nestedReadingPalette) private var readingPalette
     @State private var showDates = false
     @State private var showLabel = false
     @State private var showTags = false
@@ -1054,7 +1055,8 @@ struct NestedFormattingBar: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, alignment: .center)
+        .background(readingPalette.header)
         .sheet(isPresented: $showCalloutTitle) {
             NestedCalloutTitleSheet(
                 initialTitle: item.calloutTitle,

@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Reading palette for the nested outline workspace. `Default` follows the app
- * theme; every other option provides its own paper-like light palette and
- * overrides dark mode inside the nested editor.
+ * theme; the other options use Apple Books-inspired reading colors and
+ * override the app color scheme inside the nested editor.
  */
 enum class NestedReadingTheme {
     Default,
@@ -43,7 +43,7 @@ enum class NestedReadingTheme {
     }
 }
 
-private data class NestedReadingPalette(
+internal data class NestedReadingPalette(
     val canvas: Color,
     val surfaceVariant: Color,
     val ink: Color,
@@ -56,36 +56,39 @@ private data class NestedReadingPalette(
     val isDark: Boolean,
 )
 
-private fun NestedReadingTheme.palette(): NestedReadingPalette? = when (this) {
+internal fun NestedReadingTheme.palette(): NestedReadingPalette? = when (this) {
     NestedReadingTheme.Default -> null
+    // Apple Books Paper (light): neutral page, warm-black ink.
     NestedReadingTheme.Paper -> NestedReadingPalette(
-        canvas = Color(0xFFF7F3EA),
-        surfaceVariant = Color(0xFFEFE8DA),
-        ink = Color(0xFF2E2A26),
-        mutedInk = Color(0xFF6F665B),
-        outline = Color(0xFFD6CCBB),
-        primary = Color(0xFF8A5A2B),
+        canvas = Color(0xFFEEEDED),
+        surfaceVariant = Color(0xFFE3E1E1),
+        ink = Color(0xFF201C1C),
+        mutedInk = Color(0xFF6D6969),
+        outline = Color(0xFFCFCCCC),
+        primary = Color(0xFF3F6485),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFEAD9C0),
-        onPrimaryContainer = Color(0xFF3A2A18),
+        primaryContainer = Color(0xFFD9E4ED),
+        onPrimaryContainer = Color(0xFF1B3245),
         isDark = false,
     )
+    // Apple Books Calm (light): warm beige.
     NestedReadingTheme.Sepia -> NestedReadingPalette(
-        canvas = Color(0xFFF0E4CE),
-        surfaceVariant = Color(0xFFE4D4B7),
-        ink = Color(0xFF3A2E20),
-        mutedInk = Color(0xFF705F48),
-        outline = Color(0xFFCBB897),
+        canvas = Color(0xFFF1E2C9),
+        surfaceVariant = Color(0xFFE5D3B5),
+        ink = Color(0xFF372D24),
+        mutedInk = Color(0xFF6F6252),
+        outline = Color(0xFFCCBEA8),
         primary = Color(0xFF85542A),
         onPrimary = Color(0xFFFFF8F0),
-        primaryContainer = Color(0xFFE0C9A4),
-        onPrimaryContainer = Color(0xFF382814),
+        primaryContainer = Color(0xFFDFC8A3),
+        onPrimaryContainer = Color(0xFF362613),
         isDark = false,
     )
+    // Apple Books Original (light): clean white with black ink.
     NestedReadingTheme.White -> NestedReadingPalette(
         canvas = Color(0xFFFFFFFF),
         surfaceVariant = Color(0xFFF0F0F0),
-        ink = Color(0xFF1D1D1D),
+        ink = Color(0xFF000000),
         mutedInk = Color(0xFF5F5F5F),
         outline = Color(0xFFDADADA),
         primary = Color(0xFF3A5F85),
@@ -94,24 +97,26 @@ private fun NestedReadingTheme.palette(): NestedReadingPalette? = when (this) {
         onPrimaryContainer = Color(0xFF1E344A),
         isDark = false,
     )
+    // Apple Books Quiet: dark gray page with soft light ink.
     NestedReadingTheme.Gray -> NestedReadingPalette(
-        canvas = Color(0xFFECEFF1),
-        surfaceVariant = Color(0xFFE0E5E9),
-        ink = Color(0xFF20262B),
-        mutedInk = Color(0xFF5B656E),
-        outline = Color(0xFFC8D0D6),
-        primary = Color(0xFF3B5F7C),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFD6E2EC),
-        onPrimaryContainer = Color(0xFF1C3040),
-        isDark = false,
+        canvas = Color(0xFF4A4A4D),
+        surfaceVariant = Color(0xFF555559),
+        ink = Color(0xFFEBEBF5),
+        mutedInk = Color(0xFFBCBCC6),
+        outline = Color(0xFF6A6A6F),
+        primary = Color(0xFF9CC1EA),
+        onPrimary = Color(0xFF132233),
+        primaryContainer = Color(0xFF31485C),
+        onPrimaryContainer = Color(0xFFD7E7F7),
+        isDark = true,
     )
+    // Apple Books Focus (dark): warm near-black paper.
     NestedReadingTheme.DarkPaper -> NestedReadingPalette(
-        canvas = Color(0xFF1E1B17),
-        surfaceVariant = Color(0xFF2C2721),
-        ink = Color(0xFFE8E1D5),
-        mutedInk = Color(0xFFB3A896),
-        outline = Color(0xFF4A4238),
+        canvas = Color(0xFF18160C),
+        surfaceVariant = Color(0xFF2A2618),
+        ink = Color(0xFFFFF9EB),
+        mutedInk = Color(0xFFB5B0A2),
+        outline = Color(0xFF464339),
         primary = Color(0xFFD9A86C),
         onPrimary = Color(0xFF2A1C0C),
         primaryContainer = Color(0xFF4A3824),

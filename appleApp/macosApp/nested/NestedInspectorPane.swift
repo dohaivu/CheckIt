@@ -13,6 +13,7 @@ import Shared
 /// reachable via ⌥N/⌥D and the row context menu.
 struct NestedInspectorPane: View {
     @Bindable var state: NestedEditorState
+    @Environment(\.nestedReadingPalette) private var readingPalette
 
     @StateObject private var detailsDraft = NestedDetailsDraft()
     @State private var loadedDetailsId: String? = nil
@@ -31,7 +32,7 @@ struct NestedInspectorPane: View {
             }
         }
         .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(readingPalette.canvas)
     }
 
     // MARK: - Header

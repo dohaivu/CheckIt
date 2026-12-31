@@ -28,18 +28,18 @@ enum NestedReadingTheme: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .default: return "Current warm paper look"
-        case .paper: return "Warm cream paper"
-        case .sepia: return "Warmer tan, lower glare"
+        case .default: return "Current app theme"
+        case .paper: return "Neutral light paper"
+        case .sepia: return "Warm beige, lower glare"
         case .white: return "Clean white"
-        case .gray: return "Neutral light gray"
+        case .gray: return "Quiet dark gray"
         case .darkPaper: return "Warm charcoal for low light"
         }
     }
 
     var palette: NestedReadingPalette {
         switch self {
-        case .default, .paper:
+        case .default:
             return NestedReadingPalette(
                 canvas: Color(nestedHex: "F7F3EA")!,
                 header: Color(nestedHex: "F2EDE2")!,
@@ -47,35 +47,48 @@ enum NestedReadingTheme: String, CaseIterable, Identifiable {
                 accent: .accentColor,
                 isDark: false
             )
-        case .sepia:
+        case .paper:
+            // Apple Books Paper (light): neutral page, warm-black ink.
             return NestedReadingPalette(
-                canvas: Color(nestedHex: "F0E4CE")!,
-                header: Color(nestedHex: "E9DABF")!,
-                ink: Color(nestedHex: "3A2E20")!,
+                canvas: Color(nestedHex: "EEEDED")!,
+                header: Color(nestedHex: "E5E2E2")!,
+                ink: Color(nestedHex: "201C1C")!,
+                accent: .accentColor,
+                isDark: false
+            )
+        case .sepia:
+            // Apple Books Calm (light): warm beige.
+            return NestedReadingPalette(
+                canvas: Color(nestedHex: "F1E2C9")!,
+                header: Color(nestedHex: "E7D7BA")!,
+                ink: Color(nestedHex: "372D24")!,
                 accent: .accentColor,
                 isDark: false
             )
         case .white:
+            // Apple Books Original (light): clean white with black ink.
             return NestedReadingPalette(
                 canvas: Color(nestedHex: "FFFFFF")!,
                 header: Color(nestedHex: "F5F5F5")!,
-                ink: Color(nestedHex: "1D1D1D")!,
+                ink: Color(nestedHex: "000000")!,
                 accent: .accentColor,
                 isDark: false
             )
         case .gray:
+            // Apple Books Quiet: dark gray page with soft light ink.
             return NestedReadingPalette(
-                canvas: Color(nestedHex: "ECEFF1")!,
-                header: Color(nestedHex: "E4E8EB")!,
-                ink: Color(nestedHex: "20262B")!,
+                canvas: Color(nestedHex: "4A4A4D")!,
+                header: Color(nestedHex: "555559")!,
+                ink: Color(nestedHex: "EBEBF5")!,
                 accent: .accentColor,
-                isDark: false
+                isDark: true
             )
         case .darkPaper:
+            // Apple Books Focus (dark): warm near-black paper.
             return NestedReadingPalette(
-                canvas: Color(nestedHex: "1E1B17")!,
-                header: Color(nestedHex: "25211C")!,
-                ink: Color(nestedHex: "E8E1D5")!,
+                canvas: Color(nestedHex: "18160C")!,
+                header: Color(nestedHex: "221F13")!,
+                ink: Color(nestedHex: "FFF9EB")!,
                 accent: Color(nestedHex: "D9A86C")!,
                 isDark: true
             )
@@ -118,7 +131,7 @@ struct NestedReadingThemeSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Reading Theme")
                     .font(.title3.weight(.semibold))
-                Text("Changes the background of the nested outline editor. Sidebar and inspector keep the native macOS appearance.")
+                Text("Changes the background of the nested editor, sidebar, and inspector.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
