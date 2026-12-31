@@ -75,7 +75,7 @@ struct NestedListsWindowView: View {
                             .frame(width: 3)
                             .overlay {
                                 Rectangle()
-                                    .fill(readingPalette.ink.opacity(0.16))
+                                    .fill(readingPalette.separator)
                                     .frame(width: 1)
                             }
                             .frame(maxHeight: .infinity)
@@ -94,8 +94,8 @@ struct NestedListsWindowView: View {
                         .frame(width: width.wrappedValue)
                 }
             }
-            .environment(\.nestedReadingPalette, state.readingTheme.palette)
-            .environment(\.colorScheme, state.readingTheme.palette.isDark ? .dark : .light)
+            .environment(\.nestedReadingPalette, readingPalette)
+            .environment(\.colorScheme, readingPalette.isDark ? .dark : .light)
         }
         // Catch-all for drags that leave the outline (inspector, sidebar,
         // toolbar, empty canvas): inner row/gap delegates win while over
@@ -198,7 +198,7 @@ private struct InspectorResizeHandle: View {
 
     var body: some View {
         Rectangle()
-            .fill(readingPalette.ink.opacity(0.16))
+            .fill(readingPalette.separator)
             .frame(width: 1)
             .frame(width: 8)
             .frame(maxHeight: .infinity)

@@ -106,6 +106,7 @@ struct NestedReadingPalette: Equatable {
     var selected: Color { accent.opacity(0.42) }
     var editing: Color { accent.opacity(0.18) }
     var todayFocus: Color { accent.opacity(0.10) }
+    var separator: Color { ink.opacity(0.16) }
 }
 
 private struct NestedReadingPaletteKey: EnvironmentKey {
