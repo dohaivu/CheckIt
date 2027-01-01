@@ -22,6 +22,19 @@ data class HighlighterContour(val points: List<HighlighterPoint>)
 data class HighlighterShape(val contours: List<HighlighterContour>)
 
 /**
+ * Flat primitive form of a [HighlighterShape], cheap to cross the Swift
+ * bridge: Swift receives two primitive arrays instead of an object graph.
+ *
+ * [coordinates] holds interleaved `x, y` pairs for every point.
+ * [contourOffsets] holds one start point index per contour plus a sentinel for
+ * the total point count (`size == contourCount + 1`).
+ */
+class HighlighterPathData(
+    val coordinates: FloatArray,
+    val contourOffsets: IntArray
+)
+
+/**
  * Procedural paint-stroke shapes for highlighter rows. Pure Kotlin so
  * Compose (Android/iOS) and SwiftUI (macOS) fill the exact same outline.
  *
@@ -29,11 +42,20 @@ data class HighlighterShape(val contours: List<HighlighterContour>)
  * node keeps its silhouette across recompositions, launches and devices, while
  * different nodes get different swatches. Shapes are authored inside the
  * bounds (`0..width`, `0..height`) and never bleed into neighbouring rows.
+ *
+ * All randomness is stateless (hashed from seed + named salt + sample index),
+ * never a sequential stream: resizing changes only tessellation and stretch,
+ * not the silhouette's random parameters.
  */
 object NestedHighlighterGeometry {
 
     private const val TWO_PI = (PI * 2.0).toFloat()
     private const val HALF_PI = (PI / 2.0).toFloat()
+
+    private const val SALT_PRIME = -1640531527 // 0x9E3779B9
+    private const val INDEX_PRIME = -2048144789 // 0x85EBCA6B
+    private const val MIX_A = -2048144789 // 0x85EBCA6B
+    private const val MIX_B = -1028477387 // 0xC2B2AE35
 
     /**
      * Stable 32-bit FNV-1a hash of the item id, mixed once more so nearby ids
@@ -52,13 +74,38 @@ object NestedHighlighterGeometry {
         return hash
     }
 
+    /**
+     * Stateless per-sample random in `[0, 1)`, keyed by the seed, a named salt
+     * and an optional sample index. Integer mixing wraps consistently on every
+     * Kotlin target, so the swatch is bit-identical on Compose and SwiftUI.
+     */
+    private fun unitHash(seed: Int, salt: Int, index: Int): Float {
+        var x = seed xor (salt * SALT_PRIME) xor (index * INDEX_PRIME)
+        x = x xor (x ushr 16)
+        x *= MIX_A
+        x = x xor (x ushr 13)
+        x *= MIX_B
+        x = x xor (x ushr 16)
+        return ((x ushr 8) and 0xFFFFFF).toFloat() / 16777216f
+    }
+
+    /** Xorshift32 first draw; kept so existing ids keep their archetype. */
+    private fun familyFor(seed: Int): Int {
+        var x = seed xor 0x5F3759DF
+        if (x == 0) x = 0x6D2B79F5
+        x = x xor (x shl 13)
+        x = x xor (x ushr 17)
+        x = x xor (x shl 5)
+        return (((x ushr 8) and 0xFFFFFF).toFloat() / 16777216f * 4f)
+            .toInt()
+            .coerceIn(0, 3)
+    }
+
     /** Builds the swatch for a card of [width] x [height] pixels. */
     fun shape(width: Float, height: Float, seed: Int): HighlighterShape {
         if (width < 1f || height < 1f) return HighlighterShape(emptyList())
-        val rng = Rng(seed xor 0x5F3759DF)
-        val family = rng.nextInt(4)
-        val builder = Builder(width, height, rng)
-        val contours = when (family) {
+        val builder = Builder(width, height, seed)
+        val contours = when (familyFor(seed)) {
             0 -> builder.blob()
             1 -> builder.chipped()
             2 -> builder.rake()
@@ -67,25 +114,39 @@ object NestedHighlighterGeometry {
         return HighlighterShape(contours.filter { it.points.size >= 3 })
     }
 
-    /** Xorshift32: identical sequence on every Kotlin target for a given seed. */
-    private class Rng(seed: Int) {
-        private var state: Int = if (seed == 0) 0x6D2B79F5 else seed
-
-        fun nextFloat(): Float {
-            var x = state
-            x = x xor (x shl 13)
-            x = x xor (x ushr 17)
-            x = x xor (x shl 5)
-            state = x
-            return ((x ushr 8) and 0xFFFFFF).toFloat() / 16777216f
+    /**
+     * Flat primitive form of [shape] for SwiftUI. The macOS renderer builds a
+     * `Path` from these arrays, avoiding per-point and per-contour Kotlin
+     * wrappers across the Objective-C bridge.
+     */
+    fun pathData(width: Float, height: Float, seed: Int): HighlighterPathData {
+        val contours = shape(width, height, seed).contours
+        var pointCount = 0
+        for (contour in contours) pointCount += contour.points.size
+        val coordinates = FloatArray(pointCount * 2)
+        val offsets = IntArray(contours.size + 1)
+        var pointIndex = 0
+        for ((contourIndex, contour) in contours.withIndex()) {
+            offsets[contourIndex] = pointIndex
+            for (point in contour.points) {
+                coordinates[pointIndex * 2] = point.x
+                coordinates[pointIndex * 2 + 1] = point.y
+                pointIndex++
+            }
         }
-
-        fun range(from: Float, to: Float): Float = from + (to - from) * nextFloat()
-
-        fun nextInt(bound: Int): Int = (nextFloat() * bound).toInt().coerceIn(0, bound - 1)
+        offsets[contours.size] = pointIndex
+        return HighlighterPathData(coordinates, offsets)
     }
 
-    private class Builder(val w: Float, val h: Float, val rng: Rng) {
+    private class Builder(val w: Float, val h: Float, val seed: Int) {
+
+        private fun rand(salt: Int, index: Int = 0): Float = unitHash(seed, salt, index)
+
+        private fun range(salt: Int, from: Float, to: Float, index: Int = 0): Float =
+            from + (to - from) * rand(salt, index)
+
+        private fun nextInt(salt: Int, bound: Int, index: Int = 0): Int =
+            (rand(salt, index) * bound).toInt().coerceIn(0, bound - 1)
 
         private fun p(x: Float, y: Float): HighlighterPoint = HighlighterPoint(
             x = x.coerceIn(0f, w),
@@ -142,17 +203,18 @@ object NestedHighlighterGeometry {
             rangeEnd: Float,
             bandTop: Float,
             bandBottom: Float,
-            count: Int
+            count: Int,
+            salt: Int
         ) {
             if (rangeEnd - rangeStart < h * 0.45f) return
-            repeat(count) {
-                val startFrac = rng.range(0.30f, 0.68f)
-                val lengthFrac = rng.range(0.22f, 0.55f)
+            repeat(count) { i ->
+                val startFrac = range(salt, 0.30f, 0.68f, i)
+                val lengthFrac = range(salt + 1, 0.22f, 0.55f, i)
                 val x0 = lerp(rangeStart, rangeEnd, startFrac)
                 val x1 = min(rangeEnd, x0 + (rangeEnd - rangeStart) * lengthFrac)
-                val y = lerp(bandTop, bandBottom, rng.range(0.22f, 0.78f))
-                val thickness = h * rng.range(0.028f, 0.060f)
-                val bow = h * rng.range(-0.025f, 0.025f)
+                val y = lerp(bandTop, bandBottom, range(salt + 2, 0.22f, 0.78f, i))
+                val thickness = h * range(salt + 3, 0.028f, 0.060f, i)
+                val bow = h * range(salt + 4, -0.025f, 0.025f, i)
                 slit(x0, x1, y, thickness, bow)?.let(out::add)
             }
         }
@@ -162,21 +224,21 @@ object NestedHighlighterGeometry {
         // Reads like the mint swatch.                                        //
         // ------------------------------------------------------------------ //
         fun blob(): List<HighlighterContour> {
-            val topBase = h * rng.range(0.13f, 0.19f)
-            val bottomBase = h * rng.range(0.14f, 0.20f)
-            val leftCap = min(h * rng.range(0.40f, 0.56f), w * 0.42f)
-            val rightCap = min(h * rng.range(0.32f, 0.52f), w * 0.42f)
+            val topBase = h * range(1, 0.13f, 0.19f)
+            val bottomBase = h * range(2, 0.14f, 0.20f)
+            val leftCap = min(h * range(3, 0.40f, 0.56f), w * 0.42f)
+            val rightCap = min(h * range(4, 0.32f, 0.52f), w * 0.42f)
             val bodyStart = leftCap
             val bodyEnd = w - rightCap
             val span = (bodyEnd - bodyStart).coerceAtLeast(1f)
-            val ampTop = h * rng.range(0.020f, 0.034f)
-            val ampBottom = h * rng.range(0.020f, 0.034f)
-            val topPhase = rng.range(0f, TWO_PI)
-            val bottomPhase = rng.range(0f, TWO_PI)
-            val topCycles = rng.range(0.55f, 1.35f)
-            val bottomCycles = rng.range(0.55f, 1.35f)
-            val topSlope = h * rng.range(-0.035f, 0.035f)
-            val bottomSlope = h * rng.range(-0.035f, 0.035f)
+            val ampTop = h * range(5, 0.020f, 0.034f)
+            val ampBottom = h * range(6, 0.020f, 0.034f)
+            val topPhase = range(7, 0f, TWO_PI)
+            val bottomPhase = range(8, 0f, TWO_PI)
+            val topCycles = range(9, 0.55f, 1.35f)
+            val bottomCycles = range(10, 0.55f, 1.35f)
+            val topSlope = h * range(11, -0.035f, 0.035f)
+            val bottomSlope = h * range(12, -0.035f, 0.035f)
 
             fun topAt(x: Float): Float =
                 topBase + wave(x, bodyStart, span, topPhase, topCycles, ampTop, topSlope)
@@ -236,7 +298,8 @@ object NestedHighlighterGeometry {
                 rangeEnd = bodyEnd - span * 0.04f,
                 bandTop = topBase + h * 0.16f,
                 bandBottom = h - bottomBase - h * 0.16f,
-                count = 1 + rng.nextInt(2)
+                count = 1 + nextInt(13, 2),
+                salt = 100
             )
             return listOf(HighlighterContour(points)) + holes
         }
@@ -246,13 +309,13 @@ object NestedHighlighterGeometry {
         // Reads like the blue swatch.                                        //
         // ------------------------------------------------------------------ //
         fun chipped(): List<HighlighterContour> {
-            val topBase = h * rng.range(0.15f, 0.21f)
-            val bottomBase = h * rng.range(0.15f, 0.22f)
-            val tiltTop = h * rng.range(-0.020f, 0.020f)
-            val tiltBottom = h * rng.range(-0.020f, 0.020f)
+            val topBase = h * range(21, 0.15f, 0.21f)
+            val bottomBase = h * range(22, 0.15f, 0.22f)
+            val tiltTop = h * range(23, -0.020f, 0.020f)
+            val tiltBottom = h * range(24, -0.020f, 0.020f)
             val amp = h * 0.018f
-            val topPhase = rng.range(0f, TWO_PI)
-            val bottomPhase = rng.range(0f, TWO_PI)
+            val topPhase = range(25, 0f, TWO_PI)
+            val bottomPhase = range(26, 0f, TWO_PI)
 
             fun topAt(x: Float): Float {
                 val t = (x / w).coerceIn(0f, 1f)
@@ -264,38 +327,38 @@ object NestedHighlighterGeometry {
                 return h - bottomBase + tiltBottom * (t - 0.5f) + sin(t * TWO_PI * 1.1f + bottomPhase) * amp
             }
 
-            val steps = 3 + rng.nextInt(4)
+            val steps = 3 + nextInt(27, 4)
             val maxSideInset = min(h * 0.24f, w * 0.26f)
             val leftBase = min(h * 0.055f, w * 0.04f)
             val rightBase = min(h * 0.045f, w * 0.04f)
 
             fun leftXs(): List<Float> = (0..steps).map { k ->
                 val depth = if (k % 2 == 1) {
-                    rng.range(maxSideInset * 0.35f, maxSideInset)
+                    range(28, maxSideInset * 0.35f, maxSideInset, k)
                 } else {
-                    rng.range(0f, maxSideInset * 0.15f)
+                    range(28, 0f, maxSideInset * 0.15f, k)
                 }
                 leftBase + depth
             }
 
             fun rightXs(): List<Float> = (0..steps).map { k ->
                 val depth = if (k % 2 == 1) {
-                    rng.range(maxSideInset * 0.35f, maxSideInset)
+                    range(29, maxSideInset * 0.35f, maxSideInset, k)
                 } else {
-                    rng.range(0f, maxSideInset * 0.15f)
+                    range(29, 0f, maxSideInset * 0.15f, k)
                 }
                 w - rightBase - depth
             }
 
             /** Staircase edge from its top corner to its bottom corner (inclusive). */
-            fun edgePath(xs: List<Float>, topCornerY: Float, bottomCornerY: Float): List<HighlighterPoint> {
+            fun edgePath(xs: List<Float>, topCornerY: Float, bottomCornerY: Float, salt: Int): List<HighlighterPoint> {
                 val k = xs.size - 1
                 val out = mutableListOf<HighlighterPoint>()
                 out += p(xs[0], topCornerY)
                 var prevX = xs[0]
                 for (idx in 1 until k) {
                     val baseY = lerp(topCornerY, bottomCornerY, idx.toFloat() / k)
-                    val y = baseY + rng.range(-h * 0.010f, h * 0.010f)
+                    val y = baseY + range(salt, -h * 0.010f, h * 0.010f, idx)
                     out += p(prevX, y)
                     prevX = xs[idx]
                     out += p(prevX, y)
@@ -306,8 +369,8 @@ object NestedHighlighterGeometry {
 
             val lxs = leftXs()
             val rxs = rightXs()
-            val leftPath = edgePath(lxs, topAt(lxs.first()), bottomAt(lxs.last()))
-            val rightPath = edgePath(rxs, topAt(rxs.first()), bottomAt(rxs.last()))
+            val leftPath = edgePath(lxs, topAt(lxs.first()), bottomAt(lxs.last()), salt = 30)
+            val rightPath = edgePath(rxs, topAt(rxs.first()), bottomAt(rxs.last()), salt = 31)
 
             val points = mutableListOf<HighlighterPoint>()
             val topStartX = lxs.first()
@@ -319,7 +382,7 @@ object NestedHighlighterGeometry {
             for (i in 0..topSteps) {
                 val t = i.toFloat() / topSteps
                 val x = lerp(topStartX, topEndX, t)
-                val jitter = rng.range(-1f, 1f) * h * 0.010f * sin(PI.toFloat() * t)
+                val jitter = range(32, -1f, 1f, i) * h * 0.010f * sin(PI.toFloat() * t)
                 points += p(x, topAt(x) + jitter)
             }
             // right edge top -> bottom (skip top corner already on the edge)
@@ -329,7 +392,7 @@ object NestedHighlighterGeometry {
             for (i in 1 until bottomSteps) {
                 val t = i.toFloat() / bottomSteps
                 val x = lerp(bottomStartX, bottomEndX, t)
-                val jitter = rng.range(-1f, 1f) * h * 0.010f * sin(PI.toFloat() * t)
+                val jitter = range(33, -1f, 1f, i) * h * 0.010f * sin(PI.toFloat() * t)
                 points += p(x, bottomAt(x) + jitter)
             }
             // left edge bottom -> top (skip bottom corner and the closing top corner)
@@ -344,7 +407,8 @@ object NestedHighlighterGeometry {
                 rangeEnd = innerEnd,
                 bandTop = topBase + h * 0.15f,
                 bandBottom = h - bottomBase - h * 0.15f,
-                count = rng.nextInt(3)
+                count = nextInt(34, 3),
+                salt = 120
             )
             return listOf(HighlighterContour(points)) + holes
         }
@@ -354,21 +418,21 @@ object NestedHighlighterGeometry {
         // Reads like the purple swatch.                                      //
         // ------------------------------------------------------------------ //
         fun rake(): List<HighlighterContour> {
-            val topBase = h * rng.range(0.13f, 0.19f)
-            val bottomBase = h * rng.range(0.14f, 0.20f)
-            val leftCap = min(h * rng.range(0.24f, 0.38f), w * 0.14f)
-            val bodyEnd = (w * rng.range(0.68f, 0.80f)).coerceIn(
+            val topBase = h * range(41, 0.13f, 0.19f)
+            val bottomBase = h * range(42, 0.14f, 0.20f)
+            val leftCap = min(h * range(43, 0.24f, 0.38f), w * 0.14f)
+            val bodyEnd = (w * range(44, 0.68f, 0.80f)).coerceIn(
                 min(w * 0.9f, leftCap + w * 0.25f),
                 max(w * 0.5f, w - min(h * 1.2f, w * 0.35f))
             )
             val span = (bodyEnd - leftCap).coerceAtLeast(1f)
-            val amp = h * rng.range(0.018f, 0.030f)
-            val topPhase = rng.range(0f, TWO_PI)
-            val bottomPhase = rng.range(0f, TWO_PI)
-            val topCycles = rng.range(0.5f, 1.2f)
-            val bottomCycles = rng.range(0.5f, 1.2f)
-            val topSlope = h * rng.range(-0.03f, 0.03f)
-            val bottomSlope = h * rng.range(-0.03f, 0.03f)
+            val amp = h * range(45, 0.018f, 0.030f)
+            val topPhase = range(46, 0f, TWO_PI)
+            val bottomPhase = range(47, 0f, TWO_PI)
+            val topCycles = range(48, 0.5f, 1.2f)
+            val bottomCycles = range(49, 0.5f, 1.2f)
+            val topSlope = h * range(50, -0.03f, 0.03f)
+            val bottomSlope = h * range(51, -0.03f, 0.03f)
 
             fun topAt(x: Float): Float =
                 topBase + wave(x.coerceAtMost(bodyEnd), leftCap, span, topPhase, topCycles, amp, topSlope)
@@ -385,9 +449,9 @@ object NestedHighlighterGeometry {
             val rightBottom = bottomAt(bodyEnd)
             val rightH = (rightBottom - rightTop).coerceAtLeast(2f)
 
-            val stripeCount = 3 + rng.nextInt(3)
+            val stripeCount = 3 + nextInt(52, 3)
             val stripeWeights = List(stripeCount) { 1f }
-            val gapWeights = List(stripeCount - 1) { rng.range(0.26f, 0.46f) }
+            val gapWeights = List(stripeCount - 1) { range(53, 0.26f, 0.46f, it) }
             val totalWeight = stripeWeights.sum() + gapWeights.sum()
 
             // Alternate ink stripes and gaps; fractions run from top to bottom.
@@ -404,7 +468,7 @@ object NestedHighlighterGeometry {
             val maxReach = max(w - bodyEnd, 0f)
             val valleyFloor = max(leftCap + h * 0.30f, bodyEnd - min(w * 0.10f, h * 0.10f))
             val valleyXs = List(stripeCount - 1) {
-                rng.range(valleyFloor, bodyEnd - h * 0.015f)
+                range(54, valleyFloor, bodyEnd - h * 0.015f, it)
             }.sorted().map { it.coerceIn(leftCap + 1f, bodyEnd - 0.5f) }
 
             val capSteps = 5
@@ -429,11 +493,11 @@ object NestedHighlighterGeometry {
                 val half = (rightH * (band.bottomFrac - band.topFrac) * 0.5f).coerceAtLeast(0.75f)
                 val startX = if (i == 0) bodyEnd else valleyXs[i - 1]
                 val bottomBackX = if (i == stripeCount - 1) bodyEnd else valleyXs[i]
-                val reach = maxReach * rng.range(0.32f, 0.98f)
+                val reach = maxReach * range(55, 0.32f, 0.98f, i)
                 val tipX = (bodyEnd + reach).coerceAtMost(w - 0.5f).coerceAtLeast(startX + 1f)
                 val tipSpan = (tipX - bodyEnd).coerceAtLeast(0.5f)
-                val wavePhase = rng.range(0f, TWO_PI)
-                val waveAmp = h * rng.range(0.004f, 0.010f)
+                val wavePhase = range(56, 0f, TWO_PI, i)
+                val waveAmp = h * range(57, 0.004f, 0.010f, i)
 
                 fun centerAt(x: Float): Float {
                     val u = ((x - bodyEnd) / tipSpan).coerceIn(0f, 1f)
@@ -500,7 +564,8 @@ object NestedHighlighterGeometry {
                 rangeEnd = bodyInnerEnd,
                 bandTop = topBase + h * 0.18f,
                 bandBottom = h - bottomBase - h * 0.18f,
-                count = 1
+                count = 1,
+                salt = 140
             )
             return listOf(HighlighterContour(points)) + holes
         }
@@ -510,13 +575,13 @@ object NestedHighlighterGeometry {
         // Reads like the peach swatch.                                       //
         // ------------------------------------------------------------------ //
         fun torn(): List<HighlighterContour> {
-            val topBase = h * rng.range(0.11f, 0.16f)
-            val bottomBase = h * rng.range(0.12f, 0.17f)
-            val topTilt = h * rng.range(-0.035f, 0.035f)
-            val bottomTilt = h * rng.range(-0.030f, 0.030f)
-            val sideMargin = min(h * rng.range(0.035f, 0.075f), w * 0.10f)
-            val topSlant = h * rng.range(-0.045f, 0.045f)
-            val bottomSlant = h * rng.range(-0.045f, 0.045f)
+            val topBase = h * range(61, 0.11f, 0.16f)
+            val bottomBase = h * range(62, 0.12f, 0.17f)
+            val topTilt = h * range(63, -0.035f, 0.035f)
+            val bottomTilt = h * range(64, -0.030f, 0.030f)
+            val sideMargin = min(h * range(65, 0.035f, 0.075f), w * 0.10f)
+            val topSlant = h * range(66, -0.045f, 0.045f)
+            val bottomSlant = h * range(67, -0.045f, 0.045f)
 
             fun topAt(x: Float): Float {
                 val t = (x / w).coerceIn(0f, 1f)
@@ -533,8 +598,8 @@ object NestedHighlighterGeometry {
             val rightTopX = w - sideMargin - bottomSlant * 0.5f
             val rightBottomX = w - sideMargin + bottomSlant * 0.5f
 
-            val roughTop = h * rng.range(0.010f, 0.020f)
-            val roughBottom = h * rng.range(0.014f, 0.026f)
+            val roughTop = h * range(68, 0.010f, 0.020f)
+            val roughBottom = h * range(69, 0.014f, 0.026f)
             val points = mutableListOf<HighlighterPoint>()
 
             // Top edge: fine tears with an occasional upward fibre.
@@ -542,22 +607,22 @@ object NestedHighlighterGeometry {
             for (i in 0..topSteps) {
                 val t = i.toFloat() / topSteps
                 val x = lerp(leftTopX, rightTopX, t)
-                var y = topAt(x) + rng.range(-roughTop, roughTop)
-                if (i in 1 until topSteps && rng.nextFloat() < 0.12f) {
-                    y -= h * rng.range(0.020f, 0.045f)
+                var y = topAt(x) + range(70, -roughTop, roughTop, i)
+                if (i in 1 until topSteps && rand(71, i) < 0.12f) {
+                    y -= range(72, h * 0.020f, h * 0.045f, i)
                 }
                 points += p(x, y)
             }
 
             // Right edge, top -> bottom, with a possible thin strand.
-            val rightSteps = 4 + rng.nextInt(3)
+            val rightSteps = 4 + nextInt(73, 3)
             for (i in 1 until rightSteps) {
                 val t = i.toFloat() / rightSteps
-                val x = lerp(rightTopX, rightBottomX, t) + rng.range(-h * 0.020f, h * 0.025f)
+                val x = lerp(rightTopX, rightBottomX, t) + range(74, -h * 0.020f, h * 0.025f, i)
                 val y = lerp(topAt(rightTopX), bottomAt(rightBottomX), t)
-                if (i == rightSteps / 2 && rng.nextFloat() < 0.6f) {
-                    val strandY = y + h * rng.range(-0.025f, 0.025f)
-                    val strandX = min(w - 0.5f, x + h * rng.range(0.03f, 0.07f))
+                if (i == rightSteps / 2 && rand(75, i) < 0.6f) {
+                    val strandY = y + range(76, -h * 0.025f, h * 0.025f, i)
+                    val strandX = min(w - 0.5f, x + range(77, h * 0.03f, h * 0.07f, i))
                     points += p(x, strandY - h * 0.008f)
                     points += p(strandX, strandY)
                     points += p(x, strandY + h * 0.008f)
@@ -571,22 +636,22 @@ object NestedHighlighterGeometry {
             for (i in 0..bottomSteps) {
                 val t = i.toFloat() / bottomSteps
                 val x = lerp(rightBottomX, leftBottomX, t)
-                var y = bottomAt(x) + rng.range(-roughBottom, roughBottom)
-                if (i in 1 until bottomSteps && rng.nextFloat() < 0.14f) {
-                    y += h * rng.range(0.022f, 0.050f)
+                var y = bottomAt(x) + range(78, -roughBottom, roughBottom, i)
+                if (i in 1 until bottomSteps && rand(79, i) < 0.14f) {
+                    y += range(80, h * 0.022f, h * 0.050f, i)
                 }
                 points += p(x, y)
             }
 
             // Left edge, bottom -> top, with a possible thin strand.
-            val leftSteps = 4 + rng.nextInt(3)
+            val leftSteps = 4 + nextInt(81, 3)
             for (i in 1 until leftSteps) {
                 val t = i.toFloat() / leftSteps
-                val x = lerp(leftBottomX, leftTopX, t) + rng.range(-h * 0.020f, h * 0.020f)
+                val x = lerp(leftBottomX, leftTopX, t) + range(82, -h * 0.020f, h * 0.020f, i)
                 val y = lerp(bottomAt(leftBottomX), topAt(leftTopX), t)
-                if (i == leftSteps / 2 && rng.nextFloat() < 0.6f) {
-                    val strandY = y + h * rng.range(-0.025f, 0.025f)
-                    val strandX = max(0.5f, x - h * rng.range(0.03f, 0.07f))
+                if (i == leftSteps / 2 && rand(83, i) < 0.6f) {
+                    val strandY = y + range(84, -h * 0.025f, h * 0.025f, i)
+                    val strandX = max(0.5f, x - range(85, h * 0.03f, h * 0.07f, i))
                     points += p(x, strandY + h * 0.008f)
                     points += p(strandX, strandY)
                     points += p(x, strandY - h * 0.008f)
@@ -600,12 +665,12 @@ object NestedHighlighterGeometry {
             val innerStart = max(leftTopX, leftBottomX) + h * 0.22f
             val innerEnd = w - max(sideMargin, 0f) - h * 0.22f
             if (innerEnd - innerStart > h * 0.5f) {
-                val speckCount = 1 + rng.nextInt(2)
-                repeat(speckCount) {
-                    val x = lerp(innerStart, innerEnd, rng.range(0.15f, 0.85f))
-                    val y = h - bottomBase - h * rng.range(0.08f, 0.16f)
-                    val halfW = h * rng.range(0.035f, 0.075f)
-                    val halfH = h * rng.range(0.010f, 0.020f)
+                val speckCount = 1 + nextInt(86, 2)
+                repeat(speckCount) { i ->
+                    val x = lerp(innerStart, innerEnd, range(87, 0.15f, 0.85f, i))
+                    val y = h - bottomBase - h * range(88, 0.08f, 0.16f, i)
+                    val halfW = h * range(89, 0.035f, 0.075f, i)
+                    val halfH = h * range(90, 0.010f, 0.020f, i)
                     val cx = x.coerceIn(halfW + 0.5f, max(halfW + 0.5f, w - halfW - 0.5f))
                     holes += HighlighterContour(
                         listOf(

@@ -13,6 +13,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedHighlighterGeometry
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
@@ -1339,7 +1340,9 @@ class NestedAppleRowData internal constructor(
     val summary: NestedMetricSummary,
     val summaryRenderKey: String,
     val visuals: EffectiveRowVisuals,
-    val numberText: String?
+    val numberText: String?,
+    /** Stable highlighter paint seed, resolved here to avoid per-row bridge calls. */
+    val highlighterSeed: Int
 )
 
 internal fun nestedRowDataFor(
@@ -1376,7 +1379,8 @@ internal fun nestedRowDataFor(
             summary = summary,
             summaryRenderKey = "${summary.doneTaskCount}|${summary.totalTaskCount}|${summary.trackedMinutes}",
             visuals = item.resolveVisuals(),
-            numberText = numberText
+            numberText = numberText,
+            highlighterSeed = NestedHighlighterGeometry.seedFor(itemId)
         )
     }
 }

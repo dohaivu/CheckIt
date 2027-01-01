@@ -972,15 +972,11 @@ struct NestedRowView: View, Equatable {
         NestedCardShape(kind: effectiveShapeKind)
     }
 
-    /// Filled highlighter frame (mirrors Compose's `applyHighlighter`): applies
-    /// to cards only, ignoring shape, border colour and width.
-    private var isHighlighterCard: Bool {
-        visuals.borderStyle == NestedBorderStyle.highlighter && !isQuoteBlock && !isRailCallout
-    }
+    /// Filled highlighter frame resolved once in shared Kotlin, ignoring shape,
+    /// border colour and width.
+    private var isHighlighterCard: Bool { visuals.usesHighlighterFill }
 
-    private var highlighterSeed: Int32 {
-        NestedHighlighterGeometry.shared.seedFor(itemId: item.id)
-    }
+    private var highlighterSeed: Int32 { row.highlighterSeed }
 
     /// Mirrors Compose's `lerp(surface, token, HIGHLIGHTER_TINT_FRACTION)`:
     /// the canvas shows through a 30% token tint, so it reads as a pastel in
@@ -1537,33 +1533,56 @@ private struct NestedHighlighterShape: Shape {
         return cache
     }()
 
+    /// Quantize to half-point buckets so sub-pixel layout jitter does not
+    /// miss the cache and resize only re-tessellates at half-point steps.
+    private static func quantized(_ value: CGFloat) -> CGFloat {
+        max(1, (value * 2).rounded() / 2)
+    }
+
     func path(in rect: CGRect) -> Path {
         guard rect.width >= 1, rect.height >= 1 else { return Path() }
-        let key = "\(seed)|\(rect.width)|\(rect.height)" as NSString
+        let width = Self.quantized(rect.width)
+        let height = Self.quantized(rect.height)
+        let key = "\(seed)|\(Int(width * 2))|\(Int(height * 2))" as NSString
+        let cachedPath: Path
         if let cached = Self.cache.object(forKey: key) {
-            return rect.origin == .zero
-                ? cached.path
-                : cached.path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
-        }
-        let shape = NestedHighlighterGeometry.shared.shape(
-            width: Float(rect.width),
-            height: Float(rect.height),
-            seed: seed
-        )
-        var path = Path()
-        for contour in shape.contours {
-            let points = contour.points
-            guard let first = points.first else { continue }
-            path.move(to: CGPoint(x: CGFloat(first.x), y: CGFloat(first.y)))
-            for point in points.dropFirst() {
-                path.addLine(to: CGPoint(x: CGFloat(point.x), y: CGFloat(point.y)))
+            cachedPath = cached.path
+        } else {
+            let data = NestedHighlighterGeometry.shared.pathData(
+                width: Float(width),
+                height: Float(height),
+                seed: seed
+            )
+            let coordinates = data.coordinates
+            let offsets = data.contourOffsets
+            var path = Path()
+            let contourCount = max(0, Int(offsets.size) - 1)
+            for contour in 0..<contourCount {
+                let start = Int(offsets.get(index: Int32(contour)))
+                let end = Int(offsets.get(index: Int32(contour + 1)))
+                guard end > start else { continue }
+                let first = Int32(start * 2)
+                path.move(to: CGPoint(
+                    x: CGFloat(coordinates.get(index: first)),
+                    y: CGFloat(coordinates.get(index: first + 1))
+                ))
+                if end - start > 1 {
+                    for point in (start + 1)..<end {
+                        let index = Int32(point * 2)
+                        path.addLine(to: CGPoint(
+                            x: CGFloat(coordinates.get(index: index)),
+                            y: CGFloat(coordinates.get(index: index + 1))
+                        ))
+                    }
+                }
+                path.closeSubpath()
             }
-            path.closeSubpath()
+            Self.cache.setObject(PathBox(path), forKey: key)
+            cachedPath = path
         }
-        Self.cache.setObject(PathBox(path), forKey: key)
         return rect.origin == .zero
-            ? path
-            : path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+            ? cachedPath
+            : cachedPath.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
     }
 }
 

@@ -334,6 +334,7 @@ class NestedRowVisualsTest {
 
         assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
         assertTrue(visuals.isHighlighterFrame)
+        assertTrue(visuals.usesHighlighterFill)
         assertEquals(EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND, visuals.bgToken)
         assertEquals(NestedColorToken.Yellow, visuals.bgToken)
         // Paint strength is fixed by HIGHLIGHTER_TINT_FRACTION, not a wash alpha.
@@ -401,6 +402,25 @@ class NestedRowVisualsTest {
 
         assertEquals(NestedBorderStyle.None, visuals.borderStyle)
         assertFalse(visuals.isHighlighterFrame)
+        assertFalse(visuals.usesHighlighterFill)
         assertEquals(NestedColorToken.Default, visuals.bgToken)
+    }
+
+    @Test
+    fun railCalloutKeepsItsBarInsteadOfHighlighterFill() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Question,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        assertFalse(visuals.usesHighlighterFill)
+    }
+
+    @Test
+    fun nonHighlighterStylesNeverUseHighlighterFill() {
+        assertFalse(item(borderStyle = NestedBorderStyle.Dashed).resolveVisuals().usesHighlighterFill)
+        assertFalse(item().resolveVisuals().usesHighlighterFill)
     }
 }

@@ -2,6 +2,7 @@ package com.checkit.ui.nested
 
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedHighlighterGeometry
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
@@ -409,9 +410,17 @@ class NestedAppleBridgeProjectionTest {
         assertEquals(2, rows.size)
         assertEquals("1.2", rows[0].numberText)
         assertEquals("0|0|5", rows[0].summaryRenderKey)
+        assertEquals(
+            NestedHighlighterGeometry.seedFor("child"),
+            rows[0].highlighterSeed
+        )
         assertNull(rows[1].numberText)
         assertEquals(1, rows[1].summary.doneTaskCount)
         assertEquals(1, rows[1].summary.totalTaskCount)
         assertEquals(5, rows[1].summary.trackedMinutes)
+        assertEquals(
+            NestedHighlighterGeometry.seedFor("root"),
+            rows[1].highlighterSeed
+        )
     }
 }

@@ -633,9 +633,9 @@ internal fun NestedItemRow(
 
     val frameShape = remember(visuals.shape) { NestedCardShape(visuals.shape) }
     val hasLeftRailLayout = isRailCallout || isQuoteBlock
-    // Quotes and rail callouts own their leading bar; Highlighter only replaces
-    // the card frame of the remaining layouts.
-    val applyHighlighter = visuals.isHighlighterFrame && !hasLeftRailLayout
+    // Shared rule: Highlighter fills remaining card layouts only, leaving
+    // quotes and rail callouts to their leading bar.
+    val applyHighlighter = visuals.usesHighlighterFill
 
     val frameStroke = if (isRailCallout) {
         null

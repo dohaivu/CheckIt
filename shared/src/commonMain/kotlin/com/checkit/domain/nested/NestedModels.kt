@@ -803,9 +803,17 @@ data class EffectiveRowVisuals(
     val titlePlacementOrDefault: NestedCalloutTitlePlacement
         get() = titlePlacement ?: NestedCalloutTitlePlacement.Eyebrow
 
-    /** True when the card is drawn as a filled highlighter swatch, not a stroke. */
+    /** True when the row picked the filled highlighter frame style. */
     val isHighlighterFrame: Boolean
         get() = borderStyle == NestedBorderStyle.Highlighter
+
+    /**
+     * True when the card paints the filled highlighter swatch. Rail callouts
+     * own their leading bar instead of a card, so Highlighter does not apply
+     * to them; quote blocks resolve to [NestedBorderStyle.None] above.
+     */
+    val usesHighlighterFill: Boolean
+        get() = isHighlighterFrame && layout != NestedCalloutLayout.Rail
 
     companion object {
         /** Wash strength for a preset callout tint. */

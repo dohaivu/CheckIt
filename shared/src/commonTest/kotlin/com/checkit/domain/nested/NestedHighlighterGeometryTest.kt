@@ -1,6 +1,7 @@
 package com.checkit.domain.nested
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -87,6 +88,56 @@ class NestedHighlighterGeometryTest {
         val largeMaxY = large.contours.first().points.maxOf { it.y }
         assertTrue(largeMaxY > smallMaxY)
         assertTrue(largeMaxY <= 64f)
+    }
+
+    @Test
+    fun resizingKeepsChippedAndTornRandomDetailsStable() {
+        // Chipped (family 1) and torn (family 3) used to re-roll their
+        // streaked holes/fibres when width changed because sampling consumed
+        // sequential RNG. Hole y positions depend only on height and random
+        // parameters, so they must not move when only width changes.
+        for (id in listOf("family-item-0", "family-item-1")) {
+            val seed = NestedHighlighterGeometry.seedFor(id)
+            val short = shape(seed, 200f, height)
+            val long = shape(seed, 360f, height)
+            val shortHoles = short.contours.drop(1)
+            val longHoles = long.contours.drop(1)
+            assertTrue(shortHoles.isNotEmpty(), "$id keeps its dry-brush holes")
+            assertEquals(shortHoles.size, longHoles.size, "$id hole count is width-stable")
+            for ((a, b) in shortHoles.zip(longHoles)) {
+                assertContentEquals(
+                    a.points.map { it.y },
+                    b.points.map { it.y },
+                    "$id hole y coordinates are width-stable"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pathDataFlattensShapeIntoPrimitiveArrays() {
+        val seed = NestedHighlighterGeometry.seedFor("family-item-0")
+        val shape = shape(seed)
+        val data = NestedHighlighterGeometry.pathData(width, height, seed)
+
+        val expectedOffsets = mutableListOf(0)
+        val expectedCoordinates = mutableListOf<Float>()
+        for (contour in shape.contours) {
+            for (point in contour.points) {
+                expectedCoordinates += point.x
+                expectedCoordinates += point.y
+            }
+            expectedOffsets += contour.points.size + expectedOffsets.last()
+        }
+        assertContentEquals(expectedCoordinates.toFloatArray(), data.coordinates)
+        assertContentEquals(expectedOffsets.toIntArray(), data.contourOffsets)
+    }
+
+    @Test
+    fun pathDataForEmptyBoundsHasNoContours() {
+        val data = NestedHighlighterGeometry.pathData(0f, height, 7)
+        assertTrue(data.coordinates.isEmpty())
+        assertContentEquals(intArrayOf(0), data.contourOffsets)
     }
 
     @Test

@@ -120,6 +120,8 @@ struct NestedRow: Identifiable, Equatable {
     /// Ordinal to draw in the guide slot, or nil for a dot. An explicit guide
     /// emoji still wins, so the row resolves this once instead of per draw.
     let numberText: String?
+    /// Stable procedural highlighter seed, resolved once with the row data.
+    let highlighterSeed: Int32
 
     static func == (lhs: NestedRow, rhs: NestedRow) -> Bool {
         lhs.id == rhs.id
@@ -1050,7 +1052,8 @@ final class NestedEditorState {
                     summary: data.summary,
                     summaryRenderKey: data.summaryRenderKey,
                     visuals: data.visuals,
-                    numberText: data.numberText
+                    numberText: data.numberText,
+                    highlighterSeed: data.highlighterSeed
                 )
             )
         }
