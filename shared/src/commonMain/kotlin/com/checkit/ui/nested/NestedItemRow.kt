@@ -228,6 +228,11 @@ internal fun nestedColor(token: NestedColorToken): Color =
     remember(token) { token.hex()?.parseHexColorOrNull() }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
+@Composable
+internal fun nestedHighlighterColor(token: NestedColorToken): Color =
+    remember(token) { token.highlighterInkHex()?.parseHexColorOrNull() }
+        ?: nestedColor(token)
+
 private fun nestedPaletteColor(token: NestedColorToken): Color =
     token.hex()?.parseHexColorOrNull() ?: Color.Unspecified
 
@@ -656,7 +661,7 @@ internal fun NestedItemRow(
     val highlighterFill = if (applyHighlighter) {
         lerp(
             MaterialTheme.colorScheme.surface,
-            nestedColor(visuals.bgToken),
+            nestedHighlighterColor(visuals.bgToken),
             EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION
         )
     } else {

@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.math.roundToInt
 import kotlin.test.assertTrue
 
 /**
@@ -422,5 +423,44 @@ class NestedRowVisualsTest {
     fun nonHighlighterStylesNeverUseHighlighterFill() {
         assertFalse(item(borderStyle = NestedBorderStyle.Dashed).resolveVisuals().usesHighlighterFill)
         assertFalse(item().resolveVisuals().usesHighlighterFill)
+    }
+
+    @Test
+    fun highlighterPigmentsProduceTheReferencePastelsOverWhite() {
+        assertNull(NestedColorToken.Default.highlighterInkHex())
+        val expected = mapOf(
+            NestedColorToken.Green to "B6F0CE",
+            NestedColorToken.Blue to "B7DDF4",
+            NestedColorToken.Purple to "DEC7EA",
+            NestedColorToken.Orange to "F8C4BB"
+        )
+        for ((token, hex) in expected) {
+            assertEquals(
+                hex,
+                mixOverWhite(token.highlighterInkHex()!!, EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION),
+                token.name
+            )
+        }
+    }
+
+    @Test
+    fun everyConcreteTokenHasADistinctHighlighterInk() {
+        val inks = NestedColorToken.entries
+            .filter { it != NestedColorToken.Default }
+            .map { it.highlighterInkHex() }
+        assertTrue(inks.all { it != null && it.length == 7 && it.startsWith("#") })
+        assertEquals(inks.size, inks.toSet().size)
+    }
+
+    private fun mixOverWhite(hex: String, fraction: Float): String {
+        val channels = hex.removePrefix("#").chunked(2).map { it.toInt(16) }
+        return channels.joinToString("") { channel ->
+            (255f * (1f - fraction) + channel * fraction)
+                .roundToInt()
+                .coerceIn(0, 255)
+                .toString(16)
+                .padStart(2, '0')
+                .uppercase()
+        }
     }
 }

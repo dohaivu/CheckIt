@@ -171,6 +171,31 @@ enum class NestedColorToken {
         Brown -> "#7C2D12"
         Gray -> "#64748B"
     }
+
+    /**
+     * Highlighter pigment for this token. Paint renders this colour mixed over
+     * the page surface at [EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION], so
+     * the reds and greens stay luminous pastels instead of muddy washes while
+     * the chosen background token still drives the hue. The common tokens
+     * land on the reference swatches (Green `#B6F0CE`, Blue `#B7DDF4`,
+     * Purple `#DEC7EA`, Orange `#F8C4BB`) when mixed over white.
+     */
+    fun highlighterInkHex(): String? = when (this) {
+        Default -> null
+        Red -> "#E43030"
+        Orange -> "#E83A1C"
+        Yellow -> "#EEAC16"
+        Lime -> "#76D40F"
+        Green -> "#0CCD5C"
+        Teal -> "#08CDB2"
+        Cyan -> "#16ACDE"
+        Blue -> "#0F8EDA"
+        Indigo -> "#4B52E4"
+        Purple -> "#9144B9"
+        Pink -> "#DE3084"
+        Brown -> "#BC522D"
+        Gray -> "#7D8A9E"
+    }
 }
 
 /**
@@ -826,9 +851,10 @@ data class EffectiveRowVisuals(
         const val DEFAULT_BORDER_WIDTH_DP = 1.5f
 
         /**
-         * How strongly the background token tints the surface for
-         * [NestedBorderStyle.Highlighter]. Opaque pastel in light themes and a
-         * muted tint in dark themes; shared by Compose and SwiftUI.
+         * How strongly the highlighter ink derived from [NestedColorToken.highlighterInkHex]
+         * mixes over the surface for [NestedBorderStyle.Highlighter]. Opaque
+         * pastel in light themes and a muted tint in dark themes; shared by
+         * Compose and SwiftUI.
          */
         const val HIGHLIGHTER_TINT_FRACTION = 0.30f
 

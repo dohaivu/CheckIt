@@ -17,6 +17,15 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
+/// Highlighter pigment mixed over the canvas at
+/// `EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION`; mirrors Compose.
+func nestedHighlighterColor(_ token: NestedColorToken) -> Color {
+    guard let hex = token.highlighterInkHex(), let color = Color(nestedHex: hex) else {
+        return nestedTokenColor(token)
+    }
+    return color
+}
+
 /// Slightly lift pale swatches and soften dark ones so every paper tint has
 /// similar presence on the warm canvas.
 private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Double) -> Double {
@@ -978,14 +987,14 @@ struct NestedRowView: View, Equatable {
 
     private var highlighterSeed: Int32 { row.highlighterSeed }
 
-    /// Mirrors Compose's `lerp(surface, token, HIGHLIGHTER_TINT_FRACTION)`:
-    /// the canvas shows through a 30% token tint, so it reads as a pastel in
+    /// Mirrors Compose's `lerp(surface, highlighterInk, HIGHLIGHTER_TINT_FRACTION)`:
+    /// the canvas shows through a 30% pigment tint, so it reads as a pastel in
     /// light themes and a muted wash in dark ones.
     private var highlighterFill: Color {
         let token = visuals.bgToken
         guard token != NestedColorToken.default_ else { return .clear }
         let fraction = Double(EffectiveRowVisuals.Companion.shared.HIGHLIGHTER_TINT_FRACTION)
-        return nestedTokenColor(token).opacity(fraction * focusOpacity)
+        return nestedHighlighterColor(token).opacity(fraction * focusOpacity)
     }
 
     /// Shape-specific breathing room: scallops/notches would otherwise run
