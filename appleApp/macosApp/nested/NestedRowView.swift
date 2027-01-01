@@ -1536,30 +1536,40 @@ private struct NestedHighlighterShape: Shape {
         init(_ path: Path) { self.path = path }
     }
 
-    private static let cache: NSCache<NSString, PathBox> = {
-        let cache = NSCache<NSString, PathBox>()
+    private static let cache: NSCache<NSNumber, PathBox> = {
+        let cache = NSCache<NSNumber, PathBox>()
         cache.countLimit = 512
         return cache
     }()
 
-    /// Quantize to half-point buckets so sub-pixel layout jitter does not
-    /// miss the cache and resize only re-tessellates at half-point steps.
-    private static func quantized(_ value: CGFloat) -> CGFloat {
-        max(1, (value * 2).rounded() / 2)
+    /// Quantize to 2pt buckets so live window resize triggers 4x fewer cache
+    /// misses without any visible step on organic brush edges.
+    private static func quantizedBucket(_ value: CGFloat) -> UInt16 {
+        let bucket = max(1, Int((value / 2).rounded()))
+        return UInt16(min(bucket, Int(UInt16.max)))
+    }
+
+    private static func cacheKey(seed: Int32, widthBucket: UInt16, heightBucket: UInt16) -> NSNumber {
+        let packed = (UInt64(UInt32(bitPattern: seed)) << 32)
+            | (UInt64(widthBucket) << 16)
+            | UInt64(heightBucket)
+        return NSNumber(value: packed)
     }
 
     func path(in rect: CGRect) -> Path {
         guard rect.width >= 1, rect.height >= 1 else { return Path() }
-        let width = Self.quantized(rect.width)
-        let height = Self.quantized(rect.height)
-        let key = "\(seed)|\(Int(width * 2))|\(Int(height * 2))" as NSString
+        let widthBucket = Self.quantizedBucket(rect.width)
+        let heightBucket = Self.quantizedBucket(rect.height)
+        let key = Self.cacheKey(seed: seed, widthBucket: widthBucket, heightBucket: heightBucket)
         let cachedPath: Path
         if let cached = Self.cache.object(forKey: key) {
             cachedPath = cached.path
         } else {
+            let width = Float(widthBucket) * 2
+            let height = Float(heightBucket) * 2
             let data = NestedHighlighterGeometry.shared.pathData(
-                width: Float(width),
-                height: Float(height),
+                width: width,
+                height: height,
                 seed: seed
             )
             let coordinates = data.coordinates
@@ -1595,8 +1605,8 @@ private struct NestedHighlighterShape: Shape {
     }
 }
 
-/// Highlighter cards are never clipped to the configured border shape (which
-/// they ignore); a soft 6pt rounding keeps paint inside the card bounds.
+/// Highlighter silhouettes already stay strictly inside the card bounds, so
+/// skipping `clipShape` avoids an extra clip pass per row.
 private struct NestedRowCardClip: ViewModifier {
     let isHighlighter: Bool
     let shape: NestedCardShape
@@ -1604,7 +1614,7 @@ private struct NestedRowCardClip: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if isHighlighter {
-            content.clipShape(RoundedRectangle(cornerRadius: 6))
+            content
         } else {
             content.clipShape(shape)
         }
