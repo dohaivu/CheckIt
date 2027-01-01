@@ -1034,7 +1034,7 @@ internal fun NestedItemRow(
                                 when {
                                     applyHighlighter -> Modifier.drawWithCache {
                                         val path = NestedHighlighterGeometry
-                                            .shape(size.width, size.height, highlighterSeed)
+                                            .pathData(size.width, size.height, highlighterSeed)
                                             .toComposePath()
                                         val fill = highlighterFill
                                         onDrawBehind { drawPath(path = path, color = fill) }

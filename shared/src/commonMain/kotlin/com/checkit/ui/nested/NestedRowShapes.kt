@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.checkit.domain.nested.HighlighterPathData
 import com.checkit.domain.nested.HighlighterShape
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
@@ -362,6 +363,31 @@ fun NestedBorderShape.verticalContentPadding(): Dp = when (this) {
     else -> 0.dp
 }
 
+
+/**
+ * Converts a flat [HighlighterPathData] directly into a Compose [Path] without
+ * allocating intermediate point/contour objects. Rings are filled even-odd, so
+ * hole contours cut dry-nib skip streaks without path boolean ops; the macOS
+ * SwiftUI renderer fills the same contours the same way.
+ */
+fun HighlighterPathData.toComposePath(): Path {
+    val path = Path()
+    path.fillType = PathFillType.EvenOdd
+    val contourCount = (contourOffsets.size - 1).coerceAtLeast(0)
+    for (contour in 0 until contourCount) {
+        val start = contourOffsets[contour]
+        val end = contourOffsets[contour + 1]
+        if (end <= start) continue
+        val first = start * 2
+        path.moveTo(coordinates[first], coordinates[first + 1])
+        for (index in (start + 1) until end) {
+            val offset = index * 2
+            path.lineTo(coordinates[offset], coordinates[offset + 1])
+        }
+        path.close()
+    }
+    return path
+}
 
 /**
  * Converts a shared [HighlighterShape] into a Compose [Path]. Rings are filled

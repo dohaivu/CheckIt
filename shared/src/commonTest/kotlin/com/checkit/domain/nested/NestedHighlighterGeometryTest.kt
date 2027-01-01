@@ -91,27 +91,27 @@ class NestedHighlighterGeometryTest {
     }
 
     @Test
-    fun resizingKeepsChippedAndTornRandomDetailsStable() {
-        // Chipped (family 1) and torn (family 3) used to re-roll their
-        // streaked holes/fibres when width changed because sampling consumed
-        // sequential RNG. Hole y positions depend only on height and random
-        // parameters, so they must not move when only width changes.
-        for (id in listOf("family-item-0", "family-item-1")) {
-            val seed = NestedHighlighterGeometry.seedFor(id)
-            val short = shape(seed, 200f, height)
-            val long = shape(seed, 360f, height)
+    fun resizingKeepsDryBrushSliversWidthStable() {
+        // Hole count and y positions depend only on height and seed parameters,
+        // so widening a row must never shift or re-roll dry-brush slivers.
+        var seedsWithHoles = 0
+        for (i in 0 until 32) {
+            val seed = NestedHighlighterGeometry.seedFor("resize-stable-$i")
+            val short = shape(seed, 220f, height)
+            val long = shape(seed, 380f, height)
             val shortHoles = short.contours.drop(1)
             val longHoles = long.contours.drop(1)
-            assertTrue(shortHoles.isNotEmpty(), "$id keeps its dry-brush holes")
-            assertEquals(shortHoles.size, longHoles.size, "$id hole count is width-stable")
+            if (shortHoles.isNotEmpty()) seedsWithHoles++
+            assertEquals(shortHoles.size, longHoles.size, "seed $i hole count is width-stable")
             for ((a, b) in shortHoles.zip(longHoles)) {
                 assertContentEquals(
                     a.points.map { it.y },
                     b.points.map { it.y },
-                    "$id hole y coordinates are width-stable"
+                    "seed $i hole y coordinates are width-stable"
                 )
             }
         }
+        assertTrue(seedsWithHoles >= 12, "expected varied dry-brush holes across seeds, got $seedsWithHoles")
     }
 
     @Test
@@ -157,6 +157,51 @@ class NestedHighlighterGeometryTest {
                     assertTrue(p.y > outerMinY && p.y < outerMaxY, "hole y ${p.y} outside $outerMinY..$outerMaxY")
                 }
             }
+        }
+    }
+
+    @Test
+    fun holesDoNotOverlapVertically() {
+        // Disjoint vertical lanes prevent even-odd overlap inversions.
+        for (i in 0 until 64) {
+            val s = shape(NestedHighlighterGeometry.seedFor("lanes-$i"), 320f, 44f)
+            val holeYRanges = s.contours.drop(1).map { hole ->
+                hole.points.minOf { it.y } to hole.points.maxOf { it.y }
+            }.sortedBy { it.first }
+            for (idx in 0 until holeYRanges.size - 1) {
+                val (_, curMaxY) = holeYRanges[idx]
+                val (nextMinY, _) = holeYRanges[idx + 1]
+                assertTrue(
+                    curMaxY < nextMinY,
+                    "seed $i has overlapping slits: $curMaxY >= $nextMinY"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun contoursContainNoDuplicateConsecutiveVertices() {
+        for (i in 0 until 64) {
+            val s = shape(NestedHighlighterGeometry.seedFor("dedup-$i"), 300f, 42f)
+            for (contour in s.contours) {
+                val pts = contour.points
+                for (idx in pts.indices) {
+                    val a = pts[idx]
+                    val b = pts[(idx + 1) % pts.size]
+                    val same = kotlin.math.abs(a.x - b.x) < 1e-4f && kotlin.math.abs(a.y - b.y) < 1e-4f
+                    assertTrue(!same, "seed $i has duplicate consecutive vertex $a")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun wideningKeepsLeftCapIdenticalAcrossManySeeds() {
+        for (i in 0 until 32) {
+            val seed = NestedHighlighterGeometry.seedFor("cap-$i")
+            val shortOuter = shape(seed, 180f, height).contours.first().points
+            val longOuter = shape(seed, 340f, height).contours.first().points
+            assertEquals(shortOuter.take(3), longOuter.take(3), "left cap shifted for seed $i")
         }
     }
 }
