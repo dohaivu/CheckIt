@@ -21,6 +21,7 @@ class NestedListToMarkdownTest {
         checkbox: Boolean = false,
         checked: Boolean = false,
         style: NestedTextStyle = NestedTextStyle.Normal,
+        fontFamily: com.checkit.domain.nested.NestedFontFamily = com.checkit.domain.nested.NestedFontFamily.Default,
         block: NestedBlockKind = NestedBlockKind.Outline,
         note: String? = null,
         tags: List<TagItem> = emptyList()
@@ -33,6 +34,7 @@ class NestedListToMarkdownTest {
         checkboxEnabled = checkbox,
         checked = checked,
         textStyle = style,
+        fontFamily = fontFamily,
         note = note,
         tags = tags,
         createdAtMillis = 0L,
@@ -131,8 +133,12 @@ class NestedListToMarkdownTest {
 
     @Test
     fun testTextStyleExport() {
-        fun export(style: NestedTextStyle, text: String) =
-            NestedItemNode(item = item("1", text, style = style)).toMarkdown()
+        fun export(
+            style: NestedTextStyle,
+            text: String,
+            fontFamily: com.checkit.domain.nested.NestedFontFamily = com.checkit.domain.nested.NestedFontFamily.Default
+        ) =
+            NestedItemNode(item = item("1", text, style = style, fontFamily = fontFamily)).toMarkdown()
 
         assertEquals("- Plain", export(NestedTextStyle.Normal, "Plain"))
         assertEquals("- **Bold**", export(NestedTextStyle(bold = true), "Bold"))
@@ -141,10 +147,21 @@ class NestedListToMarkdownTest {
             "- **_Both_**",
             export(NestedTextStyle(bold = true, italic = true), "Both")
         )
-        assertEquals("- `Mono`", export(NestedTextStyle(monospaced = true), "Mono"))
+        assertEquals(
+            "- `Mono`",
+            export(
+                NestedTextStyle.Normal,
+                "Mono",
+                com.checkit.domain.nested.NestedFontFamily.Mono
+            )
+        )
         assertEquals(
             "- _`Mono italic`_",
-            export(NestedTextStyle(italic = true, monospaced = true), "Mono italic")
+            export(
+                NestedTextStyle(italic = true),
+                "Mono italic",
+                com.checkit.domain.nested.NestedFontFamily.Mono
+            )
         )
         assertEquals(
             "- ~~Strike~~",
@@ -160,11 +177,11 @@ class NestedListToMarkdownTest {
                 NestedTextStyle(
                     bold = true,
                     italic = true,
-                    monospaced = true,
                     strikethrough = true,
                     underline = true
                 ),
-                "All"
+                "All",
+                com.checkit.domain.nested.NestedFontFamily.Mono
             )
         )
     }

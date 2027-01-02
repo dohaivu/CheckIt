@@ -48,21 +48,37 @@ private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Doub
 func nestedRowFont(
     _ style: NestedTextStyle,
     size: NestedTextSize,
-    block: NestedBlockKind = .outline
+    block: NestedBlockKind = .outline,
+    fontFamily: NestedFontFamily = .default_
 ) -> Font {
-    let pointSize: CGFloat
+    let basePointSize: CGFloat
     switch size {
-    case .small: pointSize = 12
-    case .normal: pointSize = 14
-    case .medium: pointSize = 16
-    case .large: pointSize = 22
-    case .extralarge: pointSize = 24
-    case .huge: pointSize = 28
-    default: pointSize = 14
+    case .small: basePointSize = 12
+    case .normal: basePointSize = 14
+    case .medium: basePointSize = 16
+    case .large: basePointSize = 22
+    case .extralarge: basePointSize = 24
+    case .huge: basePointSize = 28
+    default: basePointSize = 14
     }
+    // Hand runs optically smaller than the sans default.
+    let pointSize = fontFamily == .hand ? basePointSize + 1 : basePointSize
     let weight: Font.Weight = style.bold ? .bold : .regular
-    let design: Font.Design = style.monospaced ? .monospaced : .default
-    var font = Font.system(size: pointSize, weight: weight, design: design)
+    var font: Font
+    switch fontFamily {
+    case .hand:
+        if NSFont(name: "Bradley Hand", size: pointSize) != nil {
+            font = Font.custom("Bradley Hand", size: pointSize)
+        } else {
+            font = Font.system(size: pointSize, weight: weight, design: .serif).italic()
+        }
+    case .serif:
+        font = Font.system(size: pointSize, weight: weight, design: .serif)
+    case .mono:
+        font = Font.system(size: pointSize, weight: weight, design: .monospaced)
+    default:
+        font = Font.system(size: pointSize, weight: weight, design: .default)
+    }
     if style.italic || block == .quote {
         font = font.italic()
     }
@@ -497,7 +513,7 @@ struct NestedRowView: View, Equatable {
                     if isEditing {
                         TextField("", text: $editText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
                             .strikethrough(item.textStyle.strikethrough)
                             .underline(item.textStyle.underline)
                             .focused($fieldFocused)
@@ -564,7 +580,7 @@ struct NestedRowView: View, Equatable {
                             .writingToolsBehavior(.complete)
                     } else {
                         Text(rowText)
-                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
                             .foregroundStyle(nestedTextColor)
                             .strikethrough((item.checked && isOutlineBlock) || item.textStyle.strikethrough)
                             .underline(item.textStyle.underline)
@@ -709,7 +725,7 @@ struct NestedRowView: View, Equatable {
                     .frame(width: 7, height: 7)
             }
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-                .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
+                .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
                 .foregroundStyle(nestedTextColor)
                 .strikethrough(item.textStyle.strikethrough)
                 .underline(item.textStyle.underline)

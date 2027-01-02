@@ -42,6 +42,7 @@ class NestedItemStyleTest {
         block = NestedBlockKind.Paragraph,
         textStyle = NestedTextStyle(bold = true, italic = true),
         textSize = NestedTextSize.Large,
+        fontFamily = com.checkit.domain.nested.NestedFontFamily.Hand,
         textColor = NestedColorToken.Green,
         backgroundColor = NestedColorToken.Yellow,
         borderShape = NestedBorderShape.Pill,
@@ -66,6 +67,7 @@ class NestedItemStyleTest {
         assertEquals(NestedBlockKind.Paragraph, style.block)
         assertEquals(NestedTextStyle(bold = true, italic = true), style.textStyle)
         assertEquals(NestedTextSize.Large, style.textSize)
+        assertEquals(com.checkit.domain.nested.NestedFontFamily.Hand, style.fontFamily)
         assertEquals(NestedColorToken.Green, style.textColor)
         assertEquals(NestedColorToken.Yellow, style.backgroundColor)
         assertEquals(NestedBorderShape.Pill, style.borderShape)
@@ -99,6 +101,7 @@ class NestedItemStyleTest {
         assertEquals(NestedBlockKind.Outline, NestedItemStyle.Default.block)
         assertEquals(NestedTextStyle.Normal, NestedItemStyle.Default.textStyle)
         assertEquals(NestedTextSize.Normal, NestedItemStyle.Default.textSize)
+        assertEquals(com.checkit.domain.nested.NestedFontFamily.Default, NestedItemStyle.Default.fontFamily)
         assertEquals(NestedColorToken.Default, NestedItemStyle.Default.backgroundColor)
         assertEquals(NestedCalloutStyle.None, NestedItemStyle.Default.callout)
         assertNull(NestedItemStyle.Default.borderWidth)

@@ -35,6 +35,7 @@ class NestedForceSyncTest {
         text: String = id,
         label: String? = null,
         borderWidth: String? = null,
+        fontFamily: String = "Default",
         createdAt: Long = 1_100L,
         updatedAt: Long = 2_100L,
         dirty: Boolean = false,
@@ -47,6 +48,7 @@ class NestedForceSyncTest {
         text = text,
         label = label,
         borderWidth = borderWidth,
+        fontFamily = fontFamily,
         createdAtMillis = createdAt,
         updatedAtMillis = updatedAt,
         dirty = dirty,
@@ -61,6 +63,7 @@ class NestedForceSyncTest {
         text: String = id,
         label: String? = null,
         borderWidth: String? = null,
+        fontFamily: String = "Default",
         tagIds: List<String> = emptyList(),
         createdAt: Long = 3_000L,
         updatedAt: Long = 4_000L,
@@ -76,6 +79,7 @@ class NestedForceSyncTest {
         checkboxEnabled = false,
         checked = false,
         textStyle = "normal",
+        fontFamily = fontFamily,
         textColor = "Default",
         backgroundColor = "Default",
         borderWidth = borderWidth,
@@ -115,6 +119,7 @@ class NestedForceSyncTest {
                 text = "Buy milk",
                 label = "🔥 TOP 3",
                 borderWidth = "Thick",
+                fontFamily = "Hand",
             ),
             tagIds = listOf("tag-a", "tag-b"),
             nowMillis = now,
@@ -127,6 +132,7 @@ class NestedForceSyncTest {
         assertEquals("Buy milk", map[NestedSyncDocument.FIELD_TEXT])
         assertEquals("🔥 TOP 3", map[NestedSyncDocument.FIELD_LABEL])
         assertEquals("Thick", map[NestedSyncDocument.FIELD_BORDER_WIDTH])
+        assertEquals("Hand", map[NestedSyncDocument.FIELD_FONT_FAMILY])
         assertEquals(listOf("tag-a", "tag-b"), map[NestedSyncDocument.FIELD_TAG_IDS])
         assertEquals(1_100L, (map[NestedSyncDocument.FIELD_CREATED_AT] as Number).toLong())
         assertEquals(now, (map[NestedSyncDocument.FIELD_UPDATED_AT] as Number).toLong())
@@ -261,6 +267,7 @@ class NestedForceSyncTest {
                     documentId = "stale-doc",
                     text = "Cloud text",
                     borderWidth = "ExtraThick",
+                    fontFamily = "Serif",
                     createdAt = 3_000L,
                     updatedAt = 4_000L,
                 )
@@ -273,6 +280,7 @@ class NestedForceSyncTest {
         assertEquals("doc-1", item.documentId)
         assertEquals("Cloud text", item.text)
         assertEquals("ExtraThick", item.borderWidth)
+        assertEquals("Serif", item.fontFamily)
         assertEquals(3_000L, item.createdAtMillis)
         assertEquals(4_000L, item.updatedAtMillis)
         assertTrue(!item.dirty)

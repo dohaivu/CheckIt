@@ -409,7 +409,7 @@ private struct NestedFocusRowView: View {
 
     private var text: some View {
         Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block))
+            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
             .foregroundStyle(textColor)
             .strikethrough((item.checked && item.block == .outline) || item.textStyle.strikethrough)
             .underline(item.textStyle.underline)

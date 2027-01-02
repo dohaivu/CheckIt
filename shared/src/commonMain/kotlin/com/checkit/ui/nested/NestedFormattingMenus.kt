@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +54,7 @@ import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
@@ -73,13 +75,14 @@ internal fun NestedTypographyMenu(
     item: NestedListItem,
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
-    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedColorToken, NestedColorToken) -> Unit,
+    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedFontFamily, NestedColorToken, NestedColorToken) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isActive = item.block != NestedBlockKind.Outline ||
         !item.textStyle.isNormal ||
+        item.fontFamily != NestedFontFamily.Default ||
         item.textSize != NestedTextSize.Normal ||
         item.checkboxEnabled
     Box {
@@ -95,6 +98,31 @@ internal fun NestedTypographyMenu(
                     .widthIn(max = 320.dp)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
+                TypographySectionHeader("Font")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedFontFamily.entries.forEach { family ->
+                        SelectableChip(
+                            label = family.displayName(),
+                            selected = family == item.fontFamily,
+                            labelStyle = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = family.composeFontFamily()
+                            )
+                        ) {
+                            expanded = false
+                            onFormattingChange(
+                                item.textStyle,
+                                item.textSize,
+                                family,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 TypographySectionHeader("Style")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -107,6 +135,7 @@ internal fun NestedTypographyMenu(
                         onFormattingChange(
                             NestedTextStyle.Normal,
                             item.textSize,
+                            item.fontFamily,
                             item.textColor,
                             item.backgroundColor
                         )
@@ -119,6 +148,7 @@ internal fun NestedTypographyMenu(
                             onFormattingChange(
                                 item.textStyle.toggled(flag),
                                 item.textSize,
+                                item.fontFamily,
                                 item.textColor,
                                 item.backgroundColor
                             )
@@ -140,6 +170,7 @@ internal fun NestedTypographyMenu(
                             onFormattingChange(
                                 item.textStyle,
                                 size,
+                                item.fontFamily,
                                 item.textColor,
                                 item.backgroundColor
                             )
@@ -738,6 +769,7 @@ internal fun SelectableChip(
     label: String,
     selected: Boolean,
     leadingIcon: (@Composable () -> Unit)? = null,
+    labelStyle: TextStyle? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -754,7 +786,7 @@ internal fun SelectableChip(
         leadingIcon?.invoke()
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle ?: MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

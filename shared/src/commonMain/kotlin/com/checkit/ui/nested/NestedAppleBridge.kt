@@ -5,6 +5,7 @@ import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -374,10 +375,11 @@ class NestedAppleHelper(
         itemId: String,
         style: NestedTextStyle,
         textSize: NestedTextSize,
+        fontFamily: NestedFontFamily,
         textColor: NestedColorToken,
         backgroundColor: NestedColorToken
     ) {
-        scope.launch { runCatching { updateItemFormatting(itemId, style, textSize, textColor, backgroundColor) } }
+        scope.launch { runCatching { updateItemFormatting(itemId, style, textSize, fontFamily, textColor, backgroundColor) } }
     }
 
     /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
@@ -396,6 +398,7 @@ class NestedAppleHelper(
         itemId: String,
         styleName: String,
         textSizeName: String,
+        fontFamilyName: String,
         textColorName: String,
         backgroundColorName: String
     ) {
@@ -405,6 +408,7 @@ class NestedAppleHelper(
                     itemId,
                     NestedTextStyle.parse(styleName),
                     runCatching { NestedTextSize.valueOf(textSizeName) }.getOrDefault(NestedTextSize.Normal),
+                    NestedFontFamily.fromName(fontFamilyName),
                     NestedColorToken.valueOf(textColorName),
                     NestedColorToken.valueOf(backgroundColorName)
                 )
@@ -421,6 +425,7 @@ class NestedAppleHelper(
         itemIds: List<String>,
         styleName: String?,
         textSizeName: String?,
+        fontFamilyName: String?,
         textColorName: String?,
         backgroundColorName: String?
     ) {
@@ -429,6 +434,7 @@ class NestedAppleHelper(
         val textSize = textSizeName?.let {
             runCatching { NestedTextSize.valueOf(it) }.getOrNull()
         }
+        val fontFamily = fontFamilyName?.let { NestedFontFamily.fromName(it) }
         val textColor = textColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         val background = backgroundColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         scope.launch {
@@ -440,6 +446,7 @@ class NestedAppleHelper(
                             itemId,
                             style ?: item.textStyle,
                             textSize ?: item.textSize,
+                            fontFamily ?: item.fontFamily,
                             textColor ?: item.textColor,
                             background ?: item.backgroundColor
                         )
@@ -462,6 +469,7 @@ class NestedAppleHelper(
                             itemId,
                             item.textStyle.toggled(flag),
                             item.textSize,
+                            item.fontFamily,
                             item.textColor,
                             item.backgroundColor
                         )

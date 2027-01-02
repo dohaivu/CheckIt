@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.TagItem
@@ -98,6 +99,7 @@ import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedHighlighterGeometry
@@ -187,10 +189,19 @@ internal fun priorityColor(priority: TaskPriority): Color =
     remember(priority) { priority.priorityHex()?.parseHexColorOrNull() }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
+/** System-only Compose typeface for a curated row font family. */
+internal fun NestedFontFamily.composeFontFamily(): FontFamily = when (this) {
+    NestedFontFamily.Default -> FontFamily.SansSerif
+    NestedFontFamily.Serif -> FontFamily.Serif
+    NestedFontFamily.Mono -> FontFamily.Monospace
+    NestedFontFamily.Hand -> FontFamily.Cursive
+}
+
 @Composable
 internal fun nestedTextStyle(
     style: NestedTextStyle,
-    size: NestedTextSize = NestedTextSize.Normal
+    size: NestedTextSize = NestedTextSize.Normal,
+    fontFamily: NestedFontFamily = NestedFontFamily.Default
 ): TextStyle {
     val base = when (size) {
         NestedTextSize.Small -> MaterialTheme.typography.bodySmall
@@ -200,10 +211,12 @@ internal fun nestedTextStyle(
         NestedTextSize.ExtraLarge -> MaterialTheme.typography.headlineSmall
         NestedTextSize.Huge -> MaterialTheme.typography.headlineMedium
     }
-    var result = base
+    var result = base.copy(fontFamily = fontFamily.composeFontFamily())
+    if (fontFamily == NestedFontFamily.Hand) {
+        result = result.copy(fontSize = TextUnit(base.fontSize.value + 1f, base.fontSize.type))
+    }
     if (style.bold) result = result.copy(fontWeight = FontWeight.Bold)
     if (style.italic) result = result.copy(fontStyle = FontStyle.Italic)
-    if (style.monospaced) result = result.copy(fontFamily = FontFamily.Monospace)
     val decorations = buildList {
         if (style.strikethrough) add(TextDecoration.LineThrough)
         if (style.underline) add(TextDecoration.Underline)
@@ -580,7 +593,7 @@ internal fun NestedItemRow(
     } else {
         baseTextColor
     }
-    val itemTextStyle = nestedTextStyle(effectiveTextStyle, item.textSize)
+    val itemTextStyle = nestedTextStyle(effectiveTextStyle, item.textSize, item.fontFamily)
     val itemTextDecoration = run {
         val baseDecoration = itemTextStyle.textDecoration ?: TextDecoration.None
         val decorations = buildList {

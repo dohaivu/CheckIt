@@ -78,6 +78,7 @@ class NestedSyncDocumentTest {
             block = "Paragraph",
             textStyle = "bold+italic",
             textSize = "Large",
+            fontFamily = "Serif",
             textColor = "Blue",
             backgroundColor = "Default",
             borderShape = "Cloud",
@@ -121,6 +122,7 @@ class NestedSyncDocumentTest {
         assertEquals("Paragraph", remote?.block)
         assertEquals("bold+italic", remote?.textStyle)
         assertEquals("Large", remote?.textSize)
+        assertEquals("Serif", remote?.fontFamily)
         assertEquals("Cloud", remote?.borderShape)
         assertEquals("Dashed", remote?.borderStyle)
         assertEquals("Pink", remote?.borderColor)
@@ -169,9 +171,11 @@ class NestedSyncDocumentTest {
         )
         assertEquals("normal", map[NestedSyncDocument.FIELD_TEXT_STYLE])
         assertEquals("Normal", map[NestedSyncDocument.FIELD_TEXT_SIZE])
+        assertEquals("Default", map[NestedSyncDocument.FIELD_FONT_FAMILY])
         val decoded = NestedSyncDocument.itemFromMap("doc-1", map)
         assertEquals("normal", decoded?.textStyle)
         assertEquals("Normal", decoded?.textSize)
+        assertEquals("Default", decoded?.fontFamily)
     }
 
     @Test

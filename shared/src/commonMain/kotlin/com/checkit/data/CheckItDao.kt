@@ -1282,11 +1282,12 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
-    @Query("UPDATE nested_list_items SET textStyle = :textStyle, textSize = :textSize, textColor = :textColor, backgroundColor = :backgroundColor, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
+    @Query("UPDATE nested_list_items SET textStyle = :textStyle, textSize = :textSize, fontFamily = :fontFamily, textColor = :textColor, backgroundColor = :backgroundColor, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemFormatting(
         itemId: String,
         textStyle: String,
         textSize: String,
+        fontFamily: String,
         textColor: String,
         backgroundColor: String,
         updatedAtMillis: Long
@@ -1367,6 +1368,7 @@ interface CheckItDao {
             collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
             textStyle = :textStyle,
             textSize = :textSize,
+            fontFamily = :fontFamily,
             textColor = :textColor,
             backgroundColor = :backgroundColor,
             borderShape = :borderShape,
@@ -1389,6 +1391,7 @@ interface CheckItDao {
         block: String,
         textStyle: String,
         textSize: String,
+        fontFamily: String,
         textColor: String,
         backgroundColor: String,
         borderShape: String,

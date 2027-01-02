@@ -28,11 +28,10 @@ class NestedTextStyleTest {
         }
 
         assertEquals(
-            "bold+italic+monospaced+strikethrough+underline",
+            "bold+italic+strikethrough+underline",
             NestedTextStyle(
                 bold = true,
                 italic = true,
-                monospaced = true,
                 strikethrough = true,
                 underline = true
             ).encode()
@@ -70,7 +69,7 @@ class NestedTextStyleTest {
         val boldItalic = NestedTextStyle.Normal.toggled(NestedTextStyleFlag.Bold).toggled(NestedTextStyleFlag.Italic)
         assertTrue(boldItalic.bold)
         assertTrue(boldItalic.italic)
-        assertFalse(boldItalic.monospaced)
+        assertFalse(boldItalic.strikethrough)
 
         val italicOnly = boldItalic.toggled(NestedTextStyleFlag.Bold)
         assertFalse(italicOnly.bold)

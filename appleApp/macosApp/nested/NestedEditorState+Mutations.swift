@@ -40,14 +40,26 @@ extension NestedEditorState {
     /// Shared predefined label choices, single-sourced in Kotlin.
     var predefinedLabels: [String] { cachedPredefinedLabels }
 
-    func updateFormatting(id: String, style: NestedTextStyle, textSize: NestedTextSize, textColor: NestedColorToken, background: NestedColorToken) {
+    func updateFormatting(id: String, style: NestedTextStyle, textSize: NestedTextSize, fontFamily: NestedFontFamily, textColor: NestedColorToken, background: NestedColorToken) {
         let ids = batchTargetIds(for: id)
         helper.updateFormattingFieldsForItems(
             itemIds: ids,
             styleName: style.encode(),
             textSizeName: textSize.name,
+            fontFamilyName: fontFamily.name,
             textColorName: textColor.name,
             backgroundColorName: background.name
+        )
+    }
+
+    func updateFontFamily(id: String, fontFamily: NestedFontFamily) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textSizeName: nil,
+            fontFamilyName: fontFamily.name,
+            textColorName: nil,
+            backgroundColorName: nil
         )
     }
 
@@ -80,6 +92,7 @@ extension NestedEditorState {
             itemIds: batchTargetIds(for: id),
             styleName: "normal",
             textSizeName: nil,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: nil
         )
@@ -90,6 +103,7 @@ extension NestedEditorState {
             itemIds: batchTargetIds(for: id),
             styleName: nil,
             textSizeName: size.name,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: nil
         )
@@ -110,6 +124,7 @@ extension NestedEditorState {
             itemIds: ids,
             styleName: nil,
             textSizeName: sizes[nextIndex].name,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: nil
         )
@@ -120,6 +135,7 @@ extension NestedEditorState {
             itemIds: batchTargetIds(for: id),
             styleName: nil,
             textSizeName: nil,
+            fontFamilyName: nil,
             textColorName: color.name,
             backgroundColorName: nil
         )
@@ -130,6 +146,7 @@ extension NestedEditorState {
             itemIds: batchTargetIds(for: id),
             styleName: nil,
             textSizeName: nil,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: color.name
         )

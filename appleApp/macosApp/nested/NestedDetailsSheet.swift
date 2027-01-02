@@ -710,7 +710,10 @@ struct NestedFormattingBar: View {
 
     /// Toggleable style flags and text sizes in picker order.
     private let styleFlags: [NestedTextStyleFlag] = [
-        .bold, .italic, .monostyled, .strikethrough, .underline
+        .bold, .italic, .strikethrough, .underline
+    ]
+    private let fontFamilies: [NestedFontFamily] = [
+        .default_, .serif, .mono, .hand
     ]
     private let textSizes: [NestedTextSize] = [
         .small, .normal, .medium, .large, .extralarge, .huge
@@ -762,7 +765,7 @@ struct NestedFormattingBar: View {
             } label: {
                 NestedMenuTrigger(
                     symbol: "textformat.size",
-                    tint: (item.textStyle.isNormal && item.textSize == .normal && item.block == NestedBlockKind.outline)
+                    tint: (item.textStyle.isNormal && item.textSize == .normal && item.fontFamily == .default_ && item.block == NestedBlockKind.outline)
                         ? .secondary : .accentColor
                 )
             }
@@ -775,6 +778,7 @@ struct NestedFormattingBar: View {
                     hasChildren: hasChildren,
                     blocks: blocks,
                     styleFlags: styleFlags,
+                    fontFamilies: fontFamilies,
                     textSizes: textSizes,
                     onBlock: { block in
                         state.updateBlock(id: item.id, block: block)
@@ -784,6 +788,9 @@ struct NestedFormattingBar: View {
                     },
                     onClearTextStyle: {
                         state.clearTextStyle(id: item.id)
+                    },
+                    onFontFamily: { family in
+                        state.updateFontFamily(id: item.id, fontFamily: family)
                     },
                     onTextSize: { size in
                         state.updateTextSize(id: item.id, size: size)
@@ -1248,6 +1255,7 @@ struct NestedPickerRow: View {
     let title: String
     var icon: NSImage? = nil
     var selected: Bool
+    var titleFont: Font? = nil
     var action: () -> Void
 
     var body: some View {
@@ -1265,7 +1273,7 @@ struct NestedPickerRow: View {
                         .frame(width: 16, height: 16)
                 }
                 Text(title)
-                    .font(.system(size: 12))
+                    .font(titleFont ?? .system(size: 12))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 0)
@@ -1596,10 +1604,12 @@ struct NestedTextStylePickerView: View {
     let hasChildren: Bool
     let blocks: [NestedBlockKind]
     let styleFlags: [NestedTextStyleFlag]
+    let fontFamilies: [NestedFontFamily]
     let textSizes: [NestedTextSize]
     let onBlock: (NestedBlockKind) -> Void
     let onToggleStyleFlag: (NestedTextStyleFlag) -> Void
     let onClearTextStyle: () -> Void
+    let onFontFamily: (NestedFontFamily) -> Void
     let onTextSize: (NestedTextSize) -> Void
     let onToggleCheckbox: () -> Void
     let onAddChildCheckboxes: () -> Void
@@ -1608,15 +1618,34 @@ struct NestedTextStylePickerView: View {
         switch flag {
         case .bold: return item.textStyle.bold
         case .italic: return item.textStyle.italic
-        case .monostyled: return item.textStyle.monospaced
         case .strikethrough: return item.textStyle.strikethrough
         case .underline: return item.textStyle.underline
         default: return false
         }
     }
 
+    private func familyPreviewFont(_ family: NestedFontFamily) -> Font {
+        switch family {
+        case .hand: return .custom("Bradley Hand", size: 13)
+        case .serif: return .system(size: 12, design: .serif)
+        case .mono: return .system(size: 12, design: .monospaced)
+        default: return .system(size: 12, design: .default)
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
+            NestedPickerColumn(title: "Font") {
+                ForEach(fontFamilies, id: \.self) { family in
+                    NestedPickerRow(
+                        title: family.name,
+                        selected: family == item.fontFamily,
+                        titleFont: familyPreviewFont(family)
+                    ) {
+                        onFontFamily(family)
+                    }
+                }
+            }
             NestedPickerColumn(title: "Style") {
                 NestedPickerRow(title: "Normal", selected: item.textStyle.isNormal) {
                     onClearTextStyle()

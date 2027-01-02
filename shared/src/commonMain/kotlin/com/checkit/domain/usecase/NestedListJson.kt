@@ -12,6 +12,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
@@ -103,6 +104,7 @@ data class NestedItemExportData(
     val block: String = "Outline",
     val textStyle: String = "normal",
     val textSize: String = "Normal",
+    val fontFamily: String = "Default",
     val textColor: String = "Default",
     val backgroundColor: String = "Default",
     val borderShape: String = "Rounded",
@@ -160,6 +162,7 @@ fun NestedItemNode.toExportData(): NestedItemExportData =
         block = item.block.name,
         textStyle = item.textStyle.encode(),
         textSize = item.textSize.name,
+        fontFamily = item.fontFamily.name,
         textColor = item.textColor.name,
         backgroundColor = item.backgroundColor.name,
         borderShape = item.borderShape.name,
@@ -225,6 +228,7 @@ fun NestedItemExportData.toNestedItemNode(
             textStyle = NestedTextStyle.parse(textStyle),
             textSize = runCatching { NestedTextSize.valueOf(textSize) }
                 .getOrDefault(NestedTextSize.Normal),
+            fontFamily = NestedFontFamily.fromName(fontFamily),
             textColor = runCatching { NestedColorToken.valueOf(textColor) }
                 .getOrDefault(NestedColorToken.Default),
             backgroundColor = runCatching { NestedColorToken.valueOf(backgroundColor) }

@@ -5,6 +5,7 @@ import com.checkit.domain.MetricItem
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemMove
 import com.checkit.domain.nested.NestedItemStyle
@@ -417,9 +418,10 @@ class UpdateNestedItemFormattingUseCase(
         itemId: String,
         textStyle: NestedTextStyle,
         textSize: NestedTextSize,
+        fontFamily: NestedFontFamily,
         textColor: NestedColorToken,
         backgroundColor: NestedColorToken
-    ) = repository.updateNestedItemFormatting(itemId, textStyle, textSize, textColor, backgroundColor)
+    ) = repository.updateNestedItemFormatting(itemId, textStyle, textSize, fontFamily, textColor, backgroundColor)
 }
 
 class UpdateNestedItemBorderUseCase(

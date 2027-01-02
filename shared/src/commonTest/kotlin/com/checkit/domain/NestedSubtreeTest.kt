@@ -46,8 +46,9 @@ class NestedSubtreeTest {
         checked = true,
         completedAtMillis = 123L,
         collapsed = collapsed,
-        textStyle = NestedTextStyle(bold = true, monospaced = true),
+        textStyle = NestedTextStyle(bold = true),
         textSize = NestedTextSize.Medium,
+        fontFamily = com.checkit.domain.nested.NestedFontFamily.Serif,
         textColor = NestedColorToken.Blue,
         backgroundColor = NestedColorToken.Yellow,
         borderShape = NestedBorderShape.Pill,
@@ -168,8 +169,9 @@ class NestedSubtreeTest {
         assertEquals("a", root.text)
         assertEquals("note-a", root.note)
         assertEquals("label-a", root.label)
-        assertEquals(NestedTextStyle(bold = true, monospaced = true), root.textStyle)
+        assertEquals(NestedTextStyle(bold = true), root.textStyle)
         assertEquals(NestedTextSize.Medium, root.textSize)
+        assertEquals(com.checkit.domain.nested.NestedFontFamily.Serif, root.fontFamily)
         assertEquals(NestedColorToken.Blue, root.textColor)
         assertEquals(NestedColorToken.Yellow, root.backgroundColor)
         assertEquals(NestedBorderShape.Pill, root.borderShape)

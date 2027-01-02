@@ -20,7 +20,6 @@ import kotlinx.datetime.LocalDate
 enum class NestedTextStyleFlag {
     Bold,
     Italic,
-    Monostyled,
     Strikethrough,
     Underline
 }
@@ -36,17 +35,15 @@ enum class NestedTextStyleFlag {
 data class NestedTextStyle(
     val bold: Boolean = false,
     val italic: Boolean = false,
-    val monospaced: Boolean = false,
     val strikethrough: Boolean = false,
     val underline: Boolean = false
 ) {
     val isNormal: Boolean
-        get() = !bold && !italic && !monospaced && !strikethrough && !underline
+        get() = !bold && !italic && !strikethrough && !underline
 
     fun has(flag: NestedTextStyleFlag): Boolean = when (flag) {
         NestedTextStyleFlag.Bold -> bold
         NestedTextStyleFlag.Italic -> italic
-        NestedTextStyleFlag.Monostyled -> monospaced
         NestedTextStyleFlag.Strikethrough -> strikethrough
         NestedTextStyleFlag.Underline -> underline
     }
@@ -54,7 +51,6 @@ data class NestedTextStyle(
     fun toggled(flag: NestedTextStyleFlag): NestedTextStyle = when (flag) {
         NestedTextStyleFlag.Bold -> copy(bold = !bold)
         NestedTextStyleFlag.Italic -> copy(italic = !italic)
-        NestedTextStyleFlag.Monostyled -> copy(monospaced = !monospaced)
         NestedTextStyleFlag.Strikethrough -> copy(strikethrough = !strikethrough)
         NestedTextStyleFlag.Underline -> copy(underline = !underline)
     }
@@ -64,7 +60,6 @@ data class NestedTextStyle(
         listOfNotNull(
             "bold".takeIf { bold },
             "italic".takeIf { italic },
-            "monospaced".takeIf { monospaced },
             "strikethrough".takeIf { strikethrough },
             "underline".takeIf { underline }
         ).joinToString("+").ifEmpty { "normal" }
@@ -82,11 +77,34 @@ data class NestedTextStyle(
             return NestedTextStyle(
                 bold = "bold" in tokens,
                 italic = "italic" in tokens,
-                monospaced = "monospaced" in tokens,
                 strikethrough = "strikethrough" in tokens,
                 underline = "underline" in tokens
             )
         }
+    }
+}
+
+/**
+ * Curated, system-font-only row typeface. Persisted by [name] in Room, sync
+ * payloads, and JSON exports; an unknown value reads back as [Default].
+ *
+ * The actual platform mapping lives in the renderers (Compose and SwiftUI);
+ * no font files are bundled. [Hand] gets a small optical size bump because
+ * its cursive face runs smaller than the sans default.
+ */
+enum class NestedFontFamily {
+    Default,
+    Serif,
+    Mono,
+    Hand;
+
+    /** Presentational label; the enum name is the persisted value. */
+    fun displayName(): String = name
+
+    companion object {
+        /** Parses a persisted [name]; anything unknown or blank falls back to [Default]. */
+        fun fromName(raw: String?): NestedFontFamily =
+            entries.firstOrNull { it.name == raw } ?: Default
     }
 }
 
@@ -630,6 +648,7 @@ data class NestedListItem(
     val block: NestedBlockKind = NestedBlockKind.Outline,
     val textStyle: NestedTextStyle = NestedTextStyle.Normal,
     val textSize: NestedTextSize = NestedTextSize.Normal,
+    val fontFamily: NestedFontFamily = NestedFontFamily.Default,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
     val borderShape: NestedBorderShape = NestedCalloutDefaults.borderShape,

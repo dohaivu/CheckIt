@@ -2,6 +2,7 @@ package com.checkit.domain.usecase
 
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
@@ -101,7 +102,7 @@ fun NestedItemNode.toMarkdown(
     } else {
         val style = item.textStyle
         var text = rawText
-        if (style.monospaced) text = "`$text`"
+        if (item.fontFamily == NestedFontFamily.Mono) text = "`$text`"
         if (style.italic) text = "_${text}_"
         if (style.bold) text = "**$text**"
         if (style.strikethrough) text = "~~$text~~"

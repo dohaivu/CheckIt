@@ -136,6 +136,7 @@ import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
@@ -301,7 +302,7 @@ internal fun NestedFormattingBar(
     item: NestedListItem,
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
-    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedColorToken, NestedColorToken) -> Unit,
+    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedFontFamily, NestedColorToken, NestedColorToken) -> Unit,
     onBorderChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Unit,
     onCalloutChange: (NestedCalloutStyle, String?, String?) -> Unit,
     onCalloutLayoutChange: (NestedCalloutLayout?) -> Unit = {},
@@ -359,8 +360,8 @@ internal fun NestedFormattingBar(
             ColorPairMenu(
                 textColor = item.textColor,
                 backgroundColor = item.backgroundColor,
-                onTextColor = { token -> onFormattingChange(item.textStyle, item.textSize, token, item.backgroundColor) },
-                onBackgroundColor = { token -> onFormattingChange(item.textStyle, item.textSize, item.textColor, token) }
+                onTextColor = { token -> onFormattingChange(item.textStyle, item.textSize, item.fontFamily, token, item.backgroundColor) },
+                onBackgroundColor = { token -> onFormattingChange(item.textStyle, item.textSize, item.fontFamily, item.textColor, token) }
             )
 
             BorderMenu(

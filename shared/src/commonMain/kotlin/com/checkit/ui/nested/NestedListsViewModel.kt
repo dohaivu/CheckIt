@@ -25,6 +25,7 @@ import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.computeNestedInsertPosition
 
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TagItem
@@ -1110,8 +1111,8 @@ class NestedListsViewModel(
         viewModelScope.launch { updateItemBlockUseCase(itemId, block) }
     }
 
-    fun updateItemFormatting(itemId: String, style: NestedTextStyle, size: NestedTextSize, text: NestedColorToken, bg: NestedColorToken) {
-        viewModelScope.launch { updateItemFormattingUseCase(itemId, style, size, text, bg) }
+    fun updateItemFormatting(itemId: String, style: NestedTextStyle, size: NestedTextSize, fontFamily: NestedFontFamily, text: NestedColorToken, bg: NestedColorToken) {
+        viewModelScope.launch { updateItemFormattingUseCase(itemId, style, size, fontFamily, text, bg) }
     }
 
     fun updateItemBorder(itemId: String, shape: NestedBorderShape, style: NestedBorderStyle, color: NestedColorToken, width: NestedBorderWidth?) {
