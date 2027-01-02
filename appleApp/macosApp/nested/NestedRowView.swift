@@ -663,12 +663,10 @@ struct NestedRowView: View, Equatable {
             }
         }
         .background {
-            // Today Focus wash sits on the canvas, behind the guides and the
-            // row card, so each marked subtree reads as one tinted block.
-            ZStack(alignment: .topLeading) {
-                palette.canvas
-                todayFocusBand
-            }
+            // Today Focus wash sits behind the guides and row card; the canvas
+            // (or paper backdrop) is drawn once behind the ScrollView so dots
+            // and notebook rules remain visible across rows.
+            todayFocusBand
         }
         .background(
             GeometryReader { geo in

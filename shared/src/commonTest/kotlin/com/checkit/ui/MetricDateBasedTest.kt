@@ -66,8 +66,9 @@ class MetricDateBasedTest {
 
     @Test
     fun dueDateLabelShowsDateAndOptionalTime() {
-        val dateOnly = dueDate(LocalDate(2026, 10, 5)).dueDateLabel()
-        val withTime = dueDate(LocalDate(2026, 10, 5), 14 * 60 + 30).dueDateLabel()
+        val sameYearDate = LocalDate(today().year, 10, 5)
+        val dateOnly = dueDate(sameYearDate).dueDateLabel()
+        val withTime = dueDate(sameYearDate, 14 * 60 + 30).dueDateLabel()
         assertFalse(dateOnly.contains(","), dateOnly)
         assertTrue(withTime.endsWith(", 2:30 PM"), withTime)
     }

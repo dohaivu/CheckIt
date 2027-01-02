@@ -180,7 +180,9 @@ internal fun NestedListScreen(
                     notePreviewLines = state.notePreviewLines,
                     onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
                     cleanModeEnabled = state.cleanModeEnabled,
-                    onSelectCleanMode = viewModel::updateCleanMode
+                    onSelectCleanMode = viewModel::updateCleanMode,
+                    paperBackground = state.paperBackground,
+                    onSelectPaperBackground = viewModel::updatePaperBackground
                 )
             }
 
@@ -425,7 +427,10 @@ internal fun NestedListScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedPaperBackground(state.paperBackground)
+                    .padding(horizontal = 8.dp)
             ) {
                 if (addingItem != null && addingItem.draft.anchorId == null) {
                     item(key = "new-root", contentType = "new-item") {

@@ -123,6 +123,7 @@ extension EnvironmentValues {
 /// Sheet opened from the editor bar's More menu.
 struct NestedReadingThemeSheet: View {
     @Binding var selection: NestedReadingTheme
+    @Binding var paperBackground: NestedPaperBackground
     @Environment(\.dismiss) private var dismiss
 
     private let columns = [GridItem(.adaptive(minimum: 148), spacing: 12)]
@@ -142,6 +143,20 @@ struct NestedReadingThemeSheet: View {
                 ForEach(NestedReadingTheme.allCases) { theme in
                     themeCard(theme)
                 }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Paper Background")
+                    .font(.headline)
+                Picker("Paper Background", selection: $paperBackground) {
+                    ForEach(NestedPaperBackground.allCases) { bg in
+                        Text(bg.title).tag(bg)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
 
             HStack {
@@ -223,5 +238,89 @@ struct NestedReadingThemeSheet: View {
         Capsule()
             .fill(color)
             .frame(width: width, height: 5)
+    }
+}
+
+/// Local view-only notebook page backdrop for the outline viewport.
+/// Stored in `UserDefaults` (`nested.paperBackground`) and never synced.
+enum NestedPaperBackground: String, CaseIterable, Identifiable {
+    case plain = "plain"
+    case warmPaper = "warm_paper"
+    case dotGrid = "dot_grid"
+    case ruled = "ruled"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .plain: return "Plain"
+        case .warmPaper: return "Warm paper"
+        case .dotGrid: return "Dot grid"
+        case .ruled: return "Ruled"
+        }
+    }
+}
+
+/// Renders the selected notebook page backdrop across the visible outline
+/// viewport using `Canvas` so there is zero per-row cost.
+struct NestedPaperBackgroundView: View {
+    let style: NestedPaperBackground
+    let palette: NestedReadingPalette
+
+    private static let warmPaperLight = Color(nestedHex: "FAF8F3")!
+    private static let warmPaperDark = Color(nestedHex: "1C1B19")!
+
+    var body: some View {
+        let baseColor: Color = {
+            switch style {
+            case .warmPaper:
+                return palette.isDark ? Self.warmPaperDark : Self.warmPaperLight
+            case .plain, .dotGrid, .ruled:
+                return palette.canvas
+            }
+        }()
+
+        ZStack {
+            baseColor
+            if style == .dotGrid || style == .ruled {
+                Canvas { context, size in
+                    switch style {
+                    case .dotGrid:
+                        let step: CGFloat = 20
+                        let radius: CGFloat = 1
+                        let dotColor = palette.ink.opacity(palette.isDark ? 0.16 : 0.15)
+                        var y = step * 0.5
+                        while y < size.height {
+                            var x = step * 0.5
+                            while x < size.width {
+                                let rect = CGRect(
+                                    x: x - radius,
+                                    y: y - radius,
+                                    width: radius * 2,
+                                    height: radius * 2
+                                )
+                                context.fill(Path(ellipseIn: rect), with: .color(dotColor))
+                                x += step
+                            }
+                            y += step
+                        }
+                    case .ruled:
+                        let step: CGFloat = 28
+                        let ruleColor = palette.ink.opacity(palette.isDark ? 0.11 : 0.10)
+                        var path = Path()
+                        var y = step
+                        while y < size.height {
+                            path.move(to: CGPoint(x: 0, y: y))
+                            path.addLine(to: CGPoint(x: size.width, y: y))
+                            y += step
+                        }
+                        context.stroke(path, with: .color(ruleColor), lineWidth: 0.75)
+                    case .plain, .warmPaper:
+                        break
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
     }
 }

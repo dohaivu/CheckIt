@@ -349,6 +349,10 @@ final class NestedEditorState {
     var readingTheme: NestedReadingTheme = .default {
         didSet { UserDefaults.standard.set(readingTheme.rawValue, forKey: "nested.readingTheme") }
     }
+    /// Local view-only notebook page backdrop behind the outline. Persisted app-wide.
+    var paperBackground: NestedPaperBackground = .plain {
+        didSet { UserDefaults.standard.set(paperBackground.rawValue, forKey: "nested.paperBackground") }
+    }
     /// Search behavior: highlight matches in place (default) or filter the
     /// outline. Persisted so the choice survives relaunches.
     var searchMode: NestedSearchMode = .highlight {
@@ -529,6 +533,10 @@ final class NestedEditorState {
         if let raw = UserDefaults.standard.string(forKey: "nested.readingTheme"),
            let theme = NestedReadingTheme(rawValue: raw) {
             readingTheme = theme
+        }
+        if let raw = UserDefaults.standard.string(forKey: "nested.paperBackground"),
+           let background = NestedPaperBackground(rawValue: raw) {
+            paperBackground = background
         }
         // This build repurposes 0 as "None"; it used to mean "Unlimited".
         // Translate a stored 0 once, then mark the scale so a deliberate None

@@ -1038,7 +1038,9 @@ internal fun NestedDisplayTypeMenu(
     notePreviewLines: Int,
     onSelectNotePreviewLines: (Int) -> Unit,
     cleanModeEnabled: Boolean,
-    onSelectCleanMode: (Boolean) -> Unit
+    onSelectCleanMode: (Boolean) -> Unit,
+    paperBackground: NestedPaperBackground,
+    onSelectPaperBackground: (NestedPaperBackground) -> Unit
 ) {
     var isPopupOpen by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false) }
@@ -1056,7 +1058,7 @@ internal fun NestedDisplayTypeMenu(
             Icon(
                 imageVector = selected.icon(),
                 contentDescription = "view options",
-                tint = if (selected == NestedDisplayType.All && !cleanModeEnabled) {
+                tint = if (selected == NestedDisplayType.All && !cleanModeEnabled && paperBackground == NestedPaperBackground.Plain) {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -1156,6 +1158,27 @@ internal fun NestedDisplayTypeMenu(
                                 selected = cleanModeEnabled,
                                 onClick = { onSelectCleanMode(!cleanModeEnabled) }
                             )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "Paper Background",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                NestedPaperBackground.entries.forEach { bg ->
+                                    NestedFilterChip(
+                                        label = bg.displayName(),
+                                        selected = paperBackground == bg,
+                                        onClick = { onSelectPaperBackground(bg) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

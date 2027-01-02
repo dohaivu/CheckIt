@@ -34,6 +34,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
                 nestedNotePreviewLines = prefs[KEY_NESTED_NOTE_PREVIEW_LINES] ?: UserSettings().nestedNotePreviewLines,
                 nestedCleanMode = prefs[KEY_NESTED_CLEAN_MODE] ?: UserSettings().nestedCleanMode,
                 nestedReadingThemeCode = prefs[KEY_NESTED_READING_THEME] ?: UserSettings().nestedReadingThemeCode,
+                nestedPaperBackgroundCode = prefs[KEY_NESTED_PAPER_BACKGROUND] ?: UserSettings().nestedPaperBackgroundCode,
                 nestedTodayFocusIds = prefs[KEY_NESTED_TODAY_FOCUS_IDS]
                     ?.split(",")
                     ?.filter { it.isNotBlank() }
@@ -98,6 +99,10 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setNestedReadingThemeCode(code: String) {
         dataStore.edit { it[KEY_NESTED_READING_THEME] = code }
+    }
+
+    suspend fun setNestedPaperBackgroundCode(code: String) {
+        dataStore.edit { it[KEY_NESTED_PAPER_BACKGROUND] = code }
     }
 
     suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
@@ -270,6 +275,7 @@ class AppDataStore(private val dataStore: DataStore<Preferences>) {
         val KEY_NESTED_NOTE_PREVIEW_LINES = intPreferencesKey("nested_note_preview_lines")
         val KEY_NESTED_CLEAN_MODE = booleanPreferencesKey("nested_clean_mode")
         val KEY_NESTED_READING_THEME = stringPreferencesKey("nested_reading_theme")
+        val KEY_NESTED_PAPER_BACKGROUND = stringPreferencesKey("nested_paper_background")
         val KEY_NESTED_TODAY_FOCUS_IDS = stringPreferencesKey("nested_today_focus_ids")
         val KEY_NESTED_TODAY_FOCUS_EPOCH_DAY = intPreferencesKey("nested_today_focus_epoch_day")
         val KEY_TASK_SHOW_COMPLETED = booleanPreferencesKey("task_show_completed")

@@ -205,6 +205,11 @@ sealed interface NestedEditorState {
          */
         val cleanModeEnabled: Boolean = false,
         /**
+         * Local view-only notebook page backdrop for the list viewport.
+         * Persisted app-wide in local storage and never synced.
+         */
+        val paperBackground: NestedPaperBackground = NestedPaperBackground.Plain,
+        /**
          * Transient view mode: dim everything outside the selection branch.
          * Reset per document; never persisted or written to data.
          */
@@ -295,6 +300,7 @@ class NestedListsViewModel(
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
     private var latestNotePreviewLines: Int = NestedNotePreviewDefault
     private var latestNestedCleanMode: Boolean = false
+    private var latestNestedPaperBackground: NestedPaperBackground = NestedPaperBackground.Plain
     private var latestTodayFocusIds: Set<String> = emptySet()
 
     init {
@@ -329,6 +335,8 @@ class NestedListsViewModel(
                 latestNotePreviewLines = noteLines
                 val cleanMode = settings.nestedCleanMode
                 latestNestedCleanMode = cleanMode
+                val paperBackground = NestedPaperBackground.fromCode(settings.nestedPaperBackgroundCode)
+                latestNestedPaperBackground = paperBackground
                 val readingTheme = NestedReadingTheme.fromCode(settings.nestedReadingThemeCode)
                 _uiState.update { it.copy(readingTheme = readingTheme) }
                 val todayEpochDay = today().toEpochDays().toInt()
@@ -345,8 +353,10 @@ class NestedListsViewModel(
                     else withDisplay.copy(notePreviewLines = noteLines)
                     val withCleanMode = if (withNoteLines.cleanModeEnabled == cleanMode) withNoteLines
                     else withNoteLines.copy(cleanModeEnabled = cleanMode)
-                    if (withCleanMode.todayFocusIds == focusIds) withCleanMode
-                    else withCleanMode.copy(todayFocusIds = focusIds)
+                    val withPaperBg = if (withCleanMode.paperBackground == paperBackground) withCleanMode
+                    else withCleanMode.copy(paperBackground = paperBackground)
+                    if (withPaperBg.todayFocusIds == focusIds) withPaperBg
+                    else withPaperBg.copy(todayFocusIds = focusIds)
                 }
             }
         }
@@ -403,6 +413,7 @@ class NestedListsViewModel(
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
                             notePreviewLines = latestNotePreviewLines,
                             cleanModeEnabled = latestNestedCleanMode,
+                            paperBackground = latestNestedPaperBackground,
                             todayFocusIds = latestTodayFocusIds,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
@@ -703,6 +714,22 @@ class NestedListsViewModel(
         if (shouldPersist) {
             viewModelScope.launch {
                 settingsRepository.setNestedCleanMode(enabled)
+            }
+        }
+    }
+
+    fun updatePaperBackground(background: NestedPaperBackground) {
+        var shouldPersist = false
+        updateActiveEditor { active ->
+            if (active.paperBackground == background) active
+            else {
+                shouldPersist = true
+                active.copy(paperBackground = background)
+            }
+        }
+        if (shouldPersist) {
+            viewModelScope.launch {
+                settingsRepository.setNestedPaperBackgroundCode(background.code)
             }
         }
     }

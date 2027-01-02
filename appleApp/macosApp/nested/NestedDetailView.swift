@@ -87,6 +87,10 @@ struct NestedDetailView: View {
                 selection: Binding(
                     get: { state.readingTheme },
                     set: { state.readingTheme = $0 }
+                ),
+                paperBackground: Binding(
+                    get: { state.paperBackground },
+                    set: { state.paperBackground = $0 }
                 )
             )
         }
@@ -1417,7 +1421,12 @@ struct NestedDetailView: View {
                 .frame(maxWidth: 840)
                 .frame(maxWidth: .infinity)
             }
-            .background(readingPalette.canvas)
+            .background {
+                NestedPaperBackgroundView(
+                    style: state.paperBackground,
+                    palette: readingPalette
+                )
+            }
             .scrollEdgeEffectHidden(true, for: .all)
             .onChange(of: state.selectedId) { _, id in
                 // Deferred: publishing focus/scroll state synchronously here

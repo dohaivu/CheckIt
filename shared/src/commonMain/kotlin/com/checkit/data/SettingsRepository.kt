@@ -17,6 +17,8 @@ data class UserSettings(
     val nestedCleanMode: Boolean = false,
     /** Reading background palette for the nested outline workspace. */
     val nestedReadingThemeCode: String = "default",
+    /** Local view-only paper backdrop for the nested outline viewport. */
+    val nestedPaperBackgroundCode: String = "plain",
     /** Today Focus item ids, shared by all nested documents. */
     val nestedTodayFocusIds: List<String> = emptyList(),
     /** Local epoch day the focus ids were saved for; cleared on a new day. */
@@ -56,6 +58,7 @@ interface SettingsRepository {
     suspend fun setNestedNotePreviewLines(lines: Int)
     suspend fun setNestedCleanMode(enabled: Boolean)
     suspend fun setNestedReadingThemeCode(code: String)
+    suspend fun setNestedPaperBackgroundCode(code: String)
     suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?)
     suspend fun setTaskShowCompleted(showCompleted: Boolean)
     suspend fun setTaskSortOptionCode(code: String)
