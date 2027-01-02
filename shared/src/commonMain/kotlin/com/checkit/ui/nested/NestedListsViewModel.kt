@@ -20,16 +20,22 @@ import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedRowPreset
 import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.applyTo
+import com.checkit.domain.nested.toNestedItemStyle
 import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.computeNestedInsertPosition
 
+import com.checkit.domain.nested.NestedFontFamily
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
 import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
@@ -204,6 +210,11 @@ sealed interface NestedEditorState {
          */
         val cleanModeEnabled: Boolean = false,
         /**
+         * Local view-only notebook page backdrop for the list viewport.
+         * Persisted app-wide in local storage and never synced.
+         */
+        val paperBackground: NestedPaperBackground = NestedPaperBackground.Plain,
+        /**
          * Transient view mode: dim everything outside the selection branch.
          * Reset per document; never persisted or written to data.
          */
@@ -234,7 +245,8 @@ data class NestedUiState(
     val forceRequest: NestedForceRequest? = null,
     /** Null while anonymous: sync stays on this device until Google sign-in. */
     val accountEmail: String? = null,
-    val isAnonymous: Boolean = true
+    val isAnonymous: Boolean = true,
+    val readingTheme: NestedReadingTheme = NestedReadingTheme.Default
 )
 
 class NestedListsViewModel(
@@ -249,6 +261,7 @@ class NestedListsViewModel(
     private val updateItemNoteUseCase: UpdateNestedItemNoteUseCase,
     private val updateItemLabelUseCase: UpdateNestedItemLabelUseCase,
     private val updateItemBlockUseCase: UpdateNestedItemBlockUseCase,
+    private val applyItemStyleUseCase: ApplyNestedItemStyleUseCase,
     private val updateItemFormattingUseCase: UpdateNestedItemFormattingUseCase,
     private val updateItemBorderUseCase: UpdateNestedItemBorderUseCase,
     private val updateItemCalloutUseCase: UpdateNestedItemCalloutUseCase,
@@ -293,6 +306,7 @@ class NestedListsViewModel(
     private var latestNestedDisplayType: NestedDisplayType = NestedDisplayType.All
     private var latestNotePreviewLines: Int = NestedNotePreviewDefault
     private var latestNestedCleanMode: Boolean = false
+    private var latestNestedPaperBackground: NestedPaperBackground = NestedPaperBackground.Plain
     private var latestTodayFocusIds: Set<String> = emptySet()
 
     init {
@@ -327,6 +341,10 @@ class NestedListsViewModel(
                 latestNotePreviewLines = noteLines
                 val cleanMode = settings.nestedCleanMode
                 latestNestedCleanMode = cleanMode
+                val paperBackground = NestedPaperBackground.fromCode(settings.nestedPaperBackgroundCode)
+                latestNestedPaperBackground = paperBackground
+                val readingTheme = NestedReadingTheme.fromCode(settings.nestedReadingThemeCode)
+                _uiState.update { it.copy(readingTheme = readingTheme) }
                 val todayEpochDay = today().toEpochDays().toInt()
                 val focusIds = if (settings.nestedTodayFocusEpochDay == todayEpochDay) {
                     settings.nestedTodayFocusIds.toSet()
@@ -341,8 +359,10 @@ class NestedListsViewModel(
                     else withDisplay.copy(notePreviewLines = noteLines)
                     val withCleanMode = if (withNoteLines.cleanModeEnabled == cleanMode) withNoteLines
                     else withNoteLines.copy(cleanModeEnabled = cleanMode)
-                    if (withCleanMode.todayFocusIds == focusIds) withCleanMode
-                    else withCleanMode.copy(todayFocusIds = focusIds)
+                    val withPaperBg = if (withCleanMode.paperBackground == paperBackground) withCleanMode
+                    else withCleanMode.copy(paperBackground = paperBackground)
+                    if (withPaperBg.todayFocusIds == focusIds) withPaperBg
+                    else withPaperBg.copy(todayFocusIds = focusIds)
                 }
             }
         }
@@ -399,6 +419,7 @@ class NestedListsViewModel(
                             filters = NestedFilterState(displayType = latestNestedDisplayType),
                             notePreviewLines = latestNotePreviewLines,
                             cleanModeEnabled = latestNestedCleanMode,
+                            paperBackground = latestNestedPaperBackground,
                             todayFocusIds = latestTodayFocusIds,
                             canPasteSubtree = subtreeClipboard.clip.value != null
                         )
@@ -703,6 +724,30 @@ class NestedListsViewModel(
         }
     }
 
+    fun updatePaperBackground(background: NestedPaperBackground) {
+        var shouldPersist = false
+        updateActiveEditor { active ->
+            if (active.paperBackground == background) active
+            else {
+                shouldPersist = true
+                active.copy(paperBackground = background)
+            }
+        }
+        if (shouldPersist) {
+            viewModelScope.launch {
+                settingsRepository.setNestedPaperBackgroundCode(background.code)
+            }
+        }
+    }
+
+    fun updateReadingTheme(theme: NestedReadingTheme) {
+        if (_uiState.value.readingTheme == theme) return
+        _uiState.update { it.copy(readingTheme = theme) }
+        viewModelScope.launch {
+            settingsRepository.setNestedReadingThemeCode(theme.code)
+        }
+    }
+
     fun nextFilterPeriod() {
         updateActiveEditor { current ->
             val focus = current.filters.calendarFocus ?: return@updateActiveEditor current
@@ -833,6 +878,8 @@ class NestedListsViewModel(
     }
 
     fun startEditText(itemId: String) {
+        val block = getActiveEditor()?.tree?.itemById?.get(itemId)?.block ?: return
+        if (block == NestedBlockKind.Divider) return
         updateActiveEditor { it.copy(selectedItemId = itemId, editingTextItemId = itemId) }
     }
 
@@ -936,6 +983,9 @@ class NestedListsViewModel(
     private fun startTextEditor(itemId: String, target: NestedTextEditorTarget) {
         updateActiveEditor { current ->
             val item = current.tree.itemById[itemId] ?: return@updateActiveEditor current
+            if (target == NestedTextEditorTarget.ItemText && item.block == NestedBlockKind.Divider) {
+                return@updateActiveEditor current
+            }
             val initialText = when (target) {
                 NestedTextEditorTarget.Note -> item.note.orEmpty()
                 NestedTextEditorTarget.ItemText -> item.text
@@ -1071,8 +1121,18 @@ class NestedListsViewModel(
         viewModelScope.launch { updateItemBlockUseCase(itemId, block) }
     }
 
-    fun updateItemFormatting(itemId: String, style: NestedTextStyle, text: NestedColorToken, bg: NestedColorToken) {
-        viewModelScope.launch { updateItemFormattingUseCase(itemId, style, text, bg) }
+    /**
+     * Applies a one-tap BuJo preset atomically through the single-statement
+     * style update path. Content and metadata stay untouched.
+     */
+    fun applyPreset(itemId: String, preset: NestedRowPreset) {
+        val item = getActiveEditor()?.tree?.itemById?.get(itemId) ?: return
+        val style = preset.applyTo(item).toNestedItemStyle()
+        viewModelScope.launch { applyItemStyleUseCase(itemId, style) }
+    }
+
+    fun updateItemFormatting(itemId: String, style: NestedTextStyle, size: NestedTextSize, fontFamily: NestedFontFamily, text: NestedColorToken, bg: NestedColorToken) {
+        viewModelScope.launch { updateItemFormattingUseCase(itemId, style, size, fontFamily, text, bg) }
     }
 
     fun updateItemBorder(itemId: String, shape: NestedBorderShape, style: NestedBorderStyle, color: NestedColorToken, width: NestedBorderWidth?) {

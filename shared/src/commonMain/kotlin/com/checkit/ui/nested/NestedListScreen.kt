@@ -66,6 +66,7 @@ private val dragBackgroundShape = RoundedCornerShape(8.dp)
 internal fun NestedListScreen(
     state: NestedEditorState.Active,
     viewModel: NestedListsViewModel,
+    readingTheme: NestedReadingTheme = NestedReadingTheme.Default,
     modifier: Modifier = Modifier,
     onAddToDailyPlan: (title: String, tagIds: List<String>, nestedListItemId: String?) -> Unit = { _, _, _ -> },
     onCopyToTask: (title: String, note: String?, subtaskTexts: List<String>) -> Unit = { _, _, _ -> }
@@ -180,7 +181,11 @@ internal fun NestedListScreen(
                     notePreviewLines = state.notePreviewLines,
                     onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
                     cleanModeEnabled = state.cleanModeEnabled,
-                    onSelectCleanMode = viewModel::updateCleanMode
+                    onSelectCleanMode = viewModel::updateCleanMode,
+                    readingTheme = readingTheme,
+                    onSelectReadingTheme = viewModel::updateReadingTheme,
+                    paperBackground = state.paperBackground,
+                    onSelectPaperBackground = viewModel::updatePaperBackground
                 )
             }
 
@@ -425,7 +430,10 @@ internal fun NestedListScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedPaperBackground(state.paperBackground)
+                    .padding(horizontal = 8.dp)
             ) {
                 if (addingItem != null && addingItem.draft.anchorId == null) {
                     item(key = "new-root", contentType = "new-item") {
@@ -581,6 +589,7 @@ internal fun NestedListScreen(
                                     guideAlpha = guideAlpha,
                                     isDragActive = isDragActive,
                                     isDragged = isDragged,
+                                    isFirstVisibleRow = index == 0,
                                     density = density,
                                     todayDate = todayDate
                                 )
@@ -617,8 +626,11 @@ internal fun NestedListScreen(
                             onBlockChange = { block ->
                                 viewModel.updateItemBlock(selectedItem.id, block)
                             },
-                            onFormattingChange = { style, textColor, backgroundColor ->
-                                viewModel.updateItemFormatting(selectedItem.id, style, textColor, backgroundColor)
+                            onFormattingChange = { style, size, fontFamily, textColor, backgroundColor ->
+                                viewModel.updateItemFormatting(selectedItem.id, style, size, fontFamily, textColor, backgroundColor)
+                            },
+                            onPresetApply = { preset ->
+                                viewModel.applyPreset(selectedItem.id, preset)
                             },
                             onBorderChange = { shape, style, color, width ->
                                 viewModel.updateItemBorder(selectedItem.id, shape, style, color, width)

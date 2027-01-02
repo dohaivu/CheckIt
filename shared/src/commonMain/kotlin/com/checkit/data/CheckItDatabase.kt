@@ -625,7 +625,9 @@ data class NestedListItemEntity(
     val collapsed: Boolean = false,
     /** Presentation shape name; "Outline" is the standard guide-dot row. */
     val block: String = "Outline",
-    val textStyle: String = "Body",
+    val textStyle: String = "normal",
+    val textSize: String = "Normal",
+    val fontFamily: String = "Default",
     val textColor: String = "Default",
     val backgroundColor: String = "Default",
     val borderShape: String = "Rounded",
@@ -770,7 +772,7 @@ data class RoutineLogEntity(
         RoutineLogEntity::class,
         QuickNoteEntity::class
     ],
-    version = 19,
+    version = 21,
     exportSchema = false
 )
 @ConstructedBy(CheckItDatabaseConstructor::class)
@@ -970,13 +972,37 @@ private val NestedItemBlockMigration18To19 = object : Migration(18, 19) {
     }
 }
 
+/**
+ * v19 -> v20: adds independent text size and switches text style to the
+ * combinable lowercase token format. Every legacy style value resets to normal.
+ */
+private val NestedItemTextSizeMigration19To20 = object : Migration(19, 20) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "ALTER TABLE nested_list_items ADD COLUMN textSize TEXT NOT NULL DEFAULT 'Normal'"
+        )
+        connection.execSQL(
+            "UPDATE nested_list_items SET textStyle = 'normal'"
+        )
+    }
+}
+
+/** v20 -> v21: adds the per-row font family; existing rows keep the default face. */
+internal val NestedItemFontFamilyMigration20To21 = object : Migration(20, 21) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "ALTER TABLE nested_list_items ADD COLUMN fontFamily TEXT NOT NULL DEFAULT 'Default'"
+        )
+    }
+}
+
 fun buildCheckItDatabase(
     builder: RoomDatabase.Builder<CheckItDatabase>
 ): CheckItDatabase {
     return builder
         .fallbackToDestructiveMigration(false)
         .fallbackToDestructiveMigrationOnDowngrade(false)
-        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17, NestedItemGuideStyleMigration17To18, NestedItemBlockMigration18To19)
+        .addMigrations(RoutineColorMigration1To2, TaskMetricsMigration2To3, NestedCompletedAtMigration3To4, DropTaskRemindersMigration4To5, RepeatRuleMigration5To6, NestedDocumentSortOrderMigration6To7, NestedItemLabelMigration7To8, NestedItemBorderMigration8To9, NestedItemGuideDotMigration9To10, NestedItemGuideDotColorMigration10To11, NestedItemCalloutMigration11To12, NestedItemCalloutLayoutMigration12To13, NestedItemCalloutIconMigration13To14, NestedItemBorderWidthMigration14To15, NestedNumberingMigration15To16, NestedNumberingStyleMigration16To17, NestedItemGuideStyleMigration17To18, NestedItemBlockMigration18To19, NestedItemTextSizeMigration19To20, NestedItemFontFamilyMigration20To21)
         .setQueryCoroutineContext(Dispatchers.IO)
         .setDriver(BundledSQLiteDriver())
         .addCallback(object : RoomDatabase.Callback() {

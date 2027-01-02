@@ -8,6 +8,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.titlePlacement
 import kotlin.test.Test
@@ -26,7 +27,8 @@ class NestedCalloutResetTest {
         documentId = "doc-1",
         position = 0,
         text = "Row",
-        textStyle = NestedTextStyle.Subheading,
+        textStyle = NestedTextStyle(italic = true, underline = true),
+        textSize = NestedTextSize.Medium,
         textColor = NestedColorToken.Pink,
         backgroundColor = NestedColorToken.Red,
         borderShape = NestedBorderShape.Hexagon,
@@ -58,6 +60,7 @@ class NestedCalloutResetTest {
 
         assertEquals(original.callout, reset.callout)
         assertEquals(original.textStyle, reset.textStyle)
+        assertEquals(original.textSize, reset.textSize)
         assertEquals(original.textColor, reset.textColor)
         assertEquals(original.text, reset.text)
     }

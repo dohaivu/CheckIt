@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkit.domain.TagItem
@@ -97,9 +99,14 @@ import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedBorderStyle
+import com.checkit.domain.nested.NestedHighlighterGeometry
+import com.checkit.domain.nested.NestedPaperGeometry
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedMetricSummary
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.hasMissedDeadline
 import com.checkit.ui.components.renderInlineMarkdown
@@ -182,19 +189,42 @@ internal fun priorityColor(priority: TaskPriority): Color =
     remember(priority) { priority.priorityHex()?.parseHexColorOrNull() }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
 
+/** System-only Compose typeface for a curated row font family. */
+internal fun NestedFontFamily.composeFontFamily(): FontFamily = when (this) {
+    NestedFontFamily.Default -> FontFamily.SansSerif
+    NestedFontFamily.Serif -> FontFamily.Serif
+    NestedFontFamily.Mono -> FontFamily.Monospace
+    NestedFontFamily.Hand -> FontFamily.Cursive
+}
+
 @Composable
-internal fun nestedTextStyle(style: NestedTextStyle) = when (style) {
-    NestedTextStyle.Title -> MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-    NestedTextStyle.Heading -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-    NestedTextStyle.Subheading -> MaterialTheme.typography.titleMedium
-    NestedTextStyle.Body -> MaterialTheme.typography.bodyMedium
-    NestedTextStyle.Italic -> MaterialTheme.typography.bodyMedium.copy(
-        fontStyle = FontStyle.Italic
-    )
-    NestedTextStyle.Caption -> MaterialTheme.typography.bodySmall
-    NestedTextStyle.Monostyled -> MaterialTheme.typography.bodyMedium.copy(
-        fontFamily = FontFamily.Monospace
-    )
+internal fun nestedTextStyle(
+    style: NestedTextStyle,
+    size: NestedTextSize = NestedTextSize.Normal,
+    fontFamily: NestedFontFamily = NestedFontFamily.Default
+): TextStyle {
+    val base = when (size) {
+        NestedTextSize.Small -> MaterialTheme.typography.bodySmall
+        NestedTextSize.Normal -> MaterialTheme.typography.bodyMedium
+        NestedTextSize.Medium -> MaterialTheme.typography.titleMedium
+        NestedTextSize.Large -> MaterialTheme.typography.titleLarge
+        NestedTextSize.ExtraLarge -> MaterialTheme.typography.headlineSmall
+        NestedTextSize.Huge -> MaterialTheme.typography.headlineMedium
+    }
+    var result = base.copy(fontFamily = fontFamily.composeFontFamily())
+    if (fontFamily == NestedFontFamily.Hand) {
+        result = result.copy(fontSize = TextUnit(base.fontSize.value + 1f, base.fontSize.type))
+    }
+    if (style.bold) result = result.copy(fontWeight = FontWeight.Bold)
+    if (style.italic) result = result.copy(fontStyle = FontStyle.Italic)
+    val decorations = buildList {
+        if (style.strikethrough) add(TextDecoration.LineThrough)
+        if (style.underline) add(TextDecoration.Underline)
+    }
+    if (decorations.isNotEmpty()) {
+        result = result.copy(textDecoration = TextDecoration.combine(decorations))
+    }
+    return result
 }
 
 private const val italicTextAlpha = 0.72f
@@ -203,15 +233,20 @@ private val quoteBarWidth = 3.dp
 private val nestedRowMinCardWidth = 44.dp
 
 @Composable
-internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Body): Color {
+internal fun nestedTextColor(token: NestedColorToken, style: NestedTextStyle = NestedTextStyle.Normal): Color {
     val base = if (token == NestedColorToken.Default) MaterialTheme.colorScheme.onSurface else nestedColor(token)
-    return if (style == NestedTextStyle.Italic) base.copy(alpha = base.alpha * italicTextAlpha) else base
+    return if (style.italic) base.copy(alpha = base.alpha * italicTextAlpha) else base
 }
 
 @Composable
 internal fun nestedColor(token: NestedColorToken): Color =
     remember(token) { token.hex()?.parseHexColorOrNull() }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
+
+@Composable
+internal fun nestedHighlighterColor(token: NestedColorToken): Color =
+    remember(token) { token.highlighterInkHex()?.parseHexColorOrNull() }
+        ?: nestedColor(token)
 
 private fun nestedPaletteColor(token: NestedColorToken): Color =
     token.hex()?.parseHexColorOrNull() ?: Color.Unspecified
@@ -515,6 +550,7 @@ internal fun NestedItemRow(
     guideAlpha: Float = 1f,
     isDragActive: Boolean = false,
     isDragged: Boolean = false,
+    isFirstVisibleRow: Boolean = false,
     density: Density = LocalDensity.current,
     todayDate: LocalDate = today()
 ) {
@@ -522,7 +558,19 @@ internal fun NestedItemRow(
     val depth = snapshot.depth
     val isOutlineBlock = item.block == NestedBlockKind.Outline
     val isQuoteBlock = item.block == NestedBlockKind.Quote
-    val effectiveTextStyle = if (isQuoteBlock) NestedTextStyle.Italic else item.textStyle
+    val isDividerBlock = item.block == NestedBlockKind.Divider
+    val headingTopPadding = if (
+        !isFirstVisibleRow && (isOutlineBlock || item.block == NestedBlockKind.Paragraph)
+    ) {
+        when (item.textSize) {
+            NestedTextSize.Large -> 6.dp
+            NestedTextSize.ExtraLarge, NestedTextSize.Huge -> 10.dp
+            else -> 0.dp
+        }
+    } else {
+        0.dp
+    }
+    val effectiveTextStyle = if (isQuoteBlock) item.textStyle.copy(italic = true) else item.textStyle
     val hasChildren = snapshot.hasChildren
     val continuingLevels = snapshot.continuingLevels
     val guideBaseColor = snapshot.guideBaseColor
@@ -553,10 +601,19 @@ internal fun NestedItemRow(
         item.textColor != NestedColorToken.Default -> nestedColor(item.textColor)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val itemTextColor = if (effectiveTextStyle == NestedTextStyle.Italic) {
+    val itemTextColor = if (effectiveTextStyle.italic) {
         baseTextColor.copy(alpha = baseTextColor.alpha * italicTextAlpha)
     } else {
         baseTextColor
+    }
+    val itemTextStyle = nestedTextStyle(effectiveTextStyle, item.textSize, item.fontFamily)
+    val itemTextDecoration = run {
+        val baseDecoration = itemTextStyle.textDecoration ?: TextDecoration.None
+        val decorations = buildList {
+            if (baseDecoration != TextDecoration.None) add(baseDecoration)
+            if (item.checked && isOutlineBlock) add(TextDecoration.LineThrough)
+        }
+        if (decorations.isEmpty()) TextDecoration.None else TextDecoration.combine(decorations)
     }
 
     val guideEmoji = GuideDot.emoji(item.guideDot)
@@ -608,6 +665,12 @@ internal fun NestedItemRow(
         ?.let { nestedColor(it) }
 
     val frameShape = remember(visuals.shape) { NestedCardShape(visuals.shape) }
+    val hasLeftRailLayout = isRailCallout || isQuoteBlock
+    // Shared rule: procedural paper styles apply to card layouts only, leaving
+    // quotes and rail callouts to their leading bar.
+    val applyPaperFill = visuals.usesPaperFill
+    val applyPaperStroke = visuals.usesPaperStroke
+    val applyPaperStyle = visuals.usesPaperStyle
 
     val frameStroke = if (isRailCallout) {
         null
@@ -622,7 +685,25 @@ internal fun NestedItemRow(
     val frameBorderColor = baseBorderColor
     val frameShapeForPadding = visuals.shape
 
-    val frameTint = if (visuals.bgToken != NestedColorToken.Default) {
+    val paperSeed = remember(item.id) { NestedHighlighterGeometry.seedFor(item.id) }
+    // Opaque pastel in light themes, a muted surface tint in dark themes so
+    // the row text keeps its contrast. `bgAlpha` does not apply to filled paper styles.
+    val paperFillTintFraction = if (visuals.borderStyle == NestedBorderStyle.WashiTape) {
+        EffectiveRowVisuals.WASHI_TAPE_TINT_FRACTION
+    } else {
+        EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION
+    }
+    val paperFill = if (applyPaperFill) {
+        lerp(
+            MaterialTheme.colorScheme.surface,
+            nestedHighlighterColor(visuals.bgToken),
+            paperFillTintFraction
+        )
+    } else {
+        Color.Transparent
+    }
+
+    val frameTint = if (!applyPaperFill && visuals.bgToken != NestedColorToken.Default) {
         nestedColor(visuals.bgToken).copy(
             alpha = nestedAdjustedBackgroundAlpha(visuals.bgToken, visuals.bgAlpha)
         )
@@ -630,7 +711,6 @@ internal fun NestedItemRow(
         null
     }
 
-    val hasLeftRailLayout = isRailCallout || isQuoteBlock
     val leftRailWidth = if (isQuoteBlock) quoteBarWidth else visuals.borderWidthDp.dp
     val leftRailColor: Color? = if (isQuoteBlock) {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = quoteBarAlpha)
@@ -647,7 +727,7 @@ internal fun NestedItemRow(
     // Card fill behind the callout frame. The Tab badge is drawn as an
     // overlay sibling, so this wash does not need to hide the top stroke.
     // Selection and editing keep the chosen paper tint and use a border.
-    val frameBackground = frameTint ?: Color.Transparent
+    val frameBackground = if (applyPaperFill) Color.Transparent else frameTint ?: Color.Transparent
     val railBackground = Color.Transparent
     val emphasisStroke = if (isEmphasized) {
         Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round)
@@ -966,10 +1046,20 @@ internal fun NestedItemRow(
                                 }
                             },
                             onDoubleClick = {
-                                if (!snapshot.isSelectionActive) actions.startEditText(item.id)
+                                if (!snapshot.isSelectionActive && !isDividerBlock) {
+                                    actions.startEditText(item.id)
+                                }
                             }
                         )
                 ) {
+                    if (isDividerBlock) {
+                        NestedDividerRow(
+                            item = item,
+                            strokeWidthDp = visuals.borderWidthDp,
+                            isSelected = isEmphasized,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
                     Column(
                         modifier = Modifier
                             .widthIn(min = nestedRowMinCardWidth)
@@ -986,14 +1076,41 @@ internal fun NestedItemRow(
                             // the border can run through its vertical center.
                             .padding(top = if (isTabCallout) tabChipHalf else 0.dp)
                             .then(
-                                if (hasLeftRailLayout) {
-                                    // The rail replaces the card; keep the bar
-                                    // and draw bordering chrome only when selected.
-                                    Modifier
-                                        .clip(RectangleShape)
-                                        .background(railBackground)
-                                } else {
-                                    Modifier
+                                when {
+                                    applyPaperFill -> Modifier.drawWithCache {
+                                        val path = NestedPaperGeometry
+                                            .pathData(visuals.borderStyle, size.width, size.height, paperSeed)
+                                            .toComposePath(closeSubpaths = true)
+                                        val fill = paperFill
+                                        onDrawBehind { drawPath(path = path, color = fill) }
+                                    }
+                                    applyPaperStroke -> Modifier.drawWithCache {
+                                        val path = NestedPaperGeometry
+                                            .pathData(visuals.borderStyle, size.width, size.height, paperSeed)
+                                            .toComposePath(closeSubpaths = false)
+                                        val stroke = Stroke(
+                                            width = visuals.borderWidthDp.dp.toPx(),
+                                            cap = StrokeCap.Round,
+                                            join = androidx.compose.ui.graphics.StrokeJoin.Round
+                                        )
+                                        val strokeColor = frameBorderColor
+                                        val bgColor = frameBackground
+                                        val cornerRadius = CornerRadius(4.dp.toPx())
+                                        onDrawBehind {
+                                            if (bgColor != Color.Transparent) {
+                                                drawRoundRect(color = bgColor, cornerRadius = cornerRadius)
+                                            }
+                                            drawPath(path = path, color = strokeColor, style = stroke)
+                                        }
+                                    }
+                                    hasLeftRailLayout -> {
+                                        // The rail replaces the card; keep the bar
+                                        // and draw bordering chrome only when selected.
+                                        Modifier
+                                            .clip(RectangleShape)
+                                            .background(railBackground)
+                                    }
+                                    else -> Modifier
                                         .clip(frameShape)
                                         .background(frameBackground)
                                 }
@@ -1013,11 +1130,13 @@ internal fun NestedItemRow(
                             .then(
                                 when {
                                     isEmphasized -> Modifier.nestedCardBorder(
-                                        frameShape,
+                                        // Paper styles ignore the card shape; mark
+                                        // selection with a soft rounded outline.
+                                        if (applyPaperStyle) RoundedCornerShape(6.dp) else frameShape,
                                         emphasisStroke,
                                         MaterialTheme.colorScheme.primary
                                     )
-                                    hasLeftRailLayout -> Modifier
+                                    hasLeftRailLayout || applyPaperStyle -> Modifier
                                     else -> Modifier.nestedCardBorder(
                                         frameShape,
                                         frameStroke,
@@ -1026,17 +1145,26 @@ internal fun NestedItemRow(
                                 }
                             )
                             .padding(
-                                horizontal = 8.dp + frameShapeForPadding.horizontalContentPadding()
+                                horizontal = when {
+                                    applyPaperFill -> 14.dp // Clear ragged brush caps & torn tape ends.
+                                    visuals.borderStyle == NestedBorderStyle.SketchBox -> 11.dp
+                                    visuals.borderStyle == NestedBorderStyle.Underline -> 8.dp
+                                    else -> 8.dp + frameShapeForPadding.horizontalContentPadding()
+                                }
                             )
                             .padding(
                                 // Tab's badge straddles the border: reserve its
                                 // bottom half plus the header gap above the text.
-                                top = if (isTabCallout) {
+                                top = (if (isTabCallout) {
                                     tabChipHalf + tabHeaderGap
                                 } else {
-                                    6.dp + frameShapeForPadding.verticalContentPadding()
-                                },
-                                bottom = 6.dp + frameShapeForPadding.verticalContentPadding()
+                                    6.dp + if (applyPaperStyle) 0.dp else frameShapeForPadding.verticalContentPadding()
+                                }) + headingTopPadding,
+                                bottom = 6.dp + when {
+                                    visuals.borderStyle == NestedBorderStyle.Underline -> 3.dp
+                                    applyPaperStyle -> 0.dp
+                                    else -> frameShapeForPadding.verticalContentPadding()
+                                }
                             )
                             .then(
                                 if (hasLeftRailLayout) Modifier.padding(start = leftRailWidth + 6.dp) else Modifier
@@ -1103,7 +1231,7 @@ internal fun NestedItemRow(
                                         }
                                         BasicTextField(
                                             state = state,
-                                            textStyle = nestedTextStyle(effectiveTextStyle).copy(
+                                            textStyle = itemTextStyle.copy(
                                                 color = nestedTextColor(item.textColor, effectiveTextStyle)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1120,10 +1248,14 @@ internal fun NestedItemRow(
                                         text = remember(item.text) {
                                             renderInlineMarkdown(item.text)
                                         },
-                                        style = nestedTextStyle(effectiveTextStyle),
-                                        textDecoration = if (item.checked && isOutlineBlock) TextDecoration.LineThrough else TextDecoration.None,
+                                        style = itemTextStyle,
+                                        textDecoration = itemTextDecoration,
                                         color = itemTextColor,
-                                        fontWeight = if (isOutlineBlock && depth == 0 && !hasChildren) FontWeight.Bold else null
+                                        fontWeight = if (isOutlineBlock && depth == 0 && !hasChildren && effectiveTextStyle.isNormal) {
+                                            FontWeight.Bold
+                                        } else {
+                                            null
+                                        }
                                     )
                                 }
                                 NestedItemMetadataPreview(
@@ -1200,6 +1332,7 @@ internal fun NestedItemRow(
                                 placement = visuals.titlePlacementOrDefault
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1510,4 +1643,145 @@ internal fun NewItemRow(
             }
         }
     }
+}
+
+@Composable
+private fun NestedDividerRow(
+    item: NestedListItem,
+    strokeWidthDp: Float,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val label = item.text.trim()
+    val lineColor = if (item.borderColor != NestedColorToken.Default) {
+        nestedColor(item.borderColor).copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+    }
+    val lineStyle = item.borderStyle
+    val seed = remember(item.id) { NestedHighlighterGeometry.seedFor(item.id) }
+    val selectionModifier = if (isSelected) {
+        Modifier
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                RoundedCornerShape(6.dp)
+            )
+            .border(
+                1.5.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                RoundedCornerShape(6.dp)
+            )
+    } else {
+        Modifier
+    }
+    Row(
+        modifier = modifier
+            .height(18.dp)
+            .then(selectionModifier)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (label.isEmpty()) {
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed
+            )
+        } else {
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed
+            )
+            Text(
+                text = remember(label) { renderInlineMarkdown(label) },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed + 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun NestedDividerRule(
+    modifier: Modifier,
+    color: Color,
+    strokeWidthDp: Float,
+    style: NestedBorderStyle,
+    seed: Int
+) {
+    Box(
+        modifier = modifier
+            .height(18.dp)
+            .drawBehind {
+                val y = size.height / 2f
+                val stroke = strokeWidthDp.dp.toPx()
+                when (style) {
+                    NestedBorderStyle.Dashed -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(6.dp.toPx(), 4.dp.toPx())
+                        )
+                    )
+                    NestedBorderStyle.Dotted -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(1.0f.dp.toPx(), 3.dp.toPx())
+                        )
+                    )
+                    NestedBorderStyle.SketchBox, NestedBorderStyle.Underline -> {
+                        val path = Path()
+                        val amplitude = 1.1f.dp.toPx()
+                        val segments = 4
+                        val step = size.width / segments
+                        path.moveTo(0f, y)
+                        for (i in 0 until segments) {
+                            val x0 = i * step
+                            val x1 = (i + 1) * step
+                            val direction = if (((seed + i) and 1) == 0) 1f else -1f
+                            path.quadraticTo(
+                                x0 + step / 2f,
+                                y + direction * amplitude,
+                                x1,
+                                y
+                            )
+                        }
+                        drawPath(
+                            path = path,
+                            color = color,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    else -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+    )
 }

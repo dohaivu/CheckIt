@@ -96,6 +96,10 @@ internal fun NestedDocumentsScreen(
     val syncState = state.syncState
     val untitledDocumentLabel = stringResource(Res.string.nested_untitled_document)
     val renameDocumentLabel = stringResource(Res.string.nested_rename_document)
+    val documentTitle = activeEditor?.tree?.document?.title?.ifBlank { untitledDocumentLabel }
+        ?: stringResource(Res.string.nested_lists_title)
+
+    ProvideNestedReadingTheme(state.readingTheme) {
     val drawerItemColors = NavigationDrawerItemDefaults.colors(
         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -103,9 +107,6 @@ internal fun NestedDocumentsScreen(
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    val documentTitle = activeEditor?.tree?.document?.title?.ifBlank { untitledDocumentLabel }
-        ?: stringResource(Res.string.nested_lists_title)
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -245,6 +246,7 @@ internal fun NestedDocumentsScreen(
                         NestedListScreen(
                             state = editor,
                             viewModel = viewModel,
+                            readingTheme = state.readingTheme,
                             onAddToDailyPlan = onAddToDailyPlan,
                             onCopyToTask = onCopyToTask
                         )
@@ -283,6 +285,7 @@ internal fun NestedDocumentsScreen(
                 }
             }
         }
+    }
     }
 
     if (state.showNewDocumentDialog) {

@@ -64,6 +64,13 @@ import checkit.shared.generated.resources.color_scheme_sky_blue
 import checkit.shared.generated.resources.color_scheme_sunset
 import checkit.shared.generated.resources.color_scheme_system_default
 import checkit.shared.generated.resources.language
+import checkit.shared.generated.resources.reading_theme
+import checkit.shared.generated.resources.reading_theme_dark_paper
+import checkit.shared.generated.resources.reading_theme_default
+import checkit.shared.generated.resources.reading_theme_gray
+import checkit.shared.generated.resources.reading_theme_paper
+import checkit.shared.generated.resources.reading_theme_sepia
+import checkit.shared.generated.resources.reading_theme_white
 import checkit.shared.generated.resources.settings_title
 import checkit.shared.generated.resources.theme
 import checkit.shared.generated.resources.theme_dark

@@ -536,6 +536,7 @@ val provideViewModelModule = module {
             updateItemNoteUseCase = get(),
             updateItemLabelUseCase = get(),
             updateItemBlockUseCase = get(),
+            applyItemStyleUseCase = get(),
             updateItemFormattingUseCase = get(),
             updateItemBorderUseCase = get(),
             updateItemCalloutUseCase = get(),

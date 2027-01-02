@@ -14,6 +14,7 @@ import com.checkit.ui.AppColorSchemeMode
 import com.checkit.ui.AppLanguage
 import com.checkit.ui.AppThemeMode
 import com.checkit.ui.MinutesPerDay
+import com.checkit.ui.nested.NestedReadingTheme
 import com.checkit.ui.UiEvent
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,7 @@ class SettingsViewModel(
                         language = AppLanguage.fromCode(stored.languageCode),
                         themeMode = AppThemeMode.fromCode(stored.themeModeCode),
                         colorSchemeMode = AppColorSchemeMode.fromCode(stored.colorSchemeModeCode),
+                        nestedReadingTheme = NestedReadingTheme.fromCode(stored.nestedReadingThemeCode),
                         lastNestedDocumentId = stored.lastNestedDocumentId,
                         reminders = stored.toReminderSettingsUiState(),
                         backupFolderUri = stored.backupFolderUri,
@@ -93,6 +95,13 @@ class SettingsViewModel(
         _uiState.update { it.copy(colorSchemeMode = colorSchemeMode) }
         viewModelScope.launch {
             settingsRepository.setColorSchemeModeCode(colorSchemeMode.code)
+        }
+    }
+
+    fun setNestedReadingTheme(theme: NestedReadingTheme) {
+        _uiState.update { it.copy(nestedReadingTheme = theme) }
+        viewModelScope.launch {
+            settingsRepository.setNestedReadingThemeCode(theme.code)
         }
     }
 

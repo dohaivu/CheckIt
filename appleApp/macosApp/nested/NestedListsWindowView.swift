@@ -23,6 +23,8 @@ struct NestedListsWindowView: View {
     /// Trailing inspector width; clamped to the space the window can spare.
     @State private var inspectorWidth: CGFloat = NestedListsWindowView.inspectorDefaultWidth
 
+    private var readingPalette: NestedReadingPalette { state.readingTheme.palette }
+
     // MARK: - Window sizing
 
     /// Smallest content size that shows all three panes without clipping:
@@ -64,6 +66,23 @@ struct NestedListsWindowView: View {
                             maxHeight: .infinity
                         )
                 }
+                .overlay(alignment: .leading) {
+                    if state.showSidebar {
+                        // Cover HSplitView's native separator with the
+                        // selected reading palette instead of system gray.
+                        Rectangle()
+                            .fill(readingPalette.canvas)
+                            .frame(width: 3)
+                            .overlay {
+                                Rectangle()
+                                    .fill(readingPalette.separator)
+                                    .frame(width: 1)
+                            }
+                            .frame(maxHeight: .infinity)
+                            .offset(x: Self.sidebarWidth - 1)
+                            .allowsHitTesting(false)
+                    }
+                }
                 if state.showInspector {
                     InspectorResizeHandle(
                         width: width,
@@ -75,6 +94,8 @@ struct NestedListsWindowView: View {
                         .frame(width: width.wrappedValue)
                 }
             }
+            .environment(\.nestedReadingPalette, readingPalette)
+            .environment(\.colorScheme, readingPalette.isDark ? .dark : .light)
         }
         // Catch-all for drags that leave the outline (inspector, sidebar,
         // toolbar, empty canvas): inner row/gap delegates win while over
@@ -171,15 +192,17 @@ private struct InspectorResizeHandle: View {
     let maxWidth: CGFloat
     let defaultWidth: CGFloat
 
+    @Environment(\.nestedReadingPalette) private var readingPalette
     @State private var dragStartWidth: CGFloat?
     @State private var hovering = false
 
     var body: some View {
         Rectangle()
-            .fill(Color(nsColor: .separatorColor))
+            .fill(readingPalette.separator)
             .frame(width: 1)
             .frame(width: 8)
             .frame(maxHeight: .infinity)
+            .background(readingPalette.canvas)
             .contentShape(Rectangle())
             .onHover { inside in
                 // Balance the cursor push/pop ourselves; `onHover` can stop

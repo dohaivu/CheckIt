@@ -17,6 +17,15 @@ func nestedTokenColor(_ token: NestedColorToken) -> Color {
     return color
 }
 
+/// Highlighter pigment mixed over the canvas at
+/// `EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION`; mirrors Compose.
+func nestedHighlighterColor(_ token: NestedColorToken) -> Color {
+    guard let hex = token.highlighterInkHex(), let color = Color(nestedHex: hex) else {
+        return nestedTokenColor(token)
+    }
+    return color
+}
+
 /// Slightly lift pale swatches and soften dark ones so every paper tint has
 /// similar presence on the warm canvas.
 private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Double) -> Double {
@@ -36,17 +45,44 @@ private func nestedAdjustedBackgroundAlpha(_ token: NestedColorToken, base: Doub
     return base * factor
 }
 
-func nestedRowFont(_ styleName: String, block: NestedBlockKind = .outline) -> Font {
-    if block == .quote { return .body.italic() }
-    switch styleName {
-    case "Title": return .title2.weight(.bold)
-    case "Heading": return .title3.weight(.semibold)
-    case "Subheading": return .headline
-    case "Italic": return .body.italic()
-    case "Caption": return .caption
-    case "Monostyled": return .system(.body, design: .monospaced)
-    default: return .body
+func nestedRowFont(
+    _ style: NestedTextStyle,
+    size: NestedTextSize,
+    block: NestedBlockKind = .outline,
+    fontFamily: NestedFontFamily = .default_
+) -> Font {
+    let basePointSize: CGFloat
+    switch size {
+    case .small: basePointSize = 12
+    case .normal: basePointSize = 14
+    case .medium: basePointSize = 16
+    case .large: basePointSize = 22
+    case .extralarge: basePointSize = 24
+    case .huge: basePointSize = 28
+    default: basePointSize = 14
     }
+    // Hand runs optically smaller than the sans default.
+    let pointSize = fontFamily == .hand ? basePointSize + 1 : basePointSize
+    let weight: Font.Weight = style.bold ? .bold : .regular
+    var font: Font
+    switch fontFamily {
+    case .hand:
+        if NSFont(name: "Bradley Hand", size: pointSize) != nil {
+            font = Font.custom("Bradley Hand", size: pointSize)
+        } else {
+            font = Font.system(size: pointSize, weight: weight, design: .serif).italic()
+        }
+    case .serif:
+        font = Font.system(size: pointSize, weight: weight, design: .serif)
+    case .mono:
+        font = Font.system(size: pointSize, weight: weight, design: .monospaced)
+    default:
+        font = Font.system(size: pointSize, weight: weight, design: .default)
+    }
+    if style.italic || block == .quote {
+        font = font.italic()
+    }
+    return font
 }
 
 // MARK: - Symbol & Callout display mappings (mirror AppSymbols.kt & NestedCalloutVisuals.kt)
@@ -97,7 +133,8 @@ func nestedCalloutHeader(
     placement: NestedCalloutTitlePlacement,
     title: String,
     accent: Color,
-    focusOpacity: Double
+    focusOpacity: Double,
+    canvas: Color
 ) -> some View {
     switch placement {
     case NestedCalloutTitlePlacement.eyebrow:
@@ -129,7 +166,7 @@ func nestedCalloutHeader(
         .padding(.horizontal, 7)
         .background {
             ZStack {
-                nestedCanvasColor
+                canvas
                 accent.opacity(0.16 * focusOpacity)
             }
             .clipShape(RoundedRectangle(cornerRadius: 5))
@@ -177,14 +214,8 @@ let nestedDepthSolids: [Color] = [
     Color(red: 0xC0 / 255.0, green: 0x9F / 255.0, blue: 0x5E / 255.0), // 3 warm sand
 ]
 let nestedDotColor = nestedDepthSolids[0]
-let nestedCanvasColor = Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA / 255.0)
-let nestedSelectedColor = Color.accentColor.opacity(0.42)
-/// Editing tint: cool accent wash, distinct from the warm selection cream.
-let nestedEditingColor = Color.accentColor.opacity(0.18)
-/// Today Focus wash: a cool tint spanning each marked subtree, kept faint so
-/// the row cards and selection cream still read on top of it.
-let nestedTodayFocusColor = Color.accentColor.opacity(0.10)
-let nestedInkColor = Color(red: 0x2E / 255.0, green: 0x2A / 255.0, blue: 0x26 / 255.0)
+/// Reading palette colors (canvas, ink, selection, focus wash) are supplied
+/// per-screen via `NestedReadingTheme` / `NestedReadingPalette`.
 
 // Guides and dots are quiet by default: the depth hue is a hint, not a
 // statement. The active row (selected or editing) promotes its own guides
@@ -303,6 +334,9 @@ struct NestedRowView: View, Equatable {
     let selectionBranch: NestedSelectionBranch?
     /// Today Focus subtree ranges; their rows carry one continuous wash.
     let todayFocusRanges: [ClosedRange<Int>]
+    let readingTheme: NestedReadingTheme
+
+    private var palette: NestedReadingPalette { readingTheme.palette }
 
     @State private var editText = ""
     @State private var rowHeight: CGFloat = 32
@@ -314,6 +348,68 @@ struct NestedRowView: View, Equatable {
     private var isOutlineBlock: Bool { item.block == .outline }
 
     private var isQuoteBlock: Bool { item.block == .quote }
+
+    private var isDividerBlock: Bool { item.block == .divider }
+
+    /// Gentle breathing room above large headings after the first row.
+    private var headingTopPadding: CGFloat {
+        guard row.index > 0, isOutlineBlock || item.block == .paragraph else { return 0 }
+        switch item.textSize {
+        case .large: return 6
+        case .extralarge, .huge: return 10
+        default: return 0
+        }
+    }
+
+    private var dividerRow: some View {
+        let label = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lineColor: Color = item.borderColor == NestedColorToken.default_
+            ? palette.ink.opacity(0.22 * focusOpacity)
+            : nestedTokenColor(item.borderColor).opacity(0.75 * focusOpacity)
+        let lineWidth = CGFloat(visuals.borderWidthDp)
+        return HStack(spacing: 8) {
+            if label.isEmpty {
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed
+                )
+            } else {
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed
+                )
+                Text(renderInlineMarkdown(label))
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.ink.opacity(0.55 * focusOpacity))
+                    .lineLimit(1)
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed + 1
+                )
+            }
+        }
+        .frame(height: 18)
+        .padding(.horizontal, 8)
+        .background(
+            isEmphasized ? Color.accentColor.opacity(0.10 * focusOpacity) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .overlay {
+            if isEmphasized {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(
+                        Color.accentColor.opacity(0.85 * focusOpacity),
+                        lineWidth: 1.5
+                    )
+            }
+        }
+    }
 
     /// A leaf row can opt out of the default dot; numbering and parent rings
     /// still take precedence.
@@ -425,6 +521,10 @@ struct NestedRowView: View, Equatable {
             .animation(.easeOut(duration: 0.12), value: isSelected)
             .animation(.easeOut(duration: 0.12), value: isHovering)
 
+            if isDividerBlock {
+                dividerRow
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
             VStack(alignment: .leading, spacing: calloutHeaderSpacing) {
                 // Tab's badge lives on the card border (see the overlay
                 // below), so it is not part of the content column.
@@ -434,7 +534,8 @@ struct NestedRowView: View, Equatable {
                         placement: effectiveTitlePlacement,
                         title: item.calloutTitle ?? item.callout.displayName(),
                         accent: effectiveCalloutAccent,
-                        focusOpacity: focusOpacity
+                        focusOpacity: focusOpacity,
+                        canvas: palette.canvas
                     )
                 }
                 HStack(alignment: .top, spacing: 6) {
@@ -478,7 +579,9 @@ struct NestedRowView: View, Equatable {
                     if isEditing {
                         TextField("", text: $editText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(nestedRowFont(item.textStyle.name, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
+                            .strikethrough(item.textStyle.strikethrough)
+                            .underline(item.textStyle.underline)
                             .focused($fieldFocused)
                             .onAppear {
                                 editText = item.text
@@ -543,9 +646,10 @@ struct NestedRowView: View, Equatable {
                             .writingToolsBehavior(.complete)
                     } else {
                         Text(rowText)
-                            .font(nestedRowFont(item.textStyle.name, block: item.block))
+                            .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
                             .foregroundStyle(nestedTextColor)
-                            .strikethrough(item.checked && isOutlineBlock)
+                            .strikethrough((item.checked && isOutlineBlock) || item.textStyle.strikethrough)
+                            .underline(item.textStyle.underline)
                             .contentShape(Rectangle())
                     }
                 }
@@ -555,19 +659,46 @@ struct NestedRowView: View, Equatable {
             }
             // Tab's badge straddles the border: half sits above the card, so
             // the content starts below the badge's lower half plus the gap.
-            .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
-            .padding(.bottom, 5 + shapeExtraVerticalPadding)
-            .padding(.horizontal, 8 + shapeExtraHorizontalPadding)
+            .padding(.top, (isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding) + headingTopPadding)
+            .padding(.bottom, 5 + (effectiveBorderStyle == NestedBorderStyle.underline ? 3 : 0) + shapeExtraVerticalPadding)
+            .padding(.horizontal, paperHorizontalPadding + shapeExtraHorizontalPadding)
             .frame(minWidth: nestedCardMinWidth, alignment: .leading)
             .background {
-                // Border behind the content so the Tab badge can mask the top
-                // stroke where it sits.
-                ZStack {
-                    rowShape.fill(rowBackground)
-                    rowBorderOverlay
+                if isPaperFillCard {
+                    // Procedural filled paper swatch (Highlighter / WashiTape).
+                    // The overlay only contributes hover/selection outlines.
+                    ZStack {
+                        NestedPaperShape(style: effectiveBorderStyle, seed: highlighterSeed)
+                            .fill(paperFill, style: FillStyle(eoFill: true))
+                        rowBorderOverlay
+                    }
+                } else if isPaperStrokeCard {
+                    // Procedural open pen stroke (SketchBox / Underline).
+                    ZStack {
+                        if rowBackground != .clear {
+                            RoundedRectangle(cornerRadius: 4).fill(rowBackground)
+                        }
+                        NestedPaperShape(style: effectiveBorderStyle, seed: highlighterSeed)
+                            .stroke(
+                                rowBorderColor,
+                                style: StrokeStyle(
+                                    lineWidth: CGFloat(visuals.borderWidthDp),
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
+                        rowBorderOverlay
+                    }
+                } else {
+                    // Border behind the content so the Tab badge can mask the top
+                    // stroke where it sits.
+                    ZStack {
+                        rowShape.fill(rowBackground)
+                        rowBorderOverlay
+                    }
                 }
             }
-            .clipShape(rowShape)
+            .modifier(NestedRowCardClip(isPaperStyle: isPaperCard, shape: rowShape))
             .contentShape(Rectangle())
             // Reserve the badge's top half above the card, then lay the badge
             // on the border at the leading edge. The overlay is outside the
@@ -581,12 +712,14 @@ struct NestedRowView: View, Equatable {
                             placement: effectiveTitlePlacement,
                             title: item.calloutTitle ?? item.callout.displayName(),
                             accent: effectiveCalloutAccent,
-                            focusOpacity: focusOpacity
+                            focusOpacity: focusOpacity,
+                            canvas: palette.canvas
                         )
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12)
                 }
+            }
             }
         }
         // Keep the row container full width for hit testing, drag/drop, guides,
@@ -613,12 +746,10 @@ struct NestedRowView: View, Equatable {
             }
         }
         .background {
-            // Today Focus wash sits on the canvas, behind the guides and the
-            // row card, so each marked subtree reads as one tinted block.
-            ZStack(alignment: .topLeading) {
-                nestedCanvasColor
-                todayFocusBand
-            }
+            // Today Focus wash sits behind the guides and row card; the canvas
+            // (or paper backdrop) is drawn once behind the ScrollView so dots
+            // and notebook rules remain visible across rows.
+            todayFocusBand
         }
         .background(
             GeometryReader { geo in
@@ -661,20 +792,22 @@ struct NestedRowView: View, Equatable {
                     .frame(width: 7, height: 7)
             }
             Text(item.text.isEmpty ? AttributedString("Untitled item") : renderInlineMarkdown(item.text))
-                .font(nestedRowFont(item.textStyle.name, block: item.block))
+                .font(nestedRowFont(item.textStyle, size: item.textSize, block: item.block, fontFamily: item.fontFamily))
                 .foregroundStyle(nestedTextColor)
+                .strikethrough(item.textStyle.strikethrough)
+                .underline(item.textStyle.underline)
                 .lineLimit(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(nestedSelectedColor)
+        .background(palette.selected)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     }
 
     private var nestedTextColor: Color {
         // Android parity: italic and quote rows recede by ~28% while keeping their hue.
-        let italicAlpha: Double = (item.textStyle == .italic || isQuoteBlock) ? 0.72 : 1.0
+        let italicAlpha: Double = (item.textStyle.italic || isQuoteBlock) ? 0.72 : 1.0
         // Context rows (kept only to hold matches under their ancestors)
         // recede so working rows carry the eye; selecting one restores ink.
         if row.isContext && !isEmphasized {
@@ -689,7 +822,7 @@ struct NestedRowView: View, Equatable {
         // and vanish on the paper canvas. Warm charcoal is softer than pure
         // black for long sessions.
         let base = item.textColor == NestedColorToken.default_
-            ? nestedInkColor
+            ? palette.ink
             : nestedTokenColor(item.textColor)
         return base.opacity(focusOpacity * italicAlpha)
     }
@@ -886,7 +1019,7 @@ struct NestedRowView: View, Equatable {
                 bottomTrailingRadius: isLast ? radius : 0,
                 topTrailingRadius: isFirst ? radius : 0
             )
-            .fill(nestedTodayFocusColor.opacity(focusOpacity))
+            .fill(palette.todayFocus.opacity(focusOpacity))
             .padding(.horizontal, 3)
         }
     }
@@ -922,8 +1055,9 @@ struct NestedRowView: View, Equatable {
     }
 
     private var rowBackground: Color {
-        // Quote blocks and rail callouts draw only a bar; card stays transparent.
-        if isQuoteBlock || isRailCallout { return .clear }
+        // Quote blocks, rail callouts and filled paper styles paint their own
+        // surface. The card background stays transparent in all these cases.
+        if isQuoteBlock || isRailCallout || isPaperFillCard { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
             let alpha = nestedAdjustedBackgroundAlpha(token, base: Double(visuals.bgAlpha))
@@ -944,10 +1078,35 @@ struct NestedRowView: View, Equatable {
         NestedCardShape(kind: effectiveShapeKind)
     }
 
+    /// Procedural Bullet Journal styles resolved once in shared Kotlin.
+    private var isPaperFillCard: Bool { visuals.usesPaperFill }
+    private var isPaperStrokeCard: Bool { visuals.usesPaperStroke }
+    private var isPaperCard: Bool { visuals.usesPaperStyle }
+
+    private var paperHorizontalPadding: CGFloat {
+        if isPaperFillCard { return 14 }
+        if effectiveBorderStyle == NestedBorderStyle.sketchbox { return 11 }
+        return 8
+    }
+
+    private var highlighterSeed: Int32 { row.highlighterSeed }
+
+    /// Mirrors Compose's `lerp(surface, highlighterInk, tintFraction)` for
+    /// filled paper styles (`Highlighter` and `WashiTape`).
+    private var paperFill: Color {
+        let token = visuals.bgToken
+        guard token != NestedColorToken.default_ else { return .clear }
+        let fraction = effectiveBorderStyle == NestedBorderStyle.washitape
+            ? Double(EffectiveRowVisuals.Companion.shared.WASHI_TAPE_TINT_FRACTION)
+            : Double(EffectiveRowVisuals.Companion.shared.HIGHLIGHTER_TINT_FRACTION)
+        return nestedHighlighterColor(token).opacity(fraction * focusOpacity)
+    }
+
     /// Shape-specific breathing room: scallops/notches would otherwise run
     /// into the checkbox, text, and labels. Mirrors
     /// `NestedBorderShape.horizontalContentPadding()` in NestedRowShapes.kt.
     private var shapeExtraHorizontalPadding: CGFloat {
+        if isPaperCard { return 0 }
         let extra: CGFloat
         switch effectiveShapeKind {
         case NestedBorderShape.cloud, NestedBorderShape.ticket, NestedBorderShape.ribbon: extra = 8
@@ -968,6 +1127,7 @@ struct NestedRowView: View, Equatable {
     /// Mirrors `NestedBorderShape.verticalContentPadding()` in
     /// NestedRowShapes.kt.
     private var shapeExtraVerticalPadding: CGFloat {
+        if isPaperCard { return 0 }
         switch effectiveShapeKind {
         case NestedBorderShape.cloud: return 5
         case NestedBorderShape.ticket: return 2
@@ -1019,7 +1179,7 @@ struct NestedRowView: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .opacity(focusOpacity)
-            } else if !isEmphasized && effectiveBorderStyle != NestedBorderStyle.none {
+            } else if !isEmphasized && !isPaperCard && effectiveBorderStyle != NestedBorderStyle.none {
                 rowShape.strokeBorder(
                     rowBorderColor,
                     style: StrokeStyle(
@@ -1031,10 +1191,22 @@ struct NestedRowView: View, Equatable {
             }
             // Row-local hover feedback: subtler accent border, with an
             // opacity floor inside Focus Selection so dimmed rows still respond.
-            rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
-                .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            // Paper styles ignore the card shape, so feedback follows a soft
+            // rounded rect like the Compose selection outline.
+            if isPaperCard {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            } else {
+                rowShape.strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
+            }
             if let stateBorderColor {
-                rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+                if isPaperCard {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(stateBorderColor, lineWidth: 2)
+                } else {
+                    rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
+                }
             }
         }
         .animation(.easeOut(duration: 0.12), value: isHovering)
@@ -1180,12 +1352,14 @@ struct NestedRowView: View, Equatable {
             && lhs.focusTier == rhs.focusTier
             && lhs.selectionBranch == rhs.selectionBranch
             && lhs.todayFocusRanges == rhs.todayFocusRanges
+            && lhs.readingTheme == rhs.readingTheme
     }
 }
 
 // MARK: - Drop Indicator
 
 struct DropIndicatorLine: View {
+    @Environment(\.nestedReadingPalette) private var palette
     let depth: Int
     var guidesHidden: Bool = false
     var label: String? = nil
@@ -1231,7 +1405,7 @@ struct DropIndicatorLine: View {
         }
         .frame(height: 14)
         .padding(.vertical, 1)
-        .background(nestedCanvasColor)
+        .background(palette.canvas)
         .animation(.spring(response: 0.22, dampingFraction: 0.82), value: depth)
     }
 }
@@ -1451,6 +1625,137 @@ struct OutlineOutsideDropDelegate: DropDelegate {
         state.clearDropTarget()
         state.draggedId = nil
         return false
+    }
+}
+
+// MARK: - Paper card styles
+
+/// Renders shared [NestedPaperGeometry] silhouettes (Highlighter, WashiTape,
+/// SketchBox, Underline) in SwiftUI. Paths are cached per style + seed + 2pt
+/// quantized size because `Shape.path(in:)` runs on every layout pass.
+private struct NestedPaperShape: Shape {
+    let style: NestedBorderStyle
+    let seed: Int32
+
+    private final class PathBox {
+        let path: Path
+        init(_ path: Path) { self.path = path }
+    }
+
+    private final class CacheKey: NSObject {
+        let styleOrdinal: Int32
+        let seed: Int32
+        let widthBucket: UInt16
+        let heightBucket: UInt16
+
+        init(styleOrdinal: Int32, seed: Int32, widthBucket: UInt16, heightBucket: UInt16) {
+            self.styleOrdinal = styleOrdinal
+            self.seed = seed
+            self.widthBucket = widthBucket
+            self.heightBucket = heightBucket
+        }
+
+        override var hash: Int {
+            var h = Int(seed)
+            h = h &* 31 &+ Int(styleOrdinal)
+            h = h &* 31 &+ Int(widthBucket)
+            h = h &* 31 &+ Int(heightBucket)
+            return h
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? CacheKey else { return false }
+            return styleOrdinal == other.styleOrdinal
+                && seed == other.seed
+                && widthBucket == other.widthBucket
+                && heightBucket == other.heightBucket
+        }
+    }
+
+    private static let cache: NSCache<CacheKey, PathBox> = {
+        let cache = NSCache<CacheKey, PathBox>()
+        cache.countLimit = 512
+        return cache
+    }()
+
+    /// Quantize to 2pt buckets so live window resize triggers 4x fewer cache
+    /// misses without any visible step on organic paper edges.
+    private static func quantizedBucket(_ value: CGFloat) -> UInt16 {
+        let bucket = max(1, Int((value / 2).rounded()))
+        return UInt16(min(bucket, Int(UInt16.max)))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard rect.width >= 1, rect.height >= 1 else { return Path() }
+        let widthBucket = Self.quantizedBucket(rect.width)
+        let heightBucket = Self.quantizedBucket(rect.height)
+        let key = CacheKey(
+            styleOrdinal: style.ordinal,
+            seed: seed,
+            widthBucket: widthBucket,
+            heightBucket: heightBucket
+        )
+        let cachedPath: Path
+        if let cached = Self.cache.object(forKey: key) {
+            cachedPath = cached.path
+        } else {
+            let width = Float(widthBucket) * 2
+            let height = Float(heightBucket) * 2
+            let data = NestedPaperGeometry.shared.pathData(
+                style: style,
+                width: width,
+                height: height,
+                seed: seed
+            )
+            let closeSubpaths = style.isClosedPaperFill()
+            let coordinates = data.coordinates
+            let offsets = data.contourOffsets
+            var path = Path()
+            let contourCount = max(0, Int(offsets.size) - 1)
+            for contour in 0..<contourCount {
+                let start = Int(offsets.get(index: Int32(contour)))
+                let end = Int(offsets.get(index: Int32(contour + 1)))
+                guard end > start else { continue }
+                let first = Int32(start * 2)
+                path.move(to: CGPoint(
+                    x: CGFloat(coordinates.get(index: first)),
+                    y: CGFloat(coordinates.get(index: first + 1))
+                ))
+                if end - start > 1 {
+                    for point in (start + 1)..<end {
+                        let index = Int32(point * 2)
+                        path.addLine(to: CGPoint(
+                            x: CGFloat(coordinates.get(index: index)),
+                            y: CGFloat(coordinates.get(index: index + 1))
+                        ))
+                    }
+                }
+                if closeSubpaths {
+                    path.closeSubpath()
+                }
+            }
+            Self.cache.setObject(PathBox(path), forKey: key)
+            cachedPath = path
+        }
+        return rect.origin == .zero
+            ? cachedPath
+            : cachedPath.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+    }
+}
+
+/// Paper silhouettes already stay strictly inside the card bounds, so skipping
+/// `clipShape` avoids an extra clip pass per row.
+private struct NestedRowCardClip: ViewModifier {
+    let isPaperStyle: Bool
+    let shape: NestedCardShape
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isPaperStyle {
+            content
+        } else {
+            content.clipShape(shape)
+        }
     }
 }
 
@@ -1701,4 +2006,60 @@ private func cloudCardPath(_ r: CGRect) -> Path {
     )
     p.closeSubpath()
     return p
+}
+
+/// Subtle section-break rule: solid hairline, dashed, dotted, or a gently
+/// hand-drawn line for SketchBox / Underline, matching the Compose divider.
+private struct NestedDividerRule: View {
+    let color: Color
+    let lineWidth: CGFloat
+    let style: NestedBorderStyle
+    let seed: Int32
+
+    var body: some View {
+        Canvas { context, size in
+            let y = size.height / 2
+            switch style {
+            case .dashed:
+                var path = Path()
+                var x: CGFloat = 0
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: min(x + 6, size.width), y: y))
+                    x += 10
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            case .dotted:
+                var path = Path()
+                var x: CGFloat = 0
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: min(x + 1.5, size.width), y: y))
+                    x += 4.5
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            case .sketchbox, .underline:
+                var path = Path()
+                let amplitude: CGFloat = 1.1
+                let segments = 4
+                let step = size.width / CGFloat(segments)
+                path.move(to: CGPoint(x: 0, y: y))
+                for i in 0..<segments {
+                    let x0 = CGFloat(i) * step
+                    let x1 = CGFloat(i + 1) * step
+                    let direction: CGFloat = ((Int(seed) + i) & 1) == 0 ? 1 : -1
+                    let control = CGPoint(x: x0 + step / 2, y: y + direction * amplitude)
+                    path.addQuadCurve(to: CGPoint(x: x1, y: y), control: control)
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            default:
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            }
+        }
+        .frame(height: 18)
+        .frame(maxWidth: .infinity)
+    }
 }

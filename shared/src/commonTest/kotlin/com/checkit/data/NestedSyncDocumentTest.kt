@@ -76,7 +76,9 @@ class NestedSyncDocumentTest {
             checked = false,
             completedAtMillis = 150L,
             block = "Paragraph",
-            textStyle = "Header",
+            textStyle = "bold+italic",
+            textSize = "Large",
+            fontFamily = "Serif",
             textColor = "Blue",
             backgroundColor = "Default",
             borderShape = "Cloud",
@@ -118,7 +120,9 @@ class NestedSyncDocumentTest {
         assertEquals("🔥 TOP 3", remote?.label)
         assertTrue(remote?.checkboxEnabled ?: false)
         assertEquals("Paragraph", remote?.block)
-        assertEquals("Header", remote?.textStyle)
+        assertEquals("bold+italic", remote?.textStyle)
+        assertEquals("Large", remote?.textSize)
+        assertEquals("Serif", remote?.fontFamily)
         assertEquals("Cloud", remote?.borderShape)
         assertEquals("Dashed", remote?.borderStyle)
         assertEquals("Pink", remote?.borderColor)
@@ -136,6 +140,42 @@ class NestedSyncDocumentTest {
         assertEquals(listOf("tag-1", "tag-2"), remote?.tagIds)
         assertEquals(50, remote?.progressPercent)
         assertFalse(remote?.deleted ?: true)
+    }
+
+    @Test
+    fun mapNormalizesLegacyTextStyleAndDefaultsTextSize() {
+        val map = NestedSyncDocument.itemToMap(
+            id = "item-1",
+            documentId = "doc-1",
+            parentId = null,
+            position = 0,
+            text = "Legacy",
+            note = null,
+            checkboxEnabled = false,
+            checked = false,
+            textStyle = "Heading",
+            textColor = "Default",
+            backgroundColor = "Default",
+            startDateEpochDays = null,
+            endDateEpochDays = null,
+            priority = "None",
+            actualMinutes = 0,
+            metricRollupPolicy = "IncludeChildren",
+            showTrackedMinutes = false,
+            progressPercent = null,
+            manualMetricsJson = "[]",
+            tagIds = emptyList(),
+            createdAtMillis = 100L,
+            updatedAtMillis = 200L,
+            deleted = false,
+        )
+        assertEquals("normal", map[NestedSyncDocument.FIELD_TEXT_STYLE])
+        assertEquals("Normal", map[NestedSyncDocument.FIELD_TEXT_SIZE])
+        assertEquals("Default", map[NestedSyncDocument.FIELD_FONT_FAMILY])
+        val decoded = NestedSyncDocument.itemFromMap("doc-1", map)
+        assertEquals("normal", decoded?.textStyle)
+        assertEquals("Normal", decoded?.textSize)
+        assertEquals("Default", decoded?.fontFamily)
     }
 
     @Test
@@ -433,7 +473,7 @@ class NestedSyncDocumentTest {
         note = null,
         checkboxEnabled = false,
         checked = false,
-        textStyle = "Body",
+        textStyle = "normal",
         textColor = "Default",
         backgroundColor = "Default",
         startDateEpochDays = null,

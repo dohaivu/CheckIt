@@ -2,9 +2,9 @@ package com.checkit.domain.usecase
 
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedDocumentTree
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
-import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedNumberingStyle
 import com.checkit.domain.nested.formatNestedNumber
 
@@ -72,6 +72,15 @@ fun NestedItemNode.toMarkdown(
 ): String {
     val builder = StringBuilder()
     val prefix = options.indent.repeat(depth)
+    if (item.block == NestedBlockKind.Divider) {
+        builder.append(prefix).append("---")
+        val currentPath = ancestorOrdinals + ordinal
+        children.forEach { child ->
+            builder.appendLine()
+            builder.append(child.toMarkdown(options, depth + 1, item.numberingStyle, currentPath))
+        }
+        return builder.toString()
+    }
     val numberStr = formatNestedNumber(numberingStyle, ordinal, ancestorOrdinals)
     val bullet = when {
         item.checkboxEnabled -> {
@@ -92,6 +101,8 @@ fun NestedItemNode.toMarkdown(
             builder.append(prefix)
             builder.append("> ")
         }
+        // Divider rows are handled by the early return above.
+        NestedBlockKind.Divider -> Unit
     }
 
     val rawText = item.text.trim().ifEmpty { "Untitled" }
@@ -100,15 +111,14 @@ fun NestedItemNode.toMarkdown(
     val formattedText = if (item.block == NestedBlockKind.Quote) {
         rawText
     } else {
-        when (item.textStyle) {
-            NestedTextStyle.Title -> "***$rawText***"
-            NestedTextStyle.Heading -> "**$rawText**"
-            NestedTextStyle.Subheading -> "*$rawText*"
-            NestedTextStyle.Monostyled -> "`$rawText`"
-            NestedTextStyle.Italic -> "_${rawText}_"
-            NestedTextStyle.Caption,
-            NestedTextStyle.Body -> rawText
-        }
+        val style = item.textStyle
+        var text = rawText
+        if (item.fontFamily == NestedFontFamily.Mono) text = "`$text`"
+        if (style.italic) text = "_${text}_"
+        if (style.bold) text = "**$text**"
+        if (style.strikethrough) text = "~~$text~~"
+        if (style.underline) text = "<u>$text</u>"
+        text
     }
     builder.append(formattedText)
 

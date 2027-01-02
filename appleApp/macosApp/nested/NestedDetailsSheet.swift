@@ -694,6 +694,7 @@ struct NestedFormattingBar: View {
     let state: NestedEditorState
     let item: NestedListItem
 
+    @Environment(\.nestedReadingPalette) private var readingPalette
     @State private var showDates = false
     @State private var showLabel = false
     @State private var showTags = false
@@ -707,13 +708,19 @@ struct NestedFormattingBar: View {
     @State private var showSymbolPicker = false
     @State private var showColorPicker = false
 
-    /// Menu order for text styles (largest first, monostyled last).
-    private let textStyles: [NestedTextStyle] = [
-        .title, .heading, .subheading, .body, .italic, .caption, .monostyled
+    /// Toggleable style flags and text sizes in picker order.
+    private let styleFlags: [NestedTextStyleFlag] = [
+        .bold, .italic, .strikethrough, .underline
+    ]
+    private let fontFamilies: [NestedFontFamily] = [
+        .default_, .serif, .mono, .hand
+    ]
+    private let textSizes: [NestedTextSize] = [
+        .small, .normal, .medium, .large, .extralarge, .huge
     ]
 
     /// Row block shapes in picker order.
-    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote]
+    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote, .divider]
 
     /// Filled-flag tint from the shared TaskPriority palette (None → secondary).
     private func priorityTint(_ priority: TaskPriority) -> Color {
@@ -758,7 +765,7 @@ struct NestedFormattingBar: View {
             } label: {
                 NestedMenuTrigger(
                     symbol: "textformat.size",
-                    tint: (item.textStyle == NestedTextStyle.body && item.block == NestedBlockKind.outline)
+                    tint: (item.textStyle.isNormal && item.textSize == .normal && item.fontFamily == .default_ && item.block == NestedBlockKind.outline)
                         ? .secondary : .accentColor
                 )
             }
@@ -770,12 +777,26 @@ struct NestedFormattingBar: View {
                     item: item,
                     hasChildren: hasChildren,
                     blocks: blocks,
-                    textStyles: textStyles,
+                    styleFlags: styleFlags,
+                    fontFamilies: fontFamilies,
+                    textSizes: textSizes,
+                    onApplyPreset: { preset in
+                        state.applyPreset(id: item.id, preset: preset)
+                    },
                     onBlock: { block in
                         state.updateBlock(id: item.id, block: block)
                     },
-                    onStyle: { style in
-                        state.updateTextStyle(id: item.id, style: style)
+                    onToggleStyleFlag: { flag in
+                        state.toggleTextStyleFlag(id: item.id, flag: flag)
+                    },
+                    onClearTextStyle: {
+                        state.clearTextStyle(id: item.id)
+                    },
+                    onFontFamily: { family in
+                        state.updateFontFamily(id: item.id, fontFamily: family)
+                    },
+                    onTextSize: { size in
+                        state.updateTextSize(id: item.id, size: size)
                     },
                     onToggleCheckbox: {
                         state.setCheckboxEnabled(id: item.id, enabled: !item.checkboxEnabled)
@@ -1044,7 +1065,8 @@ struct NestedFormattingBar: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, alignment: .center)
+        .background(readingPalette.header)
         .sheet(isPresented: $showCalloutTitle) {
             NestedCalloutTitleSheet(
                 initialTitle: item.calloutTitle,
@@ -1236,6 +1258,7 @@ struct NestedPickerRow: View {
     let title: String
     var icon: NSImage? = nil
     var selected: Bool
+    var titleFont: Font? = nil
     var action: () -> Void
 
     var body: some View {
@@ -1253,7 +1276,7 @@ struct NestedPickerRow: View {
                         .frame(width: 16, height: 16)
                 }
                 Text(title)
-                    .font(.system(size: 12))
+                    .font(titleFont ?? .system(size: 12))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 0)
@@ -1363,26 +1386,34 @@ struct NestedBorderPickerView: View {
                     }
                 }
             }
-            NestedPickerColumn(title: "Width") {
-                NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
-                    onWidth(nil)
-                }
-                ForEach(NestedBorderWidth.entries, id: \.self) { w in
-                    NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
-                        onWidth(w)
+            // Filled paper styles (Highlighter, WashiTape) ignore width, shape
+            // and border color, reading their paint from Background instead.
+            // Open pen styles (SketchBox, Underline) use width and border color
+            // while ignoring card shape.
+            if !item.borderStyle.isClosedPaperFill() {
+                NestedPickerColumn(title: "Width") {
+                    NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
+                        onWidth(nil)
+                    }
+                    ForEach(NestedBorderWidth.entries, id: \.self) { w in
+                        NestedPickerRow(title: w.displayName(), selected: w == item.borderWidth) {
+                            onWidth(w)
+                        }
                     }
                 }
-            }
-            NestedPickerColumn(title: "Shape", width: 100) {
-                ForEach(NestedBorderShape.entries, id: \.self) { s in
-                    NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
-                        onShape(s)
+                if !item.borderStyle.isOpenPaperStroke() {
+                    NestedPickerColumn(title: "Shape", width: 100) {
+                        ForEach(NestedBorderShape.entries, id: \.self) { s in
+                            NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
+                                onShape(s)
+                            }
+                        }
                     }
                 }
-            }
-            NestedPickerColumn(title: "Color") {
-                NestedColorSwatchGrid(selected: item.borderColor) { t in
-                    onColor(t)
+                NestedPickerColumn(title: "Color") {
+                    NestedColorSwatchGrid(selected: item.borderColor) { t in
+                        onColor(t)
+                    }
                 }
             }
         }
@@ -1568,49 +1599,117 @@ struct NestedColorPickerView: View {
 
 // MARK: - Text style and priority pickers
 
-/// Text style rows plus checkbox actions for the selected row. Replaces the
-/// former `Menu` so the popover can use the same checkmark rows as the other
-/// formatting pickers.
+/// Text style controls shown side by side in a 3-column popover (Style,
+/// Size, and Block plus checkbox actions). Replaces the former tall single-
+/// column layout and mirrors the other horizontal formatting pickers.
 struct NestedTextStylePickerView: View {
     let item: NestedListItem
     let hasChildren: Bool
     let blocks: [NestedBlockKind]
-    let textStyles: [NestedTextStyle]
+    let styleFlags: [NestedTextStyleFlag]
+    let fontFamilies: [NestedFontFamily]
+    let textSizes: [NestedTextSize]
+    let onApplyPreset: (NestedRowPreset) -> Void
     let onBlock: (NestedBlockKind) -> Void
-    let onStyle: (NestedTextStyle) -> Void
+    let onToggleStyleFlag: (NestedTextStyleFlag) -> Void
+    let onClearTextStyle: () -> Void
+    let onFontFamily: (NestedFontFamily) -> Void
+    let onTextSize: (NestedTextSize) -> Void
     let onToggleCheckbox: () -> Void
     let onAddChildCheckboxes: () -> Void
 
+    private func isFlagActive(_ flag: NestedTextStyleFlag) -> Bool {
+        switch flag {
+        case .bold: return item.textStyle.bold
+        case .italic: return item.textStyle.italic
+        case .strikethrough: return item.textStyle.strikethrough
+        case .underline: return item.textStyle.underline
+        default: return false
+        }
+    }
+
+    private func familyPreviewFont(_ family: NestedFontFamily) -> Font {
+        switch family {
+        case .hand: return .custom("Bradley Hand", size: 13)
+        case .serif: return .system(size: 12, design: .serif)
+        case .mono: return .system(size: 12, design: .monospaced)
+        default: return .system(size: 12, design: .default)
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            NestedPickerHeader(title: "Text style")
-            ForEach(textStyles, id: \.self) { style in
-                NestedPickerRow(title: style.name, selected: style == item.textStyle) {
-                    onStyle(style)
+        VStack(alignment: .leading, spacing: 10) {
+        NestedPickerColumn(title: "Presets") {
+            HStack(spacing: 4) {
+                ForEach(NestedRowPreset.entries, id: \.self) { preset in
+                    Button {
+                        onApplyPreset(preset)
+                    } label: {
+                        Text(preset.displayName())
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .help(preset.displayName())
                 }
             }
-            Divider()
-                .padding(.vertical, 4)
-            NestedPickerHeader(title: "Block")
-            ForEach(blocks, id: \.self) { block in
-                NestedPickerRow(title: block.name, selected: block == item.block) {
-                    onBlock(block)
+        }
+        HStack(alignment: .top, spacing: 16) {
+            NestedPickerColumn(title: "Font") {
+                ForEach(fontFamilies, id: \.self) { family in
+                    NestedPickerRow(
+                        title: family.name,
+                        selected: family == item.fontFamily,
+                        titleFont: familyPreviewFont(family)
+                    ) {
+                        onFontFamily(family)
+                    }
                 }
             }
-            Divider()
-                .padding(.vertical, 4)
-            NestedPickerHeader(title: "Checkbox")
-            NestedPickerRow(
-                title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
-                selected: item.checkboxEnabled
-            ) {
-                onToggleCheckbox()
+            NestedPickerColumn(title: "Style") {
+                NestedPickerRow(title: "Normal", selected: item.textStyle.isNormal) {
+                    onClearTextStyle()
+                }
+                ForEach(styleFlags, id: \.self) { flag in
+                    NestedPickerRow(title: flag.name, selected: isFlagActive(flag)) {
+                        onToggleStyleFlag(flag)
+                    }
+                }
             }
-            NestedPickerRow(title: "Add checkbox for children", selected: false) {
-                onAddChildCheckboxes()
+            NestedPickerColumn(title: "Size") {
+                ForEach(textSizes, id: \.self) { size in
+                    NestedPickerRow(title: size.name, selected: size == item.textSize) {
+                        onTextSize(size)
+                    }
+                }
             }
-            .disabled(!hasChildren)
-            .opacity(hasChildren ? 1 : 0.4)
+            NestedPickerColumn(title: "Block") {
+                ForEach(blocks, id: \.self) { block in
+                    NestedPickerRow(title: block.name, selected: block == item.block) {
+                        onBlock(block)
+                    }
+                }
+                Divider()
+                    .padding(.vertical, 4)
+                NestedPickerHeader(title: "Checkbox")
+                NestedPickerRow(
+                    title: item.checkboxEnabled ? "Hide checkbox" : "Show checkbox",
+                    selected: item.checkboxEnabled
+                ) {
+                    onToggleCheckbox()
+                }
+                NestedPickerRow(title: "Add checkbox for children", selected: false) {
+                    onAddChildCheckboxes()
+                }
+                .disabled(!hasChildren)
+                .opacity(hasChildren ? 1 : 0.4)
+            }
+        }
         }
         .padding(10)
     }

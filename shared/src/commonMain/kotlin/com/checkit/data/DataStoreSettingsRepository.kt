@@ -40,6 +40,14 @@ class DataStoreSettingsRepository(
         dataStore.setNestedCleanMode(enabled)
     }
 
+    override suspend fun setNestedReadingThemeCode(code: String) {
+        dataStore.setNestedReadingThemeCode(code)
+    }
+
+    override suspend fun setNestedPaperBackgroundCode(code: String) {
+        dataStore.setNestedPaperBackgroundCode(code)
+    }
+
     override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
         dataStore.setNestedTodayFocus(ids, epochDay)
     }

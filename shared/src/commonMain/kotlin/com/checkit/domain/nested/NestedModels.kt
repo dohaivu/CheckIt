@@ -14,18 +14,111 @@ import kotlinx.datetime.LocalDate
  */
 
 /**
- * Row typography. Persisted by [name] in Room and sync payloads; the ordering
- * is the picker order. Legacy `Header`/`Subheader` values are intentionally
- * not migrated and read back as [Body].
+ * Toggleable row text styles. [NestedTextStyle] stores every flag
+ * independently so combinations such as Bold+Italic are possible.
  */
-enum class NestedTextStyle {
-    Title,
-    Heading,
-    Subheading,
-    Body,
+enum class NestedTextStyleFlag {
+    Bold,
     Italic,
-    Caption,
-    Monostyled
+    Strikethrough,
+    Underline
+}
+
+/**
+ * Row text style, stored as a canonical lowercase token string (e.g.
+ * `"bold+italic"`) in Room, sync payloads, and JSON exports. An empty flag
+ * set is stored as `"normal"`.
+ *
+ * Parsing is case-sensitive: legacy PascalCase values such as `"Body"`,
+ * `"Heading"`, or `"Italic"` are unknown tokens and reset to [Normal].
+ */
+data class NestedTextStyle(
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val strikethrough: Boolean = false,
+    val underline: Boolean = false
+) {
+    val isNormal: Boolean
+        get() = !bold && !italic && !strikethrough && !underline
+
+    fun has(flag: NestedTextStyleFlag): Boolean = when (flag) {
+        NestedTextStyleFlag.Bold -> bold
+        NestedTextStyleFlag.Italic -> italic
+        NestedTextStyleFlag.Strikethrough -> strikethrough
+        NestedTextStyleFlag.Underline -> underline
+    }
+
+    fun toggled(flag: NestedTextStyleFlag): NestedTextStyle = when (flag) {
+        NestedTextStyleFlag.Bold -> copy(bold = !bold)
+        NestedTextStyleFlag.Italic -> copy(italic = !italic)
+        NestedTextStyleFlag.Strikethrough -> copy(strikethrough = !strikethrough)
+        NestedTextStyleFlag.Underline -> copy(underline = !underline)
+    }
+
+    /** Canonical storage value: `"normal"` or `"bold+italic+..."`. */
+    fun encode(): String =
+        listOfNotNull(
+            "bold".takeIf { bold },
+            "italic".takeIf { italic },
+            "strikethrough".takeIf { strikethrough },
+            "underline".takeIf { underline }
+        ).joinToString("+").ifEmpty { "normal" }
+
+    companion object {
+        val Normal = NestedTextStyle()
+
+        /** Parses [encode] output; unknown or legacy tokens are ignored. */
+        fun parse(raw: String?): NestedTextStyle {
+            val tokens = raw.orEmpty()
+                .split('+')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            return NestedTextStyle(
+                bold = "bold" in tokens,
+                italic = "italic" in tokens,
+                strikethrough = "strikethrough" in tokens,
+                underline = "underline" in tokens
+            )
+        }
+    }
+}
+
+/**
+ * Curated, system-font-only row typeface. Persisted by [name] in Room, sync
+ * payloads, and JSON exports; an unknown value reads back as [Default].
+ *
+ * The actual platform mapping lives in the renderers (Compose and SwiftUI);
+ * no font files are bundled. [Hand] gets a small optical size bump because
+ * its cursive face runs smaller than the sans default.
+ */
+enum class NestedFontFamily {
+    Default,
+    Serif,
+    Mono,
+    Hand;
+
+    /** Presentational label; the enum name is the persisted value. */
+    fun displayName(): String = name
+
+    companion object {
+        /** Parses a persisted [name]; anything unknown or blank falls back to [Default]. */
+        fun fromName(raw: String?): NestedFontFamily =
+            entries.firstOrNull { it.name == raw } ?: Default
+    }
+}
+
+/**
+ * Independent row text size. Persisted by [name] in Room, sync payloads, and
+ * JSON exports; entries are append-only. Ordering is the picker order.
+ */
+enum class NestedTextSize {
+    Small,
+    Normal,
+    Medium,
+    Large,
+    ExtraLarge,
+    Huge
 }
 
 /**
@@ -36,16 +129,23 @@ enum class NestedTextStyle {
  * prose blocks that omit their own guide marker, branch and collapse toggle
  * (children are still allowed). [Quote] also drops any callout frame and
  * renders with a leading quote bar and italic, quiet typography.
+ * [Divider] is a compact horizontal section rule; it drops guide/callout/
+ * metadata chrome and renders its optional text as a centered muted label.
  */
 enum class NestedBlockKind {
     Outline,
     Paragraph,
-    Quote
+    Quote,
+    Divider
 }
 
-/** Quote blocks are pure prose and never keep a callout preset. */
+/** Quote and Divider blocks are pure prose/rules and never keep a callout preset. */
 fun NestedBlockKind.normalizedCallout(callout: NestedCalloutStyle): NestedCalloutStyle =
-    if (this == NestedBlockKind.Quote) NestedCalloutStyle.None else callout
+    if (this == NestedBlockKind.Quote || this == NestedBlockKind.Divider) {
+        NestedCalloutStyle.None
+    } else {
+        callout
+    }
 
 /** Non-outline blocks have no collapse toggle, so they never stay collapsed. */
 fun NestedBlockKind.normalizedCollapsed(collapsed: Boolean): Boolean =
@@ -96,6 +196,31 @@ enum class NestedColorToken {
         Brown -> "#7C2D12"
         Gray -> "#64748B"
     }
+
+    /**
+     * Highlighter pigment for this token. Paint renders this colour mixed over
+     * the page surface at [EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION], so
+     * the reds and greens stay luminous pastels instead of muddy washes while
+     * the chosen background token still drives the hue. The common tokens
+     * land on the reference swatches (Green `#B6F0CE`, Blue `#B7DDF4`,
+     * Purple `#DEC7EA`, Orange `#F8C4BB`) when mixed over white.
+     */
+    fun highlighterInkHex(): String? = when (this) {
+        Default -> null
+        Red -> "#E43030"
+        Orange -> "#E83A1C"
+        Yellow -> "#EEAC16"
+        Lime -> "#76D40F"
+        Green -> "#0CCD5C"
+        Teal -> "#08CDB2"
+        Cyan -> "#16ACDE"
+        Blue -> "#0F8EDA"
+        Indigo -> "#4B52E4"
+        Purple -> "#9144B9"
+        Pink -> "#DE3084"
+        Brown -> "#BC522D"
+        Gray -> "#7D8A9E"
+    }
 }
 
 /**
@@ -123,14 +248,27 @@ enum class NestedBorderShape {
     }
 }
 
-/** Stroke style for a nested row's border. `None` keeps the card unstroked. */
+/**
+ * How a nested row's card is framed. `None` keeps the card unstroked.
+ * The line styles stroke the resolved [EffectiveRowVisuals.shape].
+ *
+ * [Highlighter] is a filled style: the card gets a hand-painted pastel swatch
+ * in its resolved background colour instead of a stroke. It ignores
+ * [NestedBorderShape], border colour and width, and its silhouette varies per
+ * node from a stable hash of the item id (see `NestedHighlighterGeometry`).
+ * Persisted by [name], so entries are append-only.
+ */
 enum class NestedBorderStyle {
     None,
     Solid,
     Dashed,
     Dotted,
     LongDash,
-    DashDot;
+    DashDot,
+    Highlighter,
+    SketchBox,
+    Underline,
+    WashiTape;
 
     /**
      * Menu label. The enum name is the persisted value, so this is
@@ -139,8 +277,22 @@ enum class NestedBorderStyle {
     fun displayName(): String = when (this) {
         LongDash -> "Long dash"
         DashDot -> "Dash dot"
+        SketchBox -> "Sketch box"
+        WashiTape -> "Washi tape"
         else -> name
     }
+
+    /** True for procedural Bullet Journal styles drawn via shared paper geometry. */
+    fun isPaperStyle(): Boolean = when (this) {
+        Highlighter, SketchBox, Underline, WashiTape -> true
+        else -> false
+    }
+
+    /** True for procedural filled paper styles (even-odd fill, ignores border shape/stroke). */
+    fun isClosedPaperFill(): Boolean = this == Highlighter || this == WashiTape
+
+    /** True for procedural open-path pen styles (stroked with round cap/join). */
+    fun isOpenPaperStroke(): Boolean = this == SketchBox || this == Underline
 }
 
 /**
@@ -501,7 +653,9 @@ data class NestedListItem(
     val completedAtMillis: Long? = null,
     val collapsed: Boolean = false,
     val block: NestedBlockKind = NestedBlockKind.Outline,
-    val textStyle: NestedTextStyle = NestedTextStyle.Body,
+    val textStyle: NestedTextStyle = NestedTextStyle.Normal,
+    val textSize: NestedTextSize = NestedTextSize.Normal,
+    val fontFamily: NestedFontFamily = NestedFontFamily.Default,
     val textColor: NestedColorToken = NestedColorToken.Default,
     val backgroundColor: NestedColorToken = NestedCalloutDefaults.backgroundColor,
     val borderShape: NestedBorderShape = NestedCalloutDefaults.borderShape,
@@ -575,6 +729,21 @@ data class NestedListItem(
                 bgAlpha = 0f
             )
         }
+        if (block == NestedBlockKind.Divider) {
+            // Section rules carry no callout card, wash or shape. The divider
+            // renderer reads the explicit border colour/style as its line.
+            return EffectiveRowVisuals(
+                calloutSpec = null,
+                layout = null,
+                titlePlacement = null,
+                shape = NestedBorderShape.Rectangle,
+                borderStyle = borderStyle,
+                borderWidthDp = borderWidth?.widthDp() ?: 1f,
+                borderToken = borderColor,
+                bgToken = NestedColorToken.Default,
+                bgAlpha = 0f
+            )
+        }
         val spec = callout.spec()
 
         // A layout override only means something with a callout; defensive
@@ -583,15 +752,35 @@ data class NestedListItem(
         val titlePlacement = layout?.titlePlacement()
         val isTextLayout = layout == NestedCalloutLayout.Text
 
+        val borderStyle = when {
+            // "None" is the default, so it means "keep the preset stroke".
+            borderStyle != NestedCalloutDefaults.borderStyle -> borderStyle
+            // Text has no preset frame; an explicit style above still wins.
+            isTextLayout -> NestedBorderStyle.None
+            spec != null -> spec.borderStyle
+            else -> NestedBorderStyle.None
+        }
+        val isPaperFill = borderStyle.isClosedPaperFill()
+
         val hasBackground = backgroundColor != NestedCalloutDefaults.backgroundColor
-        val bgToken = when {
+        val resolvedBgToken = when {
             hasBackground -> backgroundColor
             // Text carries the accent in the eyebrow, not in a card wash.
             isTextLayout -> NestedColorToken.Default
             spec != null -> spec.accent
             else -> NestedColorToken.Default
         }
+        // Filled paper styles (Highlighter, WashiTape) always paint, so an
+        // unset background falls back to a default ink the user can change.
+        val bgToken = if (isPaperFill && resolvedBgToken == NestedColorToken.Default) {
+            EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND
+        } else {
+            resolvedBgToken
+        }
         val bgAlpha = when {
+            // Filled paper styles compute their pastel tint against the surface.
+            isPaperFill -> 1f
+            borderStyle == NestedBorderStyle.Underline -> if (hasBackground) EffectiveRowVisuals.EXPLICIT_BACKGROUND_ALPHA else 0f
             hasBackground -> EffectiveRowVisuals.EXPLICIT_BACKGROUND_ALPHA
             isTextLayout -> 0f
             spec != null -> EffectiveRowVisuals.CALLOUT_BACKGROUND_ALPHA
@@ -614,15 +803,6 @@ data class NestedListItem(
             borderShape != NestedCalloutDefaults.borderShape -> borderShape
             spec?.shape != null -> spec.shape
             else -> borderShape
-        }
-
-        val borderStyle = when {
-            // "None" is the default, so it means "keep the preset stroke".
-            borderStyle != NestedCalloutDefaults.borderStyle -> borderStyle
-            // Text has no preset frame; an explicit style above still wins.
-            isTextLayout -> NestedBorderStyle.None
-            spec != null -> spec.borderStyle
-            else -> NestedBorderStyle.None
         }
 
         val borderWidthDp = borderWidth?.widthDp()
@@ -706,6 +886,30 @@ data class EffectiveRowVisuals(
     val titlePlacementOrDefault: NestedCalloutTitlePlacement
         get() = titlePlacement ?: NestedCalloutTitlePlacement.Eyebrow
 
+    /** True when the row picked the filled highlighter frame style. */
+    val isHighlighterFrame: Boolean
+        get() = borderStyle == NestedBorderStyle.Highlighter
+
+    /**
+     * True when the card paints the filled highlighter swatch. Rail callouts
+     * own their leading bar instead of a card, so Highlighter does not apply
+     * to them; quote blocks resolve to [NestedBorderStyle.None] above.
+     */
+    val usesHighlighterFill: Boolean
+        get() = isHighlighterFrame && layout != NestedCalloutLayout.Rail
+
+    /** True when the card paints a procedural filled paper style (`Highlighter` or `WashiTape`). */
+    val usesPaperFill: Boolean
+        get() = borderStyle.isClosedPaperFill() && layout != NestedCalloutLayout.Rail
+
+    /** True when the card draws a procedural open pen stroke (`SketchBox` or `Underline`). */
+    val usesPaperStroke: Boolean
+        get() = borderStyle.isOpenPaperStroke() && layout != NestedCalloutLayout.Rail
+
+    /** True for any procedural Bullet Journal paper style (filled or stroked). */
+    val usesPaperStyle: Boolean
+        get() = borderStyle.isPaperStyle() && layout != NestedCalloutLayout.Rail
+
     companion object {
         /** Wash strength for a preset callout tint. */
         const val CALLOUT_BACKGROUND_ALPHA = 0.10f
@@ -715,6 +919,20 @@ data class EffectiveRowVisuals(
 
         /** Plain rows and rows without a callout stroke. */
         const val DEFAULT_BORDER_WIDTH_DP = 1.5f
+
+        /**
+         * How strongly the highlighter ink derived from [NestedColorToken.highlighterInkHex]
+         * mixes over the surface for [NestedBorderStyle.Highlighter]. Opaque
+         * pastel in light themes and a muted tint in dark themes; shared by
+         * Compose and SwiftUI.
+         */
+        const val HIGHLIGHTER_TINT_FRACTION = 0.30f
+
+        /** Slightly lighter translucent wash for [NestedBorderStyle.WashiTape]. */
+        const val WASHI_TAPE_TINT_FRACTION = 0.25f
+
+        /** Ink used when a highlighter row has no explicit background colour. */
+        val HIGHLIGHTER_DEFAULT_BACKGROUND = NestedColorToken.Yellow
     }
 }
 

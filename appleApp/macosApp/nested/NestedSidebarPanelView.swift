@@ -26,6 +26,7 @@ private struct NestedSidebarForceRequest {
 
 struct NestedSidebarPanelView: View {
     let state: NestedEditorState
+    @Environment(\.nestedReadingPalette) private var readingPalette
     @ObservedObject private var sync = NestedFirestoreSync.shared
     @ObservedObject private var account = QuickNoteGoogleSignIn.shared
 
@@ -56,6 +57,7 @@ struct NestedSidebarPanelView: View {
                 NestedDocumentOutlineView(state: state)
             }
         }
+        .background(readingPalette.canvas)
         .sheet(isPresented: $showNewDoc) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("New document").font(.headline)
@@ -182,6 +184,7 @@ struct NestedSidebarPanelView: View {
                     }
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
             .alert(
                 forceRequest?.action == .pull ? "Force pull from cloud?" : "Force push to cloud?",
                 isPresented: Binding(

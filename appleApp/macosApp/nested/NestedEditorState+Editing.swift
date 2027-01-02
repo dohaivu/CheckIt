@@ -76,6 +76,9 @@ extension NestedEditorState {
         // friends must not publish synchronously from event handlers.
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Divider rows are pure rules; their optional label is not edited
+            // inline (matching Compose).
+            if self.indexById[id]?.item.block == .divider { return }
             self.selectedId = id
             self.editingId = id
             self.draft = nil

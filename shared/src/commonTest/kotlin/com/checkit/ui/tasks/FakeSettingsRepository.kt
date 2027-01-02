@@ -45,6 +45,14 @@ class FakeSettingsRepository(initialSettings: UserSettings = UserSettings()) : S
         settingsFlow.update { it.copy(nestedCleanMode = enabled) }
     }
 
+    override suspend fun setNestedReadingThemeCode(code: String) {
+        settingsFlow.update { it.copy(nestedReadingThemeCode = code) }
+    }
+
+    override suspend fun setNestedPaperBackgroundCode(code: String) {
+        settingsFlow.update { it.copy(nestedPaperBackgroundCode = code) }
+    }
+
     override suspend fun setNestedTodayFocus(ids: List<String>, epochDay: Int?) {
         settingsFlow.update {
             it.copy(nestedTodayFocusIds = ids, nestedTodayFocusEpochDay = epochDay)

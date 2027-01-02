@@ -106,6 +106,13 @@
     <string name="color_scheme_sunset">Sunset</string>
     <string name="color_scheme_sky_blue">Sky Blue</string>
     <string name="color_scheme_system_default">System default</string>
+    <string name="reading_theme">Reading Theme</string>
+    <string name="reading_theme_default">Default</string>
+    <string name="reading_theme_paper">Paper</string>
+    <string name="reading_theme_sepia">Sepia</string>
+    <string name="reading_theme_white">White</string>
+    <string name="reading_theme_gray">Gray</string>
+    <string name="reading_theme_dark_paper">Dark paper</string>
 
     <string name="day_close_open">Review day</string>
     <string name="day_close_title">Close your day</string>

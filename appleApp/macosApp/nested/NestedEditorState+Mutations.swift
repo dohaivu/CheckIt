@@ -40,18 +40,32 @@ extension NestedEditorState {
     /// Shared predefined label choices, single-sourced in Kotlin.
     var predefinedLabels: [String] { cachedPredefinedLabels }
 
-    func updateFormatting(id: String, style: NestedTextStyle, textColor: NestedColorToken, background: NestedColorToken) {
+    func updateFormatting(id: String, style: NestedTextStyle, textSize: NestedTextSize, fontFamily: NestedFontFamily, textColor: NestedColorToken, background: NestedColorToken) {
         let ids = batchTargetIds(for: id)
         helper.updateFormattingFieldsForItems(
             itemIds: ids,
-            styleName: style.name,
+            styleName: style.encode(),
+            textSizeName: textSize.name,
+            fontFamilyName: fontFamily.name,
             textColorName: textColor.name,
             backgroundColorName: background.name
         )
     }
 
-    /// Row block shape (Outline / Paragraph / Quote). Quote clears callouts
-    /// and any stale callout overrides in the shared repository.
+    func updateFontFamily(id: String, fontFamily: NestedFontFamily) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textSizeName: nil,
+            fontFamilyName: fontFamily.name,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    /// Row block shape (Outline / Paragraph / Quote / Divider). Quote and
+    /// Divider clear callouts and any stale callout overrides in the shared
+    /// repository.
     func updateBlock(id: String, block: NestedBlockKind) {
         helper.updateBlockByNameForItems(
             itemIds: batchTargetIds(for: id),
@@ -59,10 +73,68 @@ extension NestedEditorState {
         )
     }
 
-    func updateTextStyle(id: String, style: NestedTextStyle) {
+    /// Applies a one-tap BuJo stationery preset atomically to the row (or the
+    /// whole multi-selection) through the shared pure helper.
+    func applyPreset(id: String, preset: NestedRowPreset) {
+        helper.applyPresetForItems(
+            itemIds: batchTargetIds(for: id),
+            presetName: preset.name
+        )
+    }
+
+    func toggleTextStyleFlag(id: String, flag: NestedTextStyleFlag) {
+        helper.toggleTextStyleFlagForItems(
+            itemIds: batchTargetIds(for: id),
+            flagName: flag.name
+        )
+    }
+
+    /// Toggles one style flag on every selected row (or the active row when
+    /// multi-selection is empty), preserving each row's other flags.
+    func toggleTextStyleFlagForSelection(_ flag: NestedTextStyleFlag) {
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty else { return }
+        helper.toggleTextStyleFlagForItems(itemIds: ids, flagName: flag.name)
+    }
+
+    func clearTextStyle(id: String) {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
-            styleName: style.name,
+            styleName: "normal",
+            textSizeName: nil,
+            fontFamilyName: nil,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    func updateTextSize(id: String, size: NestedTextSize) {
+        helper.updateFormattingFieldsForItems(
+            itemIds: batchTargetIds(for: id),
+            styleName: nil,
+            textSizeName: size.name,
+            fontFamilyName: nil,
+            textColorName: nil,
+            backgroundColorName: nil
+        )
+    }
+
+    /// Steps the selected rows through the text-size scale, using the active
+    /// row as the baseline when the selection has mixed sizes.
+    func stepTextSizeForSelection(by delta: Int) {
+        let ids = structuralSelectionIds()
+        guard !ids.isEmpty else { return }
+        let activeId = selectedId.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+        guard let currentSize = indexById[activeId]?.item.textSize else { return }
+        let sizes = NestedTextSize.entries
+        guard let index = sizes.firstIndex(where: { $0 == currentSize }) else { return }
+        let nextIndex = min(max(index + delta, 0), sizes.count - 1)
+        guard nextIndex != index else { return }
+        helper.updateFormattingFieldsForItems(
+            itemIds: ids,
+            styleName: nil,
+            textSizeName: sizes[nextIndex].name,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: nil
         )
@@ -72,6 +144,8 @@ extension NestedEditorState {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
             styleName: nil,
+            textSizeName: nil,
+            fontFamilyName: nil,
             textColorName: color.name,
             backgroundColorName: nil
         )
@@ -81,6 +155,8 @@ extension NestedEditorState {
         helper.updateFormattingFieldsForItems(
             itemIds: batchTargetIds(for: id),
             styleName: nil,
+            textSizeName: nil,
+            fontFamilyName: nil,
             textColorName: nil,
             backgroundColorName: color.name
         )

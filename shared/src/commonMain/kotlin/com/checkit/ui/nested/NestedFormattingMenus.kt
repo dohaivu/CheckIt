@@ -2,6 +2,8 @@ package com.checkit.ui.nested
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,10 +56,14 @@ import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedRowPreset
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyleFlag
 import com.checkit.domain.TaskPriority
 import com.checkit.ui.theme.AppSymbols
 
@@ -65,19 +72,22 @@ import com.checkit.ui.theme.AppSymbols
 // sit beside. Each component owns its dropdown (and, for Callout, its title
 // dialog) state.
 
-/** Typography: text styles plus the row's checkbox toggles. */
+/** Typography: combinable style toggles, sizes, and the row's block/checkbox. */
 @Composable
 internal fun NestedTypographyMenu(
     item: NestedListItem,
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
-    onFormattingChange: (NestedTextStyle, NestedColorToken, NestedColorToken) -> Unit,
+    onFormattingChange: (NestedTextStyle, NestedTextSize, NestedFontFamily, NestedColorToken, NestedColorToken) -> Unit,
+    onPresetApply: (NestedRowPreset) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isActive = item.block != NestedBlockKind.Outline ||
-        item.textStyle != NestedTextStyle.Body ||
+        !item.textStyle.isNormal ||
+        item.fontFamily != NestedFontFamily.Default ||
+        item.textSize != NestedTextSize.Normal ||
         item.checkboxEnabled
     Box {
         FormattingMenuTrigger(
@@ -87,49 +97,144 @@ internal fun NestedTypographyMenu(
             onClick = { expanded = true }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            NestedTextStyle.entries.forEach { style ->
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                TypographySectionHeader("Presets")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedRowPreset.entries.forEach { preset ->
+                        SelectableChip(
+                            label = preset.displayName(),
+                            selected = false
+                        ) {
+                            expanded = false
+                            onPresetApply(preset)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Font")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedFontFamily.entries.forEach { family ->
+                        SelectableChip(
+                            label = family.displayName(),
+                            selected = family == item.fontFamily,
+                            labelStyle = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = family.composeFontFamily()
+                            )
+                        ) {
+                            expanded = false
+                            onFormattingChange(
+                                item.textStyle,
+                                item.textSize,
+                                family,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Style")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SelectableChip(
+                        label = "Normal",
+                        selected = item.textStyle.isNormal
+                    ) {
+                        onFormattingChange(
+                            NestedTextStyle.Normal,
+                            item.textSize,
+                            item.fontFamily,
+                            item.textColor,
+                            item.backgroundColor
+                        )
+                    }
+                    NestedTextStyleFlag.entries.forEach { flag ->
+                        SelectableChip(
+                            label = flag.name,
+                            selected = item.textStyle.has(flag)
+                        ) {
+                            onFormattingChange(
+                                item.textStyle.toggled(flag),
+                                item.textSize,
+                                item.fontFamily,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Size")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedTextSize.entries.forEach { size ->
+                        SelectableChip(
+                            label = size.name,
+                            selected = size == item.textSize
+                        ) {
+                            expanded = false
+                            onFormattingChange(
+                                item.textStyle,
+                                size,
+                                item.fontFamily,
+                                item.textColor,
+                                item.backgroundColor
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TypographySectionHeader("Block")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedBlockKind.entries.forEach { block ->
+                        SelectableChip(
+                            label = block.name,
+                            selected = block == item.block
+                        ) {
+                            expanded = false
+                            onBlockChange(block)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+                Spacer(Modifier.height(4.dp))
                 NestedMenuItem(
-                    label = style.name,
-                    modifier = selectedRowModifier(style == item.textStyle),
+                    label = "Checkbox",
+                    modifier = selectedRowModifier(item.checkboxEnabled),
                     onClick = {
                         expanded = false
-                        onFormattingChange(style, item.textColor, item.backgroundColor)
+                        onToggleCheckbox()
+                    }
+                )
+                NestedMenuItem(
+                    label = "Add checkbox for children",
+                    enabled = hasChildren,
+                    onClick = {
+                        expanded = false
+                        onEnableCheckboxForChildren()
                     }
                 )
             }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            MenuSectionHeader("Block")
-            NestedBlockKind.entries.forEach { block ->
-                NestedMenuItem(
-                    label = block.name,
-                    modifier = selectedRowModifier(block == item.block),
-                    onClick = {
-                        expanded = false
-                        onBlockChange(block)
-                    }
-                )
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
-            NestedMenuItem(
-                label = "Checkbox",
-                modifier = selectedRowModifier(item.checkboxEnabled),
-                onClick = {
-                    expanded = false
-                    onToggleCheckbox()
-                }
-            )
-            NestedMenuItem(
-                label = "Add checkbox for children",
-                enabled = hasChildren,
-                onClick = {
-                    expanded = false
-                    onEnableCheckboxForChildren()
-                }
-            )
         }
     }
 }
@@ -153,83 +258,92 @@ internal fun NestedCalloutMenu(
             onClick = { expanded = true }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            MenuSectionHeader("Callout")
-            NestedCalloutStyle.entries.forEach { style ->
-                NestedMenuItem(
-                    label = style.displayName(),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = nestedCalloutIcon(style),
-                            contentDescription = null,
-                            tint = style.spec()?.accent?.let { nestedColor(it) }
-                                ?: formattingInactiveTint(),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = if (style == item.callout) {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        onCalloutChange(
-                            style,
-                            if (style == NestedCalloutStyle.None) null else item.calloutTitle,
-                            if (style == NestedCalloutStyle.None) null else item.calloutIcon
-                        )
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                TypographySectionHeader("Callout")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedCalloutStyle.entries.forEach { style ->
+                        SelectableChip(
+                            label = style.displayName(),
+                            selected = style == item.callout,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = nestedCalloutIcon(style),
+                                    contentDescription = null,
+                                    tint = style.spec()?.accent?.let { nestedColor(it) }
+                                        ?: formattingInactiveTint(),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        ) {
+                            expanded = false
+                            onCalloutChange(
+                                style,
+                                if (style == NestedCalloutStyle.None) null else item.calloutTitle,
+                                if (style == NestedCalloutStyle.None) null else item.calloutIcon
+                            )
+                        }
                     }
-                )
-            }
-            if (item.callout != NestedCalloutStyle.None) {
-                HorizontalDivider()
-                MenuSectionHeader("Layout")
-                val activeLayout = item.calloutLayout ?: spec?.layout
-                NestedCalloutLayout.entries.forEach { layout ->
+                }
+                if (item.callout != NestedCalloutStyle.None) {
+                    Spacer(Modifier.height(8.dp))
+                    TypographySectionHeader("Layout")
+                    val activeLayout = item.calloutLayout ?: spec?.layout
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        NestedCalloutLayout.entries.forEach { layout ->
+                            SelectableChip(
+                                label = layout.name,
+                                selected = layout == activeLayout
+                            ) {
+                                expanded = false
+                                onCalloutLayoutChange(
+                                    if (layout == spec?.layout) null else layout
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    )
                     NestedMenuItem(
-                        label = layout.name,
-                        trailingIcon = if (layout == activeLayout) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else {
-                            null
+                        label = "Title & icon…",
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
                         onClick = {
                             expanded = false
-                            onCalloutLayoutChange(
-                                if (layout == spec?.layout) null else layout
+                            showTitleDialog = true
+                        }
+                    )
+                    NestedMenuItem(
+                        label = "Reset to callout defaults",
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.RestartAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                        },
+                        onClick = {
+                            expanded = false
+                            onCalloutReset()
                         }
                     )
                 }
-                HorizontalDivider()
-                NestedMenuItem(
-                    label = "Title & icon…",
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        showTitleDialog = true
-                    }
-                )
-                NestedMenuItem(
-                    label = "Reset to callout defaults",
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onCalloutReset()
-                    }
-                )
             }
         }
     }
@@ -275,6 +389,7 @@ internal fun NestedPriorityMenu(
                             modifier = Modifier.size(18.dp)
                         )
                     },
+                    modifier = selectedRowModifier(priority == selected),
                     onClick = {
                         expanded = false
                         onPriorityChange(priority)
@@ -447,65 +562,69 @@ internal fun BorderMenu(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Width",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SelectableChip(
-                        label = "Inherit",
-                        selected = width == null
+                if (!style.isClosedPaperFill()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Width",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        SelectableChip(
+                            label = "Inherit",
+                            selected = width == null
+                        ) {
+                            expanded = false
+                            onSelected(shape, style, color, null)
+                        }
+                        NestedBorderWidth.entries.forEach { option ->
+                            SelectableChip(
+                                label = option.displayName(),
+                                selected = option == width
+                            ) {
+                                expanded = false
+                                onSelected(shape, style, color, option)
+                            }
+                        }
+                    }
+                    if (!style.isOpenPaperStroke()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Shape",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            NestedBorderShape.entries.forEach { option ->
+                                SelectableChip(
+                                    label = option.displayName(),
+                                    selected = option == shape
+                                ) {
+                                    expanded = false
+                                    onSelected(option, style, color, width)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Border color",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ColorTokenSwatches(selected = color) {
                         expanded = false
-                        onSelected(shape, style, color, null)
+                        onSelected(shape, style, it, width)
                     }
-                    NestedBorderWidth.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == width
-                        ) {
-                            expanded = false
-                            onSelected(shape, style, color, option)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Shape",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NestedBorderShape.entries.forEach { option ->
-                        SelectableChip(
-                            label = option.displayName(),
-                            selected = option == shape
-                        ) {
-                            expanded = false
-                            onSelected(option, style, color, width)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Border color",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ColorTokenSwatches(selected = color) {
-                    expanded = false
-                    onSelected(shape, style, it, width)
                 }
             }
         }
@@ -669,20 +788,25 @@ internal fun GuideMenu(
 internal fun SelectableChip(
     label: String,
     selected: Boolean,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    labelStyle: TextStyle? = null,
     onClick: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        leadingIcon?.invoke()
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle ?: MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -717,15 +841,23 @@ private fun formattingInactiveTint(): Color =
 
 @Composable
 private fun selectedRowModifier(selected: Boolean): Modifier =
-    if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier
+    if (selected) {
+        Modifier
+            .padding(horizontal = 4.dp)
+            .background(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(7.dp)
+            )
+    } else {
+        Modifier
+    }
 
 @Composable
-private fun MenuSectionHeader(title: String) {
+private fun TypographySectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }

@@ -4,6 +4,7 @@ import com.checkit.auth.GoogleAccountState
 import com.checkit.ui.AppColorSchemeMode
 import com.checkit.ui.AppLanguage
 import com.checkit.ui.AppThemeMode
+import com.checkit.ui.nested.NestedReadingTheme
 
 data class ReminderSettingsUiState(
     val planEnabled: Boolean = true,
@@ -21,6 +22,7 @@ data class SettingsUiState(
     val language: AppLanguage = AppLanguage.English,
     val themeMode: AppThemeMode = AppThemeMode.System,
     val colorSchemeMode: AppColorSchemeMode = AppColorSchemeMode.SkyBlue,
+    val nestedReadingTheme: NestedReadingTheme = NestedReadingTheme.Default,
     val lastNestedDocumentId: String? = null,
     val reminders: ReminderSettingsUiState = ReminderSettingsUiState(),
     val tagUsageSort: TagUsageSort = TagUsageSort.MostUsed,

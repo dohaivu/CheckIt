@@ -39,6 +39,9 @@ struct NestedDetailView: View {
     /// whenever the sheet closes.
     @State private var noteStartsInPreview = false
     @State private var editorBarWidth: CGFloat = 0
+    @State private var showReadingThemeSheet = false
+
+    private var readingPalette: NestedReadingPalette { state.readingTheme.palette }
 
     var body: some View {
         detailContent
@@ -79,6 +82,18 @@ struct NestedDetailView: View {
         .sheet(isPresented: $showTimerSheet) {
             NestedTimerSheet(state: state)
         }
+        .sheet(isPresented: $showReadingThemeSheet) {
+            NestedReadingThemeSheet(
+                selection: Binding(
+                    get: { state.readingTheme },
+                    set: { state.readingTheme = $0 }
+                ),
+                paperBackground: Binding(
+                    get: { state.paperBackground },
+                    set: { state.paperBackground = $0 }
+                )
+            )
+        }
         .onAppear {
             timerRunning = NestedItemTimer.shared.isRunning
         }
@@ -113,7 +128,6 @@ struct NestedDetailView: View {
             VStack(spacing: 0) {
                 detailHeader
                 outlineList
-                Divider()
                 bottomBar
             }
             .onChange(of: state.isGoToOpen) { _, open in
@@ -188,7 +202,7 @@ struct NestedDetailView: View {
             editorBar
             Divider()
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(readingPalette.header)
     }
 
     private var breadcrumbBar: some View {
@@ -660,6 +674,12 @@ struct NestedDetailView: View {
                     Button("Import Markdown…") {
                         state.importMarkdownFile()
                     }
+                    Divider()
+                    Button {
+                        showReadingThemeSheet = true
+                    } label: {
+                        Label("Reading Theme…", systemImage: "paintpalette")
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .rotationEffect(.degrees(90))
@@ -668,7 +688,7 @@ struct NestedDetailView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("More options")
-                .help("More options: root numbering, templates, and Markdown import")
+                .help("More options: reading theme, root numbering, templates, and Markdown import")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -1181,7 +1201,8 @@ struct NestedDetailView: View {
                                 guidesHidden: state.cleanModeEnabled,
                                 focusTier: state.focusSnapshot.tier(for: row),
                                 selectionBranch: state.selectionBranch,
-                                todayFocusRanges: state.todayFocusRanges
+                                todayFocusRanges: state.todayFocusRanges,
+                                readingTheme: state.readingTheme
                             )
                             .equatable()
                             // Outside the row so dimming the dragged source
@@ -1400,7 +1421,12 @@ struct NestedDetailView: View {
                 .frame(maxWidth: 840)
                 .frame(maxWidth: .infinity)
             }
-            .background(nestedCanvasColor)
+            .background {
+                NestedPaperBackgroundView(
+                    style: state.paperBackground,
+                    palette: readingPalette
+                )
+            }
             .scrollEdgeEffectHidden(true, for: .all)
             .onChange(of: state.selectedId) { _, id in
                 // Deferred: publishing focus/scroll state synchronously here
@@ -1633,6 +1659,8 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("="), KeyEquivalent("+")]) { press in
                 guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
                       state.editingId == nil, state.draft == nil,
                       let sel = state.selectedId,
                       state.indexById[sel]?.hasChildren == true else { return .ignored }
@@ -1641,6 +1669,8 @@ struct NestedDetailView: View {
             }
             .onKeyPress(keys: [KeyEquivalent("-"), KeyEquivalent("_")]) { press in
                 guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
                       state.editingId == nil, state.draft == nil,
                       !state.zoomPath.isEmpty else { return .ignored }
                 state.zoomOut()
@@ -1654,6 +1684,54 @@ struct NestedDetailView: View {
             .onKeyPress(keys: [KeyEquivalent("f")]) { press in
                 guard press.modifiers.contains(.command) else { return .ignored }
                 searchFocused = true
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("b"), KeyEquivalent("B")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.bold)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("i"), KeyEquivalent("I")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.italic)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("u"), KeyEquivalent("U")]) { press in
+                guard press.modifiers.contains(.command),
+                      !press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !press.modifiers.contains(.shift),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.toggleTextStyleFlagForSelection(.underline)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("="), KeyEquivalent("+")]) { press in
+                guard press.modifiers.contains(.command),
+                      press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.stepTextSizeForSelection(by: 1)
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("-"), KeyEquivalent("_")]) { press in
+                guard press.modifiers.contains(.command),
+                      press.modifiers.contains(.option),
+                      !press.modifiers.contains(.control),
+                      !searchFocused, !goToFocused,
+                      state.editingId == nil, state.draft == nil else { return .ignored }
+                state.stepTextSizeForSelection(by: -1)
                 return .handled
             }
             .onKeyPress(keys: [KeyEquivalent("i"), KeyEquivalent("I")]) { press in
@@ -1755,6 +1833,8 @@ struct NestedDetailView: View {
                         (["Return"], "Edit selected item"),
                         (["Esc"], "Cancel edit / close draft"),
                         (["Tab", "⇧Tab"], "Indent / outdent"),
+                        (["⌘B", "⌘I", "⌘U"], "Bold / italic / underline"),
+                        (["⌘⌥=", "⌘⌥-"], "Increase / decrease text size"),
                     ])
                     cheatSection("Structure", rows: [
                         (["⌘↵"], "Add child"),

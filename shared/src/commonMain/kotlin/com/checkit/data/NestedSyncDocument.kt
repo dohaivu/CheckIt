@@ -1,7 +1,10 @@
 package com.checkit.data
 
 import com.checkit.domain.nested.NestedBlockKind
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedTextSize
+import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.sanitizeGuideDot
 
 import kotlinx.serialization.json.Json
@@ -57,6 +60,8 @@ object NestedSyncDocument {
     const val FIELD_COMPLETED_AT = "completedAtMillis"
     const val FIELD_BLOCK = "block"
     const val FIELD_TEXT_STYLE = "textStyle"
+    const val FIELD_TEXT_SIZE = "textSize"
+    const val FIELD_FONT_FAMILY = "fontFamily"
     const val FIELD_TEXT_COLOR = "textColor"
     const val FIELD_BACKGROUND_COLOR = "backgroundColor"
     const val FIELD_BORDER_SHAPE = "borderShape"
@@ -112,6 +117,8 @@ object NestedSyncDocument {
         completedAtMillis: Long? = null,
         block: String = "Outline",
         textStyle: String,
+        textSize: String = "Normal",
+        fontFamily: String = "Default",
         textColor: String,
         backgroundColor: String,
         borderShape: String = "Rounded",
@@ -139,7 +146,8 @@ object NestedSyncDocument {
         updatedAtMillis: Long,
         deleted: Boolean,
     ): Map<String, Any?> {
-        val isQuote = block == NestedBlockKind.Quote.name
+        val suppressesCallout = block == NestedBlockKind.Quote.name ||
+            block == NestedBlockKind.Divider.name
         return mapOf(
         FIELD_ID to id,
         FIELD_DOCUMENT_ID to documentId,
@@ -152,17 +160,19 @@ object NestedSyncDocument {
         FIELD_CHECKED to checked,
         FIELD_COMPLETED_AT to completedAtMillis,
         FIELD_BLOCK to block,
-        FIELD_TEXT_STYLE to textStyle,
+        FIELD_TEXT_STYLE to NestedTextStyle.parse(textStyle).encode(),
+        FIELD_TEXT_SIZE to runCatching { NestedTextSize.valueOf(textSize) }.getOrDefault(NestedTextSize.Normal).name,
+        FIELD_FONT_FAMILY to NestedFontFamily.fromName(fontFamily).name,
         FIELD_TEXT_COLOR to textColor,
         FIELD_BACKGROUND_COLOR to backgroundColor,
         FIELD_BORDER_SHAPE to borderShape,
         FIELD_BORDER_STYLE to borderStyle,
         FIELD_BORDER_COLOR to borderColor,
         FIELD_BORDER_WIDTH to borderWidth,
-        FIELD_CALLOUT to if (isQuote) "None" else callout,
-        FIELD_CALLOUT_TITLE to calloutTitle?.takeUnless { isQuote },
-        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { !isQuote && callout != "None" },
-        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { !isQuote && callout != "None" },
+        FIELD_CALLOUT to if (suppressesCallout) "None" else callout,
+        FIELD_CALLOUT_TITLE to calloutTitle?.takeUnless { suppressesCallout },
+        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { !suppressesCallout && callout != "None" },
+        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { !suppressesCallout && callout != "None" },
         FIELD_GUIDE_DOT_COLOR to guideDotColor,
         FIELD_GUIDE_STYLE to guideStyle,
         FIELD_GUIDE_DOT to guideDot,
@@ -211,7 +221,8 @@ object NestedSyncDocument {
         val blockKind = runCatching {
             NestedBlockKind.valueOf(map[FIELD_BLOCK] as? String ?: "Outline")
         }.getOrDefault(NestedBlockKind.Outline)
-        val isQuote = blockKind == NestedBlockKind.Quote
+        val suppressesCallout = blockKind == NestedBlockKind.Quote ||
+            blockKind == NestedBlockKind.Divider
         return RemoteNestedItem(
             id = (map[FIELD_ID] as? String)?.takeIf { it.isNotBlank() } ?: return null,
             documentId = (map[FIELD_DOCUMENT_ID] as? String)?.takeIf { it.isNotBlank() } ?: documentId,
@@ -224,17 +235,21 @@ object NestedSyncDocument {
             checked = map[FIELD_CHECKED] as? Boolean ?: false,
             completedAtMillis = (map[FIELD_COMPLETED_AT] as? Number)?.toLong(),
             block = blockKind.name,
-            textStyle = map[FIELD_TEXT_STYLE] as? String ?: "Body",
+            textStyle = NestedTextStyle.parse(map[FIELD_TEXT_STYLE] as? String).encode(),
+            textSize = runCatching {
+                NestedTextSize.valueOf(map[FIELD_TEXT_SIZE] as? String ?: "Normal")
+            }.getOrDefault(NestedTextSize.Normal).name,
+            fontFamily = NestedFontFamily.fromName(map[FIELD_FONT_FAMILY] as? String).name,
             textColor = map[FIELD_TEXT_COLOR] as? String ?: "Default",
             backgroundColor = map[FIELD_BACKGROUND_COLOR] as? String ?: "Default",
             borderShape = map[FIELD_BORDER_SHAPE] as? String ?: "Rounded",
             borderStyle = map[FIELD_BORDER_STYLE] as? String ?: "None",
             borderColor = map[FIELD_BORDER_COLOR] as? String ?: "Default",
             borderWidth = map[FIELD_BORDER_WIDTH] as? String,
-            callout = if (isQuote) "None" else map[FIELD_CALLOUT] as? String ?: "None",
-            calloutTitle = map[FIELD_CALLOUT_TITLE]?.takeUnless { isQuote } as? String,
-            calloutIcon = map[FIELD_CALLOUT_ICON]?.takeUnless { isQuote } as? String,
-            calloutLayout = map[FIELD_CALLOUT_LAYOUT]?.takeUnless { isQuote } as? String,
+            callout = if (suppressesCallout) "None" else map[FIELD_CALLOUT] as? String ?: "None",
+            calloutTitle = map[FIELD_CALLOUT_TITLE]?.takeUnless { suppressesCallout } as? String,
+            calloutIcon = map[FIELD_CALLOUT_ICON]?.takeUnless { suppressesCallout } as? String,
+            calloutLayout = map[FIELD_CALLOUT_LAYOUT]?.takeUnless { suppressesCallout } as? String,
             guideDotColor = map[FIELD_GUIDE_DOT_COLOR] as? String,
             guideStyle = runCatching {
                 NestedGuideStyle.valueOf(map[FIELD_GUIDE_STYLE] as? String ?: "Solid")
@@ -389,6 +404,8 @@ data class RemoteNestedItem(
     val completedAtMillis: Long? = null,
     val block: String = "Outline",
     val textStyle: String,
+    val textSize: String = "Normal",
+    val fontFamily: String = "Default",
     val textColor: String,
     val backgroundColor: String,
     val borderShape: String = "Rounded",

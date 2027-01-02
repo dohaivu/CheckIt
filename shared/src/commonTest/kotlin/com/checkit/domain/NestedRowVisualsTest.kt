@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.math.roundToInt
 import kotlin.test.assertTrue
 
 /**
@@ -326,5 +327,176 @@ class NestedRowVisualsTest {
 
         assertEquals(tip.shape, visuals.shape)
         assertEquals(tip.borderStyle, visuals.borderStyle)
+    }
+
+    @Test
+    fun highlighterWithoutABackgroundUsesTheDefaultInk() {
+        val visuals = item(borderStyle = NestedBorderStyle.Highlighter).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        assertTrue(visuals.usesHighlighterFill)
+        assertEquals(EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND, visuals.bgToken)
+        assertEquals(NestedColorToken.Yellow, visuals.bgToken)
+        // Paint strength is fixed by HIGHLIGHTER_TINT_FRACTION, not a wash alpha.
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterKeepsAnExplicitBackground() {
+        val visuals = item(
+            borderStyle = NestedBorderStyle.Highlighter,
+            backgroundColor = NestedColorToken.Blue
+        ).resolveVisuals()
+
+        assertTrue(visuals.isHighlighterFrame)
+        assertEquals(NestedColorToken.Blue, visuals.bgToken)
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterOverridesAPresetStrokeAndIgnoresShapeColorAndWidth() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Note,
+            borderShape = NestedBorderShape.Cloud,
+            borderStyle = NestedBorderStyle.Highlighter,
+            borderColor = NestedColorToken.Red,
+            borderWidth = NestedBorderWidth.Thick
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        // Shape/colour/width keep their stored values but the renderer ignores them.
+        assertEquals(NestedBorderShape.Cloud, visuals.shape)
+        assertEquals(NestedColorToken.Red, visuals.borderToken)
+        assertEquals(2f, visuals.borderWidthDp)
+        // The callout accent still supplies the paint colour when no explicit
+        // background is chosen.
+        assertEquals(NestedCalloutStyle.Note.spec()!!.accent, visuals.bgToken)
+    }
+
+    @Test
+    fun highlighterOnATextCalloutFallsBackToTheDefaultInk() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Note,
+            calloutLayout = NestedCalloutLayout.Text,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertTrue(visuals.isHighlighterFrame)
+        assertEquals(NestedColorToken.Yellow, visuals.bgToken)
+        assertEquals(1f, visuals.bgAlpha)
+    }
+
+    @Test
+    fun highlighterIsNotDerivedForOtherStyles() {
+        assertFalse(item(borderStyle = NestedBorderStyle.Dashed).resolveVisuals().isHighlighterFrame)
+        assertFalse(item().resolveVisuals().isHighlighterFrame)
+    }
+
+    @Test
+    fun quoteBlockNeverBecomesAHighlighter() {
+        val visuals = item(
+            block = NestedBlockKind.Quote,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.None, visuals.borderStyle)
+        assertFalse(visuals.isHighlighterFrame)
+        assertFalse(visuals.usesHighlighterFill)
+        assertEquals(NestedColorToken.Default, visuals.bgToken)
+    }
+
+    @Test
+    fun railCalloutKeepsItsBarInsteadOfHighlighterFill() {
+        val visuals = item(
+            callout = NestedCalloutStyle.Question,
+            borderStyle = NestedBorderStyle.Highlighter
+        ).resolveVisuals()
+
+        assertEquals(NestedBorderStyle.Highlighter, visuals.borderStyle)
+        assertTrue(visuals.isHighlighterFrame)
+        assertFalse(visuals.usesHighlighterFill)
+    }
+
+    @Test
+    fun nonHighlighterStylesNeverUseHighlighterFill() {
+        assertFalse(item(borderStyle = NestedBorderStyle.Dashed).resolveVisuals().usesHighlighterFill)
+        assertFalse(item().resolveVisuals().usesHighlighterFill)
+    }
+
+    @Test
+    fun highlighterPigmentsProduceTheReferencePastelsOverWhite() {
+        assertNull(NestedColorToken.Default.highlighterInkHex())
+        val expected = mapOf(
+            NestedColorToken.Green to "B6F0CE",
+            NestedColorToken.Blue to "B7DDF4",
+            NestedColorToken.Purple to "DEC7EA",
+            NestedColorToken.Orange to "F8C4BB"
+        )
+        for ((token, hex) in expected) {
+            assertEquals(
+                hex,
+                mixOverWhite(token.highlighterInkHex()!!, EffectiveRowVisuals.HIGHLIGHTER_TINT_FRACTION),
+                token.name
+            )
+        }
+    }
+
+    @Test
+    fun everyConcreteTokenHasADistinctHighlighterInk() {
+        val inks = NestedColorToken.entries
+            .filter { it != NestedColorToken.Default }
+            .map { it.highlighterInkHex() }
+        assertTrue(inks.all { it != null && it.length == 7 && it.startsWith("#") })
+        assertEquals(inks.size, inks.toSet().size)
+    }
+
+    @Test
+    fun paperStylesResolveFillAndStrokeFlagsProperly() {
+        val washi = item(borderStyle = NestedBorderStyle.WashiTape).resolveVisuals()
+        assertTrue(washi.usesPaperFill)
+        assertFalse(washi.usesPaperStroke)
+        assertTrue(washi.usesPaperStyle)
+        assertEquals(EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND, washi.bgToken)
+        assertEquals(1f, washi.bgAlpha)
+
+        val sketch = item(
+            borderStyle = NestedBorderStyle.SketchBox,
+            borderColor = NestedColorToken.Blue,
+            borderWidth = NestedBorderWidth.Thick
+        ).resolveVisuals()
+        assertFalse(sketch.usesPaperFill)
+        assertTrue(sketch.usesPaperStroke)
+        assertTrue(sketch.usesPaperStyle)
+        assertEquals(NestedColorToken.Blue, sketch.borderToken)
+        assertEquals(NestedBorderWidth.Thick.widthDp(), sketch.borderWidthDp)
+
+        val underline = item(
+            borderStyle = NestedBorderStyle.Underline,
+            callout = NestedCalloutStyle.Note
+        ).resolveVisuals()
+        assertFalse(underline.usesPaperFill)
+        assertTrue(underline.usesPaperStroke)
+        assertEquals(0f, underline.bgAlpha)
+
+        // Rail callouts keep their leading bar and suppress paper card styles.
+        val railSketch = item(
+            callout = NestedCalloutStyle.Question,
+            borderStyle = NestedBorderStyle.SketchBox
+        ).resolveVisuals()
+        assertFalse(railSketch.usesPaperStyle)
+    }
+
+    private fun mixOverWhite(hex: String, fraction: Float): String {
+        val channels = hex.removePrefix("#").chunked(2).map { it.toInt(16) }
+        return channels.joinToString("") { channel ->
+            (255f * (1f - fraction) + channel * fraction)
+                .roundToInt()
+                .coerceIn(0, 255)
+                .toString(16)
+                .padStart(2, '0')
+                .uppercase()
+        }
     }
 }

@@ -1260,17 +1260,17 @@ interface CheckItDao {
     suspend fun updateNestedItemLabel(itemId: String, label: String?, updatedAtMillis: Long)
 
     /**
-     * Sets the row block shape. Quote blocks discard any callout frame and
-     * overrides, and non-outline blocks cannot stay collapsed since they have
-     * no collapse toggle.
+     * Sets the row block shape. Quote and Divider blocks discard any callout
+     * frame and overrides, and non-outline blocks cannot stay collapsed since
+     * they have no collapse toggle.
      */
     @Query("""
         UPDATE nested_list_items
         SET block = :block,
-            callout = CASE WHEN :block = 'Quote' THEN 'None' ELSE callout END,
-            calloutTitle = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutTitle END,
-            calloutIcon = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutIcon END,
-            calloutLayout = CASE WHEN :block = 'Quote' THEN NULL ELSE calloutLayout END,
+            callout = CASE WHEN :block = 'Quote' OR :block = 'Divider' THEN 'None' ELSE callout END,
+            calloutTitle = CASE WHEN :block = 'Quote' OR :block = 'Divider' THEN NULL ELSE calloutTitle END,
+            calloutIcon = CASE WHEN :block = 'Quote' OR :block = 'Divider' THEN NULL ELSE calloutIcon END,
+            calloutLayout = CASE WHEN :block = 'Quote' OR :block = 'Divider' THEN NULL ELSE calloutLayout END,
             collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
             updatedAtMillis = :updatedAtMillis,
             dirty = 1
@@ -1282,10 +1282,12 @@ interface CheckItDao {
         updatedAtMillis: Long
     )
 
-    @Query("UPDATE nested_list_items SET textStyle = :textStyle, textColor = :textColor, backgroundColor = :backgroundColor, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
+    @Query("UPDATE nested_list_items SET textStyle = :textStyle, textSize = :textSize, fontFamily = :fontFamily, textColor = :textColor, backgroundColor = :backgroundColor, updatedAtMillis = :updatedAtMillis, dirty = 1 WHERE id = :itemId")
     suspend fun updateNestedItemFormatting(
         itemId: String,
         textStyle: String,
+        textSize: String,
+        fontFamily: String,
         textColor: String,
         backgroundColor: String,
         updatedAtMillis: Long
@@ -1365,6 +1367,8 @@ interface CheckItDao {
         SET block = :block,
             collapsed = CASE WHEN :block = 'Outline' THEN collapsed ELSE 0 END,
             textStyle = :textStyle,
+            textSize = :textSize,
+            fontFamily = :fontFamily,
             textColor = :textColor,
             backgroundColor = :backgroundColor,
             borderShape = :borderShape,
@@ -1386,6 +1390,8 @@ interface CheckItDao {
         itemId: String,
         block: String,
         textStyle: String,
+        textSize: String,
+        fontFamily: String,
         textColor: String,
         backgroundColor: String,
         borderShape: String,

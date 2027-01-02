@@ -5,6 +5,7 @@ import com.checkit.domain.nested.GuideDot
 import com.checkit.domain.nested.MetricRollupPolicy
 import com.checkit.domain.nested.NestedBlockKind
 import com.checkit.domain.nested.NestedColorToken
+import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedBorderShape
 import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
@@ -13,6 +14,7 @@ import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedDocument
 import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
+import com.checkit.domain.nested.NestedHighlighterGeometry
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedItemStyle
 import com.checkit.domain.nested.NestedListItem
@@ -34,8 +36,13 @@ import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.NestedRowPreset
+import com.checkit.domain.nested.applyTo
+import com.checkit.domain.nested.toNestedItemStyle
 import com.checkit.domain.nested.parseNestedMarkdownOutline
+import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
+import com.checkit.domain.nested.NestedTextStyleFlag
 import com.checkit.domain.nested.computeNestedInsertPosition
 import com.checkit.domain.nested.filterNestedTreeWithContext
 import com.checkit.domain.TagItem
@@ -367,11 +374,18 @@ class NestedAppleHelper(
 
     // --- Formatting & metadata (same use cases as Android) ---
 
-    fun updateFormatting(itemId: String, style: NestedTextStyle, textColor: NestedColorToken, backgroundColor: NestedColorToken) {
-        scope.launch { runCatching { updateItemFormatting(itemId, style, textColor, backgroundColor) } }
+    fun updateFormatting(
+        itemId: String,
+        style: NestedTextStyle,
+        textSize: NestedTextSize,
+        fontFamily: NestedFontFamily,
+        textColor: NestedColorToken,
+        backgroundColor: NestedColorToken
+    ) {
+        scope.launch { runCatching { updateItemFormatting(itemId, style, textSize, fontFamily, textColor, backgroundColor) } }
     }
 
-    /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
+    /** Row block shape (Outline / Paragraph / Quote / Divider), string-based for Swift. */
     fun updateBlockByName(itemId: String, blockName: String) {
         val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
         scope.launch { runCatching { updateItemBlock(itemId, block) } }
@@ -383,12 +397,21 @@ class NestedAppleHelper(
     }
 
     /** String-based overloads so Swift never touches reserved-word enum cases. */
-    fun updateFormattingByName(itemId: String, styleName: String, textColorName: String, backgroundColorName: String) {
+    fun updateFormattingByName(
+        itemId: String,
+        styleName: String,
+        textSizeName: String,
+        fontFamilyName: String,
+        textColorName: String,
+        backgroundColorName: String
+    ) {
         scope.launch {
             runCatching {
                 updateItemFormatting(
                     itemId,
-                    NestedTextStyle.valueOf(styleName),
+                    NestedTextStyle.parse(styleName),
+                    runCatching { NestedTextSize.valueOf(textSizeName) }.getOrDefault(NestedTextSize.Normal),
+                    NestedFontFamily.fromName(fontFamilyName),
                     NestedColorToken.valueOf(textColorName),
                     NestedColorToken.valueOf(backgroundColorName)
                 )
@@ -404,11 +427,17 @@ class NestedAppleHelper(
     fun updateFormattingFieldsForItems(
         itemIds: List<String>,
         styleName: String?,
+        textSizeName: String?,
+        fontFamilyName: String?,
         textColorName: String?,
         backgroundColorName: String?
     ) {
         if (itemIds.isEmpty()) return
-        val style = styleName?.let { runCatching { NestedTextStyle.valueOf(it) }.getOrNull() }
+        val style = styleName?.let { NestedTextStyle.parse(it) }
+        val textSize = textSizeName?.let {
+            runCatching { NestedTextSize.valueOf(it) }.getOrNull()
+        }
+        val fontFamily = fontFamilyName?.let { NestedFontFamily.fromName(it) }
         val textColor = textColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         val background = backgroundColorName?.let { runCatching { NestedColorToken.valueOf(it) }.getOrNull() }
         scope.launch {
@@ -419,8 +448,33 @@ class NestedAppleHelper(
                         updateItemFormatting(
                             itemId,
                             style ?: item.textStyle,
+                            textSize ?: item.textSize,
+                            fontFamily ?: item.fontFamily,
                             textColor ?: item.textColor,
                             background ?: item.backgroundColor
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Toggles one style flag per item, preserving each row's other flags. */
+    fun toggleTextStyleFlagForItems(itemIds: List<String>, flagName: String) {
+        if (itemIds.isEmpty()) return
+        val flag = runCatching { NestedTextStyleFlag.valueOf(flagName) }.getOrNull() ?: return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching {
+                        updateItemFormatting(
+                            itemId,
+                            item.textStyle.toggled(flag),
+                            item.textSize,
+                            item.fontFamily,
+                            item.textColor,
+                            item.backgroundColor
                         )
                     }
                 }
@@ -1220,6 +1274,29 @@ class NestedAppleHelper(
         applyToItems(itemIds) { applyStyle(it, NestedItemStyle.Default) }
     }
 
+    // --- One-tap BuJo presets ---
+
+    /** Applies a preset name (e.g. "Title", "BoxedNote", "Reset") atomically. */
+    fun applyPreset(itemId: String, presetName: String) {
+        val preset = NestedRowPreset.fromName(presetName) ?: return
+        val item = cachedItem(itemId) ?: return
+        val style = preset.applyTo(item).toNestedItemStyle()
+        scope.launch { runCatching { applyStyle(itemId, style) } }
+    }
+
+    fun applyPresetForItems(itemIds: List<String>, presetName: String) {
+        val preset = NestedRowPreset.fromName(presetName) ?: return
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { applyStyle(itemId, preset.applyTo(item).toNestedItemStyle()) }
+                }
+            }
+        }
+    }
+
     private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {
         val items = latestTrees[documentId]?.flatItems ?: return
         val moves = planner(items)
@@ -1297,7 +1374,9 @@ class NestedAppleRowData internal constructor(
     val summary: NestedMetricSummary,
     val summaryRenderKey: String,
     val visuals: EffectiveRowVisuals,
-    val numberText: String?
+    val numberText: String?,
+    /** Stable highlighter paint seed, resolved here to avoid per-row bridge calls. */
+    val highlighterSeed: Int
 )
 
 internal fun nestedRowDataFor(
@@ -1334,7 +1413,8 @@ internal fun nestedRowDataFor(
             summary = summary,
             summaryRenderKey = "${summary.doneTaskCount}|${summary.totalTaskCount}|${summary.trackedMinutes}",
             visuals = item.resolveVisuals(),
-            numberText = numberText
+            numberText = numberText,
+            highlighterSeed = NestedHighlighterGeometry.seedFor(itemId)
         )
     }
 }
