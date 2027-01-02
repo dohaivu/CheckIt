@@ -31,6 +31,15 @@ enum class NestedReadingTheme {
             DarkPaper -> "dark_paper"
         }
 
+    fun displayName(): String = when (this) {
+        Default -> "Default"
+        Paper -> "Paper"
+        Sepia -> "Sepia"
+        White -> "White"
+        Gray -> "Gray"
+        DarkPaper -> "Dark paper"
+    }
+
     companion object {
         fun fromCode(code: String): NestedReadingTheme = when (code) {
             "paper" -> Paper

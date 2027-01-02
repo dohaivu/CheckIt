@@ -1039,6 +1039,8 @@ internal fun NestedDisplayTypeMenu(
     onSelectNotePreviewLines: (Int) -> Unit,
     cleanModeEnabled: Boolean,
     onSelectCleanMode: (Boolean) -> Unit,
+    readingTheme: NestedReadingTheme,
+    onSelectReadingTheme: (NestedReadingTheme) -> Unit,
     paperBackground: NestedPaperBackground,
     onSelectPaperBackground: (NestedPaperBackground) -> Unit
 ) {
@@ -1058,7 +1060,12 @@ internal fun NestedDisplayTypeMenu(
             Icon(
                 imageVector = selected.icon(),
                 contentDescription = "view options",
-                tint = if (selected == NestedDisplayType.All && !cleanModeEnabled && paperBackground == NestedPaperBackground.Plain) {
+                tint = if (
+                    selected == NestedDisplayType.All &&
+                    !cleanModeEnabled &&
+                    readingTheme == NestedReadingTheme.Default &&
+                    paperBackground == NestedPaperBackground.Plain
+                ) {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                 } else {
                     MaterialTheme.colorScheme.primary
@@ -1158,6 +1165,27 @@ internal fun NestedDisplayTypeMenu(
                                 selected = cleanModeEnabled,
                                 onClick = { onSelectCleanMode(!cleanModeEnabled) }
                             )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = "Reading Theme",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                NestedReadingTheme.entries.forEach { theme ->
+                                    NestedFilterChip(
+                                        label = theme.displayName(),
+                                        selected = readingTheme == theme,
+                                        onClick = { onSelectReadingTheme(theme) }
+                                    )
+                                }
+                            }
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                             )

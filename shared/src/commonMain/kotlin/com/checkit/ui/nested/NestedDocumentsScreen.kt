@@ -246,6 +246,7 @@ internal fun NestedDocumentsScreen(
                         NestedListScreen(
                             state = editor,
                             viewModel = viewModel,
+                            readingTheme = state.readingTheme,
                             onAddToDailyPlan = onAddToDailyPlan,
                             onCopyToTask = onCopyToTask
                         )

@@ -66,6 +66,7 @@ private val dragBackgroundShape = RoundedCornerShape(8.dp)
 internal fun NestedListScreen(
     state: NestedEditorState.Active,
     viewModel: NestedListsViewModel,
+    readingTheme: NestedReadingTheme = NestedReadingTheme.Default,
     modifier: Modifier = Modifier,
     onAddToDailyPlan: (title: String, tagIds: List<String>, nestedListItemId: String?) -> Unit = { _, _, _ -> },
     onCopyToTask: (title: String, note: String?, subtaskTexts: List<String>) -> Unit = { _, _, _ -> }
@@ -181,6 +182,8 @@ internal fun NestedListScreen(
                     onSelectNotePreviewLines = viewModel::updateNotePreviewLines,
                     cleanModeEnabled = state.cleanModeEnabled,
                     onSelectCleanMode = viewModel::updateCleanMode,
+                    readingTheme = readingTheme,
+                    onSelectReadingTheme = viewModel::updateReadingTheme,
                     paperBackground = state.paperBackground,
                     onSelectPaperBackground = viewModel::updatePaperBackground
                 )

@@ -81,7 +81,6 @@ import com.checkit.auth.GoogleAccountState
 import com.checkit.ui.AppColorSchemeMode
 import com.checkit.ui.AppLanguage
 import com.checkit.ui.AppThemeMode
-import com.checkit.ui.nested.NestedReadingTheme
 import com.checkit.ui.components.AppHorizontalDivider
 import com.checkit.ui.components.TinyTopAppBar
 import com.checkit.domain.usecase.RebuildReflectStatsUseCase
@@ -204,7 +203,6 @@ private fun SettingsHomeScreen(
                 item { LanguageSettings(state, viewModel) }
                 item { ThemeSettings(state, viewModel) }
                 item { ColorSchemeSettings(state, viewModel) }
-                item { ReadingThemeSettings(state, viewModel) }
                 item { AccountSettings(state.account, viewModel) }
                 item {
                     SettingsRow(
@@ -651,17 +649,6 @@ private fun ColorSchemeSettings(state: SettingsUiState, viewModel: SettingsViewM
 }
 
 @Composable
-private fun ReadingThemeSettings(state: SettingsUiState, viewModel: SettingsViewModel) {
-    SelectionSetting(
-        title = stringResource(Res.string.reading_theme),
-        selected = state.nestedReadingTheme,
-        options = NestedReadingTheme.entries,
-        label = { it.label() },
-        onSelected = viewModel::setNestedReadingTheme
-    )
-}
-
-@Composable
 private fun AccountSettings(account: GoogleAccountState, viewModel: SettingsViewModel) {
     val signedIn = !account.isAnonymous && account.email != null
     Column {
@@ -774,16 +761,6 @@ private fun AppColorSchemeMode.label(): String = when (this) {
     AppColorSchemeMode.Sunset -> stringResource(Res.string.color_scheme_sunset)
     AppColorSchemeMode.SkyBlue -> stringResource(Res.string.color_scheme_sky_blue)
     AppColorSchemeMode.SystemDefault -> stringResource(Res.string.color_scheme_system_default)
-}
-
-@Composable
-private fun NestedReadingTheme.label(): String = when (this) {
-    NestedReadingTheme.Default -> stringResource(Res.string.reading_theme_default)
-    NestedReadingTheme.Paper -> stringResource(Res.string.reading_theme_paper)
-    NestedReadingTheme.Sepia -> stringResource(Res.string.reading_theme_sepia)
-    NestedReadingTheme.White -> stringResource(Res.string.reading_theme_white)
-    NestedReadingTheme.Gray -> stringResource(Res.string.reading_theme_gray)
-    NestedReadingTheme.DarkPaper -> stringResource(Res.string.reading_theme_dark_paper)
 }
 
 private fun reminderSummary(state: ReminderSettingsUiState): String {

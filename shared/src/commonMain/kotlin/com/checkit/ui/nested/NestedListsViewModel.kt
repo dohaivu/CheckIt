@@ -734,6 +734,14 @@ class NestedListsViewModel(
         }
     }
 
+    fun updateReadingTheme(theme: NestedReadingTheme) {
+        if (_uiState.value.readingTheme == theme) return
+        _uiState.update { it.copy(readingTheme = theme) }
+        viewModelScope.launch {
+            settingsRepository.setNestedReadingThemeCode(theme.code)
+        }
+    }
+
     fun nextFilterPeriod() {
         updateActiveEditor { current ->
             val focus = current.filters.calendarFocus ?: return@updateActiveEditor current
