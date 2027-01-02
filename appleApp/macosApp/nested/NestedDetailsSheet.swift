@@ -1375,9 +1375,11 @@ struct NestedBorderPickerView: View {
                     }
                 }
             }
-            // Highlighter is a filled style: it ignores width, shape and
-            // border color, and reads its paint from Background instead.
-            if item.borderStyle != NestedBorderStyle.highlighter {
+            // Filled paper styles (Highlighter, WashiTape) ignore width, shape
+            // and border color, reading their paint from Background instead.
+            // Open pen styles (SketchBox, Underline) use width and border color
+            // while ignoring card shape.
+            if !item.borderStyle.isClosedPaperFill() {
                 NestedPickerColumn(title: "Width") {
                     NestedPickerRow(title: "Inherit", selected: item.borderWidth == nil) {
                         onWidth(nil)
@@ -1388,10 +1390,12 @@ struct NestedBorderPickerView: View {
                         }
                     }
                 }
-                NestedPickerColumn(title: "Shape", width: 100) {
-                    ForEach(NestedBorderShape.entries, id: \.self) { s in
-                        NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
-                            onShape(s)
+                if !item.borderStyle.isOpenPaperStroke() {
+                    NestedPickerColumn(title: "Shape", width: 100) {
+                        ForEach(NestedBorderShape.entries, id: \.self) { s in
+                            NestedPickerRow(title: s.displayName(), selected: s == item.borderShape) {
+                                onShape(s)
+                            }
                         }
                     }
                 }

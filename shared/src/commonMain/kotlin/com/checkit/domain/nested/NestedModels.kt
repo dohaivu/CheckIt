@@ -240,7 +240,10 @@ enum class NestedBorderStyle {
     Dotted,
     LongDash,
     DashDot,
-    Highlighter;
+    Highlighter,
+    SketchBox,
+    Underline,
+    WashiTape;
 
     /**
      * Menu label. The enum name is the persisted value, so this is
@@ -249,8 +252,22 @@ enum class NestedBorderStyle {
     fun displayName(): String = when (this) {
         LongDash -> "Long dash"
         DashDot -> "Dash dot"
+        SketchBox -> "Sketch box"
+        WashiTape -> "Washi tape"
         else -> name
     }
+
+    /** True for procedural Bullet Journal styles drawn via shared paper geometry. */
+    fun isPaperStyle(): Boolean = when (this) {
+        Highlighter, SketchBox, Underline, WashiTape -> true
+        else -> false
+    }
+
+    /** True for procedural filled paper styles (even-odd fill, ignores border shape/stroke). */
+    fun isClosedPaperFill(): Boolean = this == Highlighter || this == WashiTape
+
+    /** True for procedural open-path pen styles (stroked with round cap/join). */
+    fun isOpenPaperStroke(): Boolean = this == SketchBox || this == Underline
 }
 
 /**
@@ -702,7 +719,7 @@ data class NestedListItem(
             spec != null -> spec.borderStyle
             else -> NestedBorderStyle.None
         }
-        val isHighlighter = borderStyle == NestedBorderStyle.Highlighter
+        val isPaperFill = borderStyle.isClosedPaperFill()
 
         val hasBackground = backgroundColor != NestedCalloutDefaults.backgroundColor
         val resolvedBgToken = when {
@@ -712,17 +729,17 @@ data class NestedListItem(
             spec != null -> spec.accent
             else -> NestedColorToken.Default
         }
-        // A highlighter always paints, so an unset background falls back to a
-        // default ink the user can change afterwards.
-        val bgToken = if (isHighlighter && resolvedBgToken == NestedColorToken.Default) {
+        // Filled paper styles (Highlighter, WashiTape) always paint, so an
+        // unset background falls back to a default ink the user can change.
+        val bgToken = if (isPaperFill && resolvedBgToken == NestedColorToken.Default) {
             EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND
         } else {
             resolvedBgToken
         }
         val bgAlpha = when {
-            // Highlighter paint is opaque; its strength comes from
-            // HIGHLIGHTER_TINT_FRACTION against the surface.
-            isHighlighter -> 1f
+            // Filled paper styles compute their pastel tint against the surface.
+            isPaperFill -> 1f
+            borderStyle == NestedBorderStyle.Underline -> if (hasBackground) EffectiveRowVisuals.EXPLICIT_BACKGROUND_ALPHA else 0f
             hasBackground -> EffectiveRowVisuals.EXPLICIT_BACKGROUND_ALPHA
             isTextLayout -> 0f
             spec != null -> EffectiveRowVisuals.CALLOUT_BACKGROUND_ALPHA
@@ -840,6 +857,18 @@ data class EffectiveRowVisuals(
     val usesHighlighterFill: Boolean
         get() = isHighlighterFrame && layout != NestedCalloutLayout.Rail
 
+    /** True when the card paints a procedural filled paper style (`Highlighter` or `WashiTape`). */
+    val usesPaperFill: Boolean
+        get() = borderStyle.isClosedPaperFill() && layout != NestedCalloutLayout.Rail
+
+    /** True when the card draws a procedural open pen stroke (`SketchBox` or `Underline`). */
+    val usesPaperStroke: Boolean
+        get() = borderStyle.isOpenPaperStroke() && layout != NestedCalloutLayout.Rail
+
+    /** True for any procedural Bullet Journal paper style (filled or stroked). */
+    val usesPaperStyle: Boolean
+        get() = borderStyle.isPaperStyle() && layout != NestedCalloutLayout.Rail
+
     companion object {
         /** Wash strength for a preset callout tint. */
         const val CALLOUT_BACKGROUND_ALPHA = 0.10f
@@ -857,6 +886,9 @@ data class EffectiveRowVisuals(
          * Compose and SwiftUI.
          */
         const val HIGHLIGHTER_TINT_FRACTION = 0.30f
+
+        /** Slightly lighter translucent wash for [NestedBorderStyle.WashiTape]. */
+        const val WASHI_TAPE_TINT_FRACTION = 0.25f
 
         /** Ink used when a highlighter row has no explicit background colour. */
         val HIGHLIGHTER_DEFAULT_BACKGROUND = NestedColorToken.Yellow

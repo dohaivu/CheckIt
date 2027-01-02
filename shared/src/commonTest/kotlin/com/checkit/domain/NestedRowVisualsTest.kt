@@ -452,6 +452,42 @@ class NestedRowVisualsTest {
         assertEquals(inks.size, inks.toSet().size)
     }
 
+    @Test
+    fun paperStylesResolveFillAndStrokeFlagsProperly() {
+        val washi = item(borderStyle = NestedBorderStyle.WashiTape).resolveVisuals()
+        assertTrue(washi.usesPaperFill)
+        assertFalse(washi.usesPaperStroke)
+        assertTrue(washi.usesPaperStyle)
+        assertEquals(EffectiveRowVisuals.HIGHLIGHTER_DEFAULT_BACKGROUND, washi.bgToken)
+        assertEquals(1f, washi.bgAlpha)
+
+        val sketch = item(
+            borderStyle = NestedBorderStyle.SketchBox,
+            borderColor = NestedColorToken.Blue,
+            borderWidth = NestedBorderWidth.Thick
+        ).resolveVisuals()
+        assertFalse(sketch.usesPaperFill)
+        assertTrue(sketch.usesPaperStroke)
+        assertTrue(sketch.usesPaperStyle)
+        assertEquals(NestedColorToken.Blue, sketch.borderToken)
+        assertEquals(NestedBorderWidth.Thick.widthDp(), sketch.borderWidthDp)
+
+        val underline = item(
+            borderStyle = NestedBorderStyle.Underline,
+            callout = NestedCalloutStyle.Note
+        ).resolveVisuals()
+        assertFalse(underline.usesPaperFill)
+        assertTrue(underline.usesPaperStroke)
+        assertEquals(0f, underline.bgAlpha)
+
+        // Rail callouts keep their leading bar and suppress paper card styles.
+        val railSketch = item(
+            callout = NestedCalloutStyle.Question,
+            borderStyle = NestedBorderStyle.SketchBox
+        ).resolveVisuals()
+        assertFalse(railSketch.usesPaperStyle)
+    }
+
     private fun mixOverWhite(hex: String, fraction: Float): String {
         val channels = hex.removePrefix("#").chunked(2).map { it.toInt(16) }
         return channels.joinToString("") { channel ->

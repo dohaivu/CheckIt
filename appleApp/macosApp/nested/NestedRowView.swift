@@ -578,17 +578,33 @@ struct NestedRowView: View, Equatable {
             // Tab's badge straddles the border: half sits above the card, so
             // the content starts below the badge's lower half plus the gap.
             .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
-            .padding(.bottom, 5 + shapeExtraVerticalPadding)
-            .padding(.horizontal, (isHighlighterCard ? 14 : 8) + shapeExtraHorizontalPadding)
+            .padding(.bottom, 5 + (effectiveBorderStyle == NestedBorderStyle.underline ? 3 : 0) + shapeExtraVerticalPadding)
+            .padding(.horizontal, paperHorizontalPadding + shapeExtraHorizontalPadding)
             .frame(minWidth: nestedCardMinWidth, alignment: .leading)
             .background {
-                if isHighlighterCard {
-                    // Procedural pastel swatch from the shared geometry; tint
-                    // strength matches Compose's HIGHLIGHTER_TINT_FRACTION.
+                if isPaperFillCard {
+                    // Procedural filled paper swatch (Highlighter / WashiTape).
                     // The overlay only contributes hover/selection outlines.
                     ZStack {
-                        NestedHighlighterShape(seed: highlighterSeed)
-                            .fill(highlighterFill, style: FillStyle(eoFill: true))
+                        NestedPaperShape(style: effectiveBorderStyle, seed: highlighterSeed)
+                            .fill(paperFill, style: FillStyle(eoFill: true))
+                        rowBorderOverlay
+                    }
+                } else if isPaperStrokeCard {
+                    // Procedural open pen stroke (SketchBox / Underline).
+                    ZStack {
+                        if rowBackground != .clear {
+                            RoundedRectangle(cornerRadius: 4).fill(rowBackground)
+                        }
+                        NestedPaperShape(style: effectiveBorderStyle, seed: highlighterSeed)
+                            .stroke(
+                                rowBorderColor,
+                                style: StrokeStyle(
+                                    lineWidth: CGFloat(visuals.borderWidthDp),
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
                         rowBorderOverlay
                     }
                 } else {
@@ -600,7 +616,7 @@ struct NestedRowView: View, Equatable {
                     }
                 }
             }
-            .modifier(NestedRowCardClip(isHighlighter: isHighlighterCard, shape: rowShape))
+            .modifier(NestedRowCardClip(isPaperStyle: isPaperCard, shape: rowShape))
             .contentShape(Rectangle())
             // Reserve the badge's top half above the card, then lay the badge
             // on the border at the leading edge. The overlay is outside the
@@ -958,9 +974,9 @@ struct NestedRowView: View, Equatable {
     }
 
     private var rowBackground: Color {
-        // Quote blocks and rail callouts draw only a bar; highlighter paints
-        // its own swatch. The card stays transparent in all these cases.
-        if isQuoteBlock || isRailCallout || isHighlighterCard { return .clear }
+        // Quote blocks, rail callouts and filled paper styles paint their own
+        // surface. The card background stays transparent in all these cases.
+        if isQuoteBlock || isRailCallout || isPaperFillCard { return .clear }
         let token = visuals.bgToken
         if token != NestedColorToken.default_ {
             let alpha = nestedAdjustedBackgroundAlpha(token, base: Double(visuals.bgAlpha))
@@ -981,19 +997,27 @@ struct NestedRowView: View, Equatable {
         NestedCardShape(kind: effectiveShapeKind)
     }
 
-    /// Filled highlighter frame resolved once in shared Kotlin, ignoring shape,
-    /// border colour and width.
-    private var isHighlighterCard: Bool { visuals.usesHighlighterFill }
+    /// Procedural Bullet Journal styles resolved once in shared Kotlin.
+    private var isPaperFillCard: Bool { visuals.usesPaperFill }
+    private var isPaperStrokeCard: Bool { visuals.usesPaperStroke }
+    private var isPaperCard: Bool { visuals.usesPaperStyle }
+
+    private var paperHorizontalPadding: CGFloat {
+        if isPaperFillCard { return 14 }
+        if effectiveBorderStyle == NestedBorderStyle.sketchbox { return 11 }
+        return 8
+    }
 
     private var highlighterSeed: Int32 { row.highlighterSeed }
 
-    /// Mirrors Compose's `lerp(surface, highlighterInk, HIGHLIGHTER_TINT_FRACTION)`:
-    /// the canvas shows through a 30% pigment tint, so it reads as a pastel in
-    /// light themes and a muted wash in dark ones.
-    private var highlighterFill: Color {
+    /// Mirrors Compose's `lerp(surface, highlighterInk, tintFraction)` for
+    /// filled paper styles (`Highlighter` and `WashiTape`).
+    private var paperFill: Color {
         let token = visuals.bgToken
         guard token != NestedColorToken.default_ else { return .clear }
-        let fraction = Double(EffectiveRowVisuals.Companion.shared.HIGHLIGHTER_TINT_FRACTION)
+        let fraction = effectiveBorderStyle == NestedBorderStyle.washitape
+            ? Double(EffectiveRowVisuals.Companion.shared.WASHI_TAPE_TINT_FRACTION)
+            : Double(EffectiveRowVisuals.Companion.shared.HIGHLIGHTER_TINT_FRACTION)
         return nestedHighlighterColor(token).opacity(fraction * focusOpacity)
     }
 
@@ -1001,7 +1025,7 @@ struct NestedRowView: View, Equatable {
     /// into the checkbox, text, and labels. Mirrors
     /// `NestedBorderShape.horizontalContentPadding()` in NestedRowShapes.kt.
     private var shapeExtraHorizontalPadding: CGFloat {
-        if isHighlighterCard { return 0 }
+        if isPaperCard { return 0 }
         let extra: CGFloat
         switch effectiveShapeKind {
         case NestedBorderShape.cloud, NestedBorderShape.ticket, NestedBorderShape.ribbon: extra = 8
@@ -1022,7 +1046,7 @@ struct NestedRowView: View, Equatable {
     /// Mirrors `NestedBorderShape.verticalContentPadding()` in
     /// NestedRowShapes.kt.
     private var shapeExtraVerticalPadding: CGFloat {
-        if isHighlighterCard { return 0 }
+        if isPaperCard { return 0 }
         switch effectiveShapeKind {
         case NestedBorderShape.cloud: return 5
         case NestedBorderShape.ticket: return 2
@@ -1074,7 +1098,7 @@ struct NestedRowView: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .opacity(focusOpacity)
-            } else if !isEmphasized && !isHighlighterCard && effectiveBorderStyle != NestedBorderStyle.none {
+            } else if !isEmphasized && !isPaperCard && effectiveBorderStyle != NestedBorderStyle.none {
                 rowShape.strokeBorder(
                     rowBorderColor,
                     style: StrokeStyle(
@@ -1086,9 +1110,9 @@ struct NestedRowView: View, Equatable {
             }
             // Row-local hover feedback: subtler accent border, with an
             // opacity floor inside Focus Selection so dimmed rows still respond.
-            // Highlighter ignores the card shape, so feedback follows a soft
+            // Paper styles ignore the card shape, so feedback follows a soft
             // rounded rect like the Compose selection outline.
-            if isHighlighterCard {
+            if isPaperCard {
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(Color.accentColor, lineWidth: 1.5)
                     .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
@@ -1097,7 +1121,7 @@ struct NestedRowView: View, Equatable {
                     .opacity(isHovering && !isEmphasized ? 0.45 * max(focusOpacity, 0.75) : 0)
             }
             if let stateBorderColor {
-                if isHighlighterCard {
+                if isPaperCard {
                     RoundedRectangle(cornerRadius: 6).strokeBorder(stateBorderColor, lineWidth: 2)
                 } else {
                     rowShape.strokeBorder(stateBorderColor, lineWidth: 2)
@@ -1523,12 +1547,13 @@ struct OutlineOutsideDropDelegate: DropDelegate {
     }
 }
 
-// MARK: - Highlighter card
+// MARK: - Paper card styles
 
-/// Fills the shared [NestedHighlighterGeometry] silhouette in SwiftUI. Paths
-/// are cached per seed + size because `Shape.path(in:)` runs on every layout
-/// pass; the geometry is still authored once in Kotlin for both platforms.
-private struct NestedHighlighterShape: Shape {
+/// Renders shared [NestedPaperGeometry] silhouettes (Highlighter, WashiTape,
+/// SketchBox, Underline) in SwiftUI. Paths are cached per style + seed + 2pt
+/// quantized size because `Shape.path(in:)` runs on every layout pass.
+private struct NestedPaperShape: Shape {
+    let style: NestedBorderStyle
     let seed: Int32
 
     private final class PathBox {
@@ -1536,42 +1561,72 @@ private struct NestedHighlighterShape: Shape {
         init(_ path: Path) { self.path = path }
     }
 
-    private static let cache: NSCache<NSNumber, PathBox> = {
-        let cache = NSCache<NSNumber, PathBox>()
+    private final class CacheKey: NSObject {
+        let styleOrdinal: Int32
+        let seed: Int32
+        let widthBucket: UInt16
+        let heightBucket: UInt16
+
+        init(styleOrdinal: Int32, seed: Int32, widthBucket: UInt16, heightBucket: UInt16) {
+            self.styleOrdinal = styleOrdinal
+            self.seed = seed
+            self.widthBucket = widthBucket
+            self.heightBucket = heightBucket
+        }
+
+        override var hash: Int {
+            var h = Int(seed)
+            h = h &* 31 &+ Int(styleOrdinal)
+            h = h &* 31 &+ Int(widthBucket)
+            h = h &* 31 &+ Int(heightBucket)
+            return h
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? CacheKey else { return false }
+            return styleOrdinal == other.styleOrdinal
+                && seed == other.seed
+                && widthBucket == other.widthBucket
+                && heightBucket == other.heightBucket
+        }
+    }
+
+    private static let cache: NSCache<CacheKey, PathBox> = {
+        let cache = NSCache<CacheKey, PathBox>()
         cache.countLimit = 512
         return cache
     }()
 
     /// Quantize to 2pt buckets so live window resize triggers 4x fewer cache
-    /// misses without any visible step on organic brush edges.
+    /// misses without any visible step on organic paper edges.
     private static func quantizedBucket(_ value: CGFloat) -> UInt16 {
         let bucket = max(1, Int((value / 2).rounded()))
         return UInt16(min(bucket, Int(UInt16.max)))
-    }
-
-    private static func cacheKey(seed: Int32, widthBucket: UInt16, heightBucket: UInt16) -> NSNumber {
-        let packed = (UInt64(UInt32(bitPattern: seed)) << 32)
-            | (UInt64(widthBucket) << 16)
-            | UInt64(heightBucket)
-        return NSNumber(value: packed)
     }
 
     func path(in rect: CGRect) -> Path {
         guard rect.width >= 1, rect.height >= 1 else { return Path() }
         let widthBucket = Self.quantizedBucket(rect.width)
         let heightBucket = Self.quantizedBucket(rect.height)
-        let key = Self.cacheKey(seed: seed, widthBucket: widthBucket, heightBucket: heightBucket)
+        let key = CacheKey(
+            styleOrdinal: style.ordinal,
+            seed: seed,
+            widthBucket: widthBucket,
+            heightBucket: heightBucket
+        )
         let cachedPath: Path
         if let cached = Self.cache.object(forKey: key) {
             cachedPath = cached.path
         } else {
             let width = Float(widthBucket) * 2
             let height = Float(heightBucket) * 2
-            let data = NestedHighlighterGeometry.shared.pathData(
+            let data = NestedPaperGeometry.shared.pathData(
+                style: style,
                 width: width,
                 height: height,
                 seed: seed
             )
+            let closeSubpaths = style.isClosedPaperFill()
             let coordinates = data.coordinates
             let offsets = data.contourOffsets
             var path = Path()
@@ -1594,7 +1649,9 @@ private struct NestedHighlighterShape: Shape {
                         ))
                     }
                 }
-                path.closeSubpath()
+                if closeSubpaths {
+                    path.closeSubpath()
+                }
             }
             Self.cache.setObject(PathBox(path), forKey: key)
             cachedPath = path
@@ -1605,15 +1662,15 @@ private struct NestedHighlighterShape: Shape {
     }
 }
 
-/// Highlighter silhouettes already stay strictly inside the card bounds, so
-/// skipping `clipShape` avoids an extra clip pass per row.
+/// Paper silhouettes already stay strictly inside the card bounds, so skipping
+/// `clipShape` avoids an extra clip pass per row.
 private struct NestedRowCardClip: ViewModifier {
-    let isHighlighter: Bool
+    let isPaperStyle: Bool
     let shape: NestedCardShape
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if isHighlighter {
+        if isPaperStyle {
             content
         } else {
             content.clipShape(shape)

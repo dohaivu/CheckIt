@@ -511,7 +511,7 @@ internal fun BorderMenu(
                         }
                     }
                 }
-                if (style != NestedBorderStyle.Highlighter) {
+                if (!style.isClosedPaperFill()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Width",
@@ -540,24 +540,26 @@ internal fun BorderMenu(
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Shape",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        NestedBorderShape.entries.forEach { option ->
-                            SelectableChip(
-                                label = option.displayName(),
-                                selected = option == shape
-                            ) {
-                                expanded = false
-                                onSelected(option, style, color, width)
+                    if (!style.isOpenPaperStroke()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Shape",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            NestedBorderShape.entries.forEach { option ->
+                                SelectableChip(
+                                    label = option.displayName(),
+                                    selected = option == shape
+                                ) {
+                                    expanded = false
+                                    onSelected(option, style, color, width)
+                                }
                             }
                         }
                     }

@@ -266,8 +266,12 @@ private fun cloudPath(w: Float, h: Float, density: Density): Path {
  * pattern at any density.
  */
 fun NestedBorderStyle.toStroke(widthPx: Float, density: Density): Stroke? = when (this) {
-    // Highlighter is a filled swatch; it never strokes the card shape.
-    NestedBorderStyle.None, NestedBorderStyle.Highlighter -> null
+    // Procedural paper styles draw their own geometry instead of stroking the card shape.
+    NestedBorderStyle.None,
+    NestedBorderStyle.Highlighter,
+    NestedBorderStyle.SketchBox,
+    NestedBorderStyle.Underline,
+    NestedBorderStyle.WashiTape -> null
     NestedBorderStyle.Solid -> Stroke(width = widthPx)
     NestedBorderStyle.Dashed -> Stroke(
         width = widthPx,
@@ -370,9 +374,11 @@ fun NestedBorderShape.verticalContentPadding(): Dp = when (this) {
  * hole contours cut dry-nib skip streaks without path boolean ops; the macOS
  * SwiftUI renderer fills the same contours the same way.
  */
-fun HighlighterPathData.toComposePath(): Path {
+fun HighlighterPathData.toComposePath(closeSubpaths: Boolean = true): Path {
     val path = Path()
-    path.fillType = PathFillType.EvenOdd
+    if (closeSubpaths) {
+        path.fillType = PathFillType.EvenOdd
+    }
     val contourCount = (contourOffsets.size - 1).coerceAtLeast(0)
     for (contour in 0 until contourCount) {
         val start = contourOffsets[contour]
@@ -384,7 +390,9 @@ fun HighlighterPathData.toComposePath(): Path {
             val offset = index * 2
             path.lineTo(coordinates[offset], coordinates[offset + 1])
         }
-        path.close()
+        if (closeSubpaths) {
+            path.close()
+        }
     }
     return path
 }
