@@ -349,6 +349,68 @@ struct NestedRowView: View, Equatable {
 
     private var isQuoteBlock: Bool { item.block == .quote }
 
+    private var isDividerBlock: Bool { item.block == .divider }
+
+    /// Gentle breathing room above large headings after the first row.
+    private var headingTopPadding: CGFloat {
+        guard row.index > 0, isOutlineBlock || item.block == .paragraph else { return 0 }
+        switch item.textSize {
+        case .large: return 6
+        case .extralarge, .huge: return 10
+        default: return 0
+        }
+    }
+
+    private var dividerRow: some View {
+        let label = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lineColor: Color = item.borderColor == NestedColorToken.default_
+            ? palette.ink.opacity(0.22 * focusOpacity)
+            : nestedTokenColor(item.borderColor).opacity(0.75 * focusOpacity)
+        let lineWidth = CGFloat(visuals.borderWidthDp)
+        return HStack(spacing: 8) {
+            if label.isEmpty {
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed
+                )
+            } else {
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed
+                )
+                Text(renderInlineMarkdown(label))
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.ink.opacity(0.55 * focusOpacity))
+                    .lineLimit(1)
+                NestedDividerRule(
+                    color: lineColor,
+                    lineWidth: lineWidth,
+                    style: item.borderStyle,
+                    seed: highlighterSeed + 1
+                )
+            }
+        }
+        .frame(height: 18)
+        .padding(.horizontal, 8)
+        .background(
+            isEmphasized ? Color.accentColor.opacity(0.10 * focusOpacity) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .overlay {
+            if isEmphasized {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(
+                        Color.accentColor.opacity(0.85 * focusOpacity),
+                        lineWidth: 1.5
+                    )
+            }
+        }
+    }
+
     /// A leaf row can opt out of the default dot; numbering and parent rings
     /// still take precedence.
     private var hidesLeafDot: Bool {
@@ -459,6 +521,10 @@ struct NestedRowView: View, Equatable {
             .animation(.easeOut(duration: 0.12), value: isSelected)
             .animation(.easeOut(duration: 0.12), value: isHovering)
 
+            if isDividerBlock {
+                dividerRow
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
             VStack(alignment: .leading, spacing: calloutHeaderSpacing) {
                 // Tab's badge lives on the card border (see the overlay
                 // below), so it is not part of the content column.
@@ -593,7 +659,7 @@ struct NestedRowView: View, Equatable {
             }
             // Tab's badge straddles the border: half sits above the card, so
             // the content starts below the badge's lower half plus the gap.
-            .padding(.top, isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding)
+            .padding(.top, (isTabCallout ? nestedCalloutBadgeHeight / 2 + 4 : 5 + shapeExtraVerticalPadding) + headingTopPadding)
             .padding(.bottom, 5 + (effectiveBorderStyle == NestedBorderStyle.underline ? 3 : 0) + shapeExtraVerticalPadding)
             .padding(.horizontal, paperHorizontalPadding + shapeExtraHorizontalPadding)
             .frame(minWidth: nestedCardMinWidth, alignment: .leading)
@@ -653,6 +719,7 @@ struct NestedRowView: View, Equatable {
                     }
                     .padding(.horizontal, 12)
                 }
+            }
             }
         }
         // Keep the row container full width for hit testing, drag/drop, guides,
@@ -1939,4 +2006,60 @@ private func cloudCardPath(_ r: CGRect) -> Path {
     )
     p.closeSubpath()
     return p
+}
+
+/// Subtle section-break rule: solid hairline, dashed, dotted, or a gently
+/// hand-drawn line for SketchBox / Underline, matching the Compose divider.
+private struct NestedDividerRule: View {
+    let color: Color
+    let lineWidth: CGFloat
+    let style: NestedBorderStyle
+    let seed: Int32
+
+    var body: some View {
+        Canvas { context, size in
+            let y = size.height / 2
+            switch style {
+            case .dashed:
+                var path = Path()
+                var x: CGFloat = 0
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: min(x + 6, size.width), y: y))
+                    x += 10
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            case .dotted:
+                var path = Path()
+                var x: CGFloat = 0
+                while x < size.width {
+                    path.move(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: min(x + 1.5, size.width), y: y))
+                    x += 4.5
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            case .sketchbox, .underline:
+                var path = Path()
+                let amplitude: CGFloat = 1.1
+                let segments = 4
+                let step = size.width / CGFloat(segments)
+                path.move(to: CGPoint(x: 0, y: y))
+                for i in 0..<segments {
+                    let x0 = CGFloat(i) * step
+                    let x1 = CGFloat(i + 1) * step
+                    let direction: CGFloat = ((Int(seed) + i) & 1) == 0 ? 1 : -1
+                    let control = CGPoint(x: x0 + step / 2, y: y + direction * amplitude)
+                    path.addQuadCurve(to: CGPoint(x: x1, y: y), control: control)
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            default:
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            }
+        }
+        .frame(height: 18)
+        .frame(maxWidth: .infinity)
+    }
 }

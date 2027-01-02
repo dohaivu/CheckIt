@@ -129,16 +129,23 @@ enum class NestedTextSize {
  * prose blocks that omit their own guide marker, branch and collapse toggle
  * (children are still allowed). [Quote] also drops any callout frame and
  * renders with a leading quote bar and italic, quiet typography.
+ * [Divider] is a compact horizontal section rule; it drops guide/callout/
+ * metadata chrome and renders its optional text as a centered muted label.
  */
 enum class NestedBlockKind {
     Outline,
     Paragraph,
-    Quote
+    Quote,
+    Divider
 }
 
-/** Quote blocks are pure prose and never keep a callout preset. */
+/** Quote and Divider blocks are pure prose/rules and never keep a callout preset. */
 fun NestedBlockKind.normalizedCallout(callout: NestedCalloutStyle): NestedCalloutStyle =
-    if (this == NestedBlockKind.Quote) NestedCalloutStyle.None else callout
+    if (this == NestedBlockKind.Quote || this == NestedBlockKind.Divider) {
+        NestedCalloutStyle.None
+    } else {
+        callout
+    }
 
 /** Non-outline blocks have no collapse toggle, so they never stay collapsed. */
 fun NestedBlockKind.normalizedCollapsed(collapsed: Boolean): Boolean =
@@ -718,6 +725,21 @@ data class NestedListItem(
                 borderStyle = NestedBorderStyle.None,
                 borderWidthDp = EffectiveRowVisuals.DEFAULT_BORDER_WIDTH_DP,
                 borderToken = NestedColorToken.Default,
+                bgToken = NestedColorToken.Default,
+                bgAlpha = 0f
+            )
+        }
+        if (block == NestedBlockKind.Divider) {
+            // Section rules carry no callout card, wash or shape. The divider
+            // renderer reads the explicit border colour/style as its line.
+            return EffectiveRowVisuals(
+                calloutSpec = null,
+                layout = null,
+                titlePlacement = null,
+                shape = NestedBorderShape.Rectangle,
+                borderStyle = borderStyle,
+                borderWidthDp = borderWidth?.widthDp() ?: 1f,
+                borderToken = borderColor,
                 bgToken = NestedColorToken.Default,
                 bgAlpha = 0f
             )

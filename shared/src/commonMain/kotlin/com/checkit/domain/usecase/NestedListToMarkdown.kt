@@ -72,6 +72,15 @@ fun NestedItemNode.toMarkdown(
 ): String {
     val builder = StringBuilder()
     val prefix = options.indent.repeat(depth)
+    if (item.block == NestedBlockKind.Divider) {
+        builder.append(prefix).append("---")
+        val currentPath = ancestorOrdinals + ordinal
+        children.forEach { child ->
+            builder.appendLine()
+            builder.append(child.toMarkdown(options, depth + 1, item.numberingStyle, currentPath))
+        }
+        return builder.toString()
+    }
     val numberStr = formatNestedNumber(numberingStyle, ordinal, ancestorOrdinals)
     val bullet = when {
         item.checkboxEnabled -> {
@@ -92,6 +101,8 @@ fun NestedItemNode.toMarkdown(
             builder.append(prefix)
             builder.append("> ")
         }
+        // Divider rows are handled by the early return above.
+        NestedBlockKind.Divider -> Unit
     }
 
     val rawText = item.text.trim().ifEmpty { "Untitled" }

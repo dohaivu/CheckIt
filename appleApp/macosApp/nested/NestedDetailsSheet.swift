@@ -720,7 +720,7 @@ struct NestedFormattingBar: View {
     ]
 
     /// Row block shapes in picker order.
-    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote]
+    private let blocks: [NestedBlockKind] = [.outline, .paragraph, .quote, .divider]
 
     /// Filled-flag tint from the shared TaskPriority palette (None → secondary).
     private func priorityTint(_ priority: TaskPriority) -> Color {
@@ -780,6 +780,9 @@ struct NestedFormattingBar: View {
                     styleFlags: styleFlags,
                     fontFamilies: fontFamilies,
                     textSizes: textSizes,
+                    onApplyPreset: { preset in
+                        state.applyPreset(id: item.id, preset: preset)
+                    },
                     onBlock: { block in
                         state.updateBlock(id: item.id, block: block)
                     },
@@ -1606,6 +1609,7 @@ struct NestedTextStylePickerView: View {
     let styleFlags: [NestedTextStyleFlag]
     let fontFamilies: [NestedFontFamily]
     let textSizes: [NestedTextSize]
+    let onApplyPreset: (NestedRowPreset) -> Void
     let onBlock: (NestedBlockKind) -> Void
     let onToggleStyleFlag: (NestedTextStyleFlag) -> Void
     let onClearTextStyle: () -> Void
@@ -1634,6 +1638,27 @@ struct NestedTextStylePickerView: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+        NestedPickerColumn(title: "Presets") {
+            HStack(spacing: 4) {
+                ForEach(NestedRowPreset.entries, id: \.self) { preset in
+                    Button {
+                        onApplyPreset(preset)
+                    } label: {
+                        Text(preset.displayName())
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .help(preset.displayName())
+                }
+            }
+        }
         HStack(alignment: .top, spacing: 16) {
             NestedPickerColumn(title: "Font") {
                 ForEach(fontFamilies, id: \.self) { family in
@@ -1684,6 +1709,7 @@ struct NestedTextStylePickerView: View {
                 .disabled(!hasChildren)
                 .opacity(hasChildren ? 1 : 0.4)
             }
+        }
         }
         .padding(10)
     }

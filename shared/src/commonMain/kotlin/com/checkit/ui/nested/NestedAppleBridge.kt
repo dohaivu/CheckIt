@@ -36,6 +36,9 @@ import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.parseNestedPastedOutline
 import com.checkit.domain.nested.NestedMetricSummary
 import com.checkit.domain.nested.NestedOutlineProjection
+import com.checkit.domain.nested.NestedRowPreset
+import com.checkit.domain.nested.applyTo
+import com.checkit.domain.nested.toNestedItemStyle
 import com.checkit.domain.nested.parseNestedMarkdownOutline
 import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
@@ -382,7 +385,7 @@ class NestedAppleHelper(
         scope.launch { runCatching { updateItemFormatting(itemId, style, textSize, fontFamily, textColor, backgroundColor) } }
     }
 
-    /** Row block shape (Outline / Paragraph / Quote), string-based for Swift. */
+    /** Row block shape (Outline / Paragraph / Quote / Divider), string-based for Swift. */
     fun updateBlockByName(itemId: String, blockName: String) {
         val block = runCatching { NestedBlockKind.valueOf(blockName) }.getOrNull() ?: return
         scope.launch { runCatching { updateItemBlock(itemId, block) } }
@@ -1269,6 +1272,29 @@ class NestedAppleHelper(
 
     fun removeItemStyleForItems(itemIds: List<String>) {
         applyToItems(itemIds) { applyStyle(it, NestedItemStyle.Default) }
+    }
+
+    // --- One-tap BuJo presets ---
+
+    /** Applies a preset name (e.g. "Title", "BoxedNote", "Reset") atomically. */
+    fun applyPreset(itemId: String, presetName: String) {
+        val preset = NestedRowPreset.fromName(presetName) ?: return
+        val item = cachedItem(itemId) ?: return
+        val style = preset.applyTo(item).toNestedItemStyle()
+        scope.launch { runCatching { applyStyle(itemId, style) } }
+    }
+
+    fun applyPresetForItems(itemIds: List<String>, presetName: String) {
+        val preset = NestedRowPreset.fromName(presetName) ?: return
+        if (itemIds.isEmpty()) return
+        scope.launch {
+            structureMutex.withLock {
+                for (itemId in itemIds) {
+                    val item = cachedItem(itemId) ?: continue
+                    runCatching { applyStyle(itemId, preset.applyTo(item).toNestedItemStyle()) }
+                }
+            }
+        }
     }
 
     private fun applyMove(documentId: String, planner: (List<NestedListItem>) -> List<com.checkit.domain.nested.NestedItemMove>) {

@@ -134,6 +134,7 @@ import com.checkit.domain.nested.NestedBorderStyle
 import com.checkit.domain.nested.NestedBorderWidth
 import com.checkit.domain.nested.NestedCalloutStyle
 import com.checkit.domain.nested.NestedBlockKind
+import com.checkit.domain.nested.NestedRowPreset
 import com.checkit.domain.nested.NestedCalloutLayout
 import com.checkit.domain.nested.NestedColorToken
 import com.checkit.domain.nested.NestedFontFamily
@@ -303,6 +304,7 @@ internal fun NestedFormattingBar(
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedTextSize, NestedFontFamily, NestedColorToken, NestedColorToken) -> Unit,
+    onPresetApply: (NestedRowPreset) -> Unit,
     onBorderChange: (NestedBorderShape, NestedBorderStyle, NestedColorToken, NestedBorderWidth?) -> Unit,
     onCalloutChange: (NestedCalloutStyle, String?, String?) -> Unit,
     onCalloutLayoutChange: (NestedCalloutLayout?) -> Unit = {},
@@ -353,6 +355,7 @@ internal fun NestedFormattingBar(
                 hasChildren = hasChildren,
                 onBlockChange = onBlockChange,
                 onFormattingChange = onFormattingChange,
+                onPresetApply = onPresetApply,
                 onToggleCheckbox = onToggleCheckbox,
                 onEnableCheckboxForChildren = onEnableCheckboxForChildren
             )

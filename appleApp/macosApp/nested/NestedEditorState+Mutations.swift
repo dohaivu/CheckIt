@@ -63,12 +63,22 @@ extension NestedEditorState {
         )
     }
 
-    /// Row block shape (Outline / Paragraph / Quote). Quote clears callouts
-    /// and any stale callout overrides in the shared repository.
+    /// Row block shape (Outline / Paragraph / Quote / Divider). Quote and
+    /// Divider clear callouts and any stale callout overrides in the shared
+    /// repository.
     func updateBlock(id: String, block: NestedBlockKind) {
         helper.updateBlockByNameForItems(
             itemIds: batchTargetIds(for: id),
             blockName: block.name
+        )
+    }
+
+    /// Applies a one-tap BuJo stationery preset atomically to the row (or the
+    /// whole multi-selection) through the shared pure helper.
+    func applyPreset(id: String, preset: NestedRowPreset) {
+        helper.applyPresetForItems(
+            itemIds: batchTargetIds(for: id),
+            presetName: preset.name
         )
     }
 

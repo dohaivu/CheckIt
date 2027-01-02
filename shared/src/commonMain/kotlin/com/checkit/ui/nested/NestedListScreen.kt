@@ -589,6 +589,7 @@ internal fun NestedListScreen(
                                     guideAlpha = guideAlpha,
                                     isDragActive = isDragActive,
                                     isDragged = isDragged,
+                                    isFirstVisibleRow = index == 0,
                                     density = density,
                                     todayDate = todayDate
                                 )
@@ -627,6 +628,9 @@ internal fun NestedListScreen(
                             },
                             onFormattingChange = { style, size, fontFamily, textColor, backgroundColor ->
                                 viewModel.updateItemFormatting(selectedItem.id, style, size, fontFamily, textColor, backgroundColor)
+                            },
+                            onPresetApply = { preset ->
+                                viewModel.applyPreset(selectedItem.id, preset)
                             },
                             onBorderChange = { shape, style, color, width ->
                                 viewModel.updateItemBorder(selectedItem.id, shape, style, color, width)

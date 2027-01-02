@@ -146,7 +146,8 @@ object NestedSyncDocument {
         updatedAtMillis: Long,
         deleted: Boolean,
     ): Map<String, Any?> {
-        val isQuote = block == NestedBlockKind.Quote.name
+        val suppressesCallout = block == NestedBlockKind.Quote.name ||
+            block == NestedBlockKind.Divider.name
         return mapOf(
         FIELD_ID to id,
         FIELD_DOCUMENT_ID to documentId,
@@ -168,10 +169,10 @@ object NestedSyncDocument {
         FIELD_BORDER_STYLE to borderStyle,
         FIELD_BORDER_COLOR to borderColor,
         FIELD_BORDER_WIDTH to borderWidth,
-        FIELD_CALLOUT to if (isQuote) "None" else callout,
-        FIELD_CALLOUT_TITLE to calloutTitle?.takeUnless { isQuote },
-        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { !isQuote && callout != "None" },
-        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { !isQuote && callout != "None" },
+        FIELD_CALLOUT to if (suppressesCallout) "None" else callout,
+        FIELD_CALLOUT_TITLE to calloutTitle?.takeUnless { suppressesCallout },
+        FIELD_CALLOUT_ICON to calloutIcon?.takeIf { !suppressesCallout && callout != "None" },
+        FIELD_CALLOUT_LAYOUT to calloutLayout?.takeIf { !suppressesCallout && callout != "None" },
         FIELD_GUIDE_DOT_COLOR to guideDotColor,
         FIELD_GUIDE_STYLE to guideStyle,
         FIELD_GUIDE_DOT to guideDot,
@@ -220,7 +221,8 @@ object NestedSyncDocument {
         val blockKind = runCatching {
             NestedBlockKind.valueOf(map[FIELD_BLOCK] as? String ?: "Outline")
         }.getOrDefault(NestedBlockKind.Outline)
-        val isQuote = blockKind == NestedBlockKind.Quote
+        val suppressesCallout = blockKind == NestedBlockKind.Quote ||
+            blockKind == NestedBlockKind.Divider
         return RemoteNestedItem(
             id = (map[FIELD_ID] as? String)?.takeIf { it.isNotBlank() } ?: return null,
             documentId = (map[FIELD_DOCUMENT_ID] as? String)?.takeIf { it.isNotBlank() } ?: documentId,
@@ -244,10 +246,10 @@ object NestedSyncDocument {
             borderStyle = map[FIELD_BORDER_STYLE] as? String ?: "None",
             borderColor = map[FIELD_BORDER_COLOR] as? String ?: "Default",
             borderWidth = map[FIELD_BORDER_WIDTH] as? String,
-            callout = if (isQuote) "None" else map[FIELD_CALLOUT] as? String ?: "None",
-            calloutTitle = map[FIELD_CALLOUT_TITLE]?.takeUnless { isQuote } as? String,
-            calloutIcon = map[FIELD_CALLOUT_ICON]?.takeUnless { isQuote } as? String,
-            calloutLayout = map[FIELD_CALLOUT_LAYOUT]?.takeUnless { isQuote } as? String,
+            callout = if (suppressesCallout) "None" else map[FIELD_CALLOUT] as? String ?: "None",
+            calloutTitle = map[FIELD_CALLOUT_TITLE]?.takeUnless { suppressesCallout } as? String,
+            calloutIcon = map[FIELD_CALLOUT_ICON]?.takeUnless { suppressesCallout } as? String,
+            calloutLayout = map[FIELD_CALLOUT_LAYOUT]?.takeUnless { suppressesCallout } as? String,
             guideDotColor = map[FIELD_GUIDE_DOT_COLOR] as? String,
             guideStyle = runCatching {
                 NestedGuideStyle.valueOf(map[FIELD_GUIDE_STYLE] as? String ?: "Solid")

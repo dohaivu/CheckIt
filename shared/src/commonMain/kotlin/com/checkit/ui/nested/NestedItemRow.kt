@@ -550,6 +550,7 @@ internal fun NestedItemRow(
     guideAlpha: Float = 1f,
     isDragActive: Boolean = false,
     isDragged: Boolean = false,
+    isFirstVisibleRow: Boolean = false,
     density: Density = LocalDensity.current,
     todayDate: LocalDate = today()
 ) {
@@ -557,6 +558,18 @@ internal fun NestedItemRow(
     val depth = snapshot.depth
     val isOutlineBlock = item.block == NestedBlockKind.Outline
     val isQuoteBlock = item.block == NestedBlockKind.Quote
+    val isDividerBlock = item.block == NestedBlockKind.Divider
+    val headingTopPadding = if (
+        !isFirstVisibleRow && (isOutlineBlock || item.block == NestedBlockKind.Paragraph)
+    ) {
+        when (item.textSize) {
+            NestedTextSize.Large -> 6.dp
+            NestedTextSize.ExtraLarge, NestedTextSize.Huge -> 10.dp
+            else -> 0.dp
+        }
+    } else {
+        0.dp
+    }
     val effectiveTextStyle = if (isQuoteBlock) item.textStyle.copy(italic = true) else item.textStyle
     val hasChildren = snapshot.hasChildren
     val continuingLevels = snapshot.continuingLevels
@@ -1033,10 +1046,20 @@ internal fun NestedItemRow(
                                 }
                             },
                             onDoubleClick = {
-                                if (!snapshot.isSelectionActive) actions.startEditText(item.id)
+                                if (!snapshot.isSelectionActive && !isDividerBlock) {
+                                    actions.startEditText(item.id)
+                                }
                             }
                         )
                 ) {
+                    if (isDividerBlock) {
+                        NestedDividerRow(
+                            item = item,
+                            strokeWidthDp = visuals.borderWidthDp,
+                            isSelected = isEmphasized,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
                     Column(
                         modifier = Modifier
                             .widthIn(min = nestedRowMinCardWidth)
@@ -1132,11 +1155,11 @@ internal fun NestedItemRow(
                             .padding(
                                 // Tab's badge straddles the border: reserve its
                                 // bottom half plus the header gap above the text.
-                                top = if (isTabCallout) {
+                                top = (if (isTabCallout) {
                                     tabChipHalf + tabHeaderGap
                                 } else {
                                     6.dp + if (applyPaperStyle) 0.dp else frameShapeForPadding.verticalContentPadding()
-                                },
+                                }) + headingTopPadding,
                                 bottom = 6.dp + when {
                                     visuals.borderStyle == NestedBorderStyle.Underline -> 3.dp
                                     applyPaperStyle -> 0.dp
@@ -1309,6 +1332,7 @@ internal fun NestedItemRow(
                                 placement = visuals.titlePlacementOrDefault
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1619,4 +1643,145 @@ internal fun NewItemRow(
             }
         }
     }
+}
+
+@Composable
+private fun NestedDividerRow(
+    item: NestedListItem,
+    strokeWidthDp: Float,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val label = item.text.trim()
+    val lineColor = if (item.borderColor != NestedColorToken.Default) {
+        nestedColor(item.borderColor).copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+    }
+    val lineStyle = item.borderStyle
+    val seed = remember(item.id) { NestedHighlighterGeometry.seedFor(item.id) }
+    val selectionModifier = if (isSelected) {
+        Modifier
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                RoundedCornerShape(6.dp)
+            )
+            .border(
+                1.5.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                RoundedCornerShape(6.dp)
+            )
+    } else {
+        Modifier
+    }
+    Row(
+        modifier = modifier
+            .height(18.dp)
+            .then(selectionModifier)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (label.isEmpty()) {
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed
+            )
+        } else {
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed
+            )
+            Text(
+                text = remember(label) { renderInlineMarkdown(label) },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            NestedDividerRule(
+                modifier = Modifier.weight(1f),
+                color = lineColor,
+                strokeWidthDp = strokeWidthDp,
+                style = lineStyle,
+                seed = seed + 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun NestedDividerRule(
+    modifier: Modifier,
+    color: Color,
+    strokeWidthDp: Float,
+    style: NestedBorderStyle,
+    seed: Int
+) {
+    Box(
+        modifier = modifier
+            .height(18.dp)
+            .drawBehind {
+                val y = size.height / 2f
+                val stroke = strokeWidthDp.dp.toPx()
+                when (style) {
+                    NestedBorderStyle.Dashed -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(6.dp.toPx(), 4.dp.toPx())
+                        )
+                    )
+                    NestedBorderStyle.Dotted -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(1.0f.dp.toPx(), 3.dp.toPx())
+                        )
+                    )
+                    NestedBorderStyle.SketchBox, NestedBorderStyle.Underline -> {
+                        val path = Path()
+                        val amplitude = 1.1f.dp.toPx()
+                        val segments = 4
+                        val step = size.width / segments
+                        path.moveTo(0f, y)
+                        for (i in 0 until segments) {
+                            val x0 = i * step
+                            val x1 = (i + 1) * step
+                            val direction = if (((seed + i) and 1) == 0) 1f else -1f
+                            path.quadraticTo(
+                                x0 + step / 2f,
+                                y + direction * amplitude,
+                                x1,
+                                y
+                            )
+                        }
+                        drawPath(
+                            path = path,
+                            color = color,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    else -> drawLine(
+                        color = color,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+    )
 }

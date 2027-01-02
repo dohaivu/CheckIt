@@ -20,7 +20,10 @@ import com.checkit.domain.nested.NestedDocumentTree
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedItemNode
 import com.checkit.domain.nested.NestedListItem
+import com.checkit.domain.nested.NestedRowPreset
 import com.checkit.domain.nested.NestedSortOrder
+import com.checkit.domain.nested.applyTo
+import com.checkit.domain.nested.toNestedItemStyle
 import com.checkit.domain.nested.MoveDestinations
 import com.checkit.domain.nested.moveDestinations
 import com.checkit.domain.nested.computeNestedInsertPosition
@@ -32,6 +35,7 @@ import com.checkit.domain.TagItem
 import com.checkit.domain.TaskPriority
 import com.checkit.domain.usecase.AddNestedDocumentUseCase
 import com.checkit.domain.usecase.AddNestedItemUseCase
+import com.checkit.domain.usecase.ApplyNestedItemStyleUseCase
 import com.checkit.domain.usecase.CopyNestedSubtreeUseCase
 import com.checkit.domain.usecase.CutNestedSubtreeUseCase
 import com.checkit.domain.usecase.DuplicateNestedItemUseCase
@@ -257,6 +261,7 @@ class NestedListsViewModel(
     private val updateItemNoteUseCase: UpdateNestedItemNoteUseCase,
     private val updateItemLabelUseCase: UpdateNestedItemLabelUseCase,
     private val updateItemBlockUseCase: UpdateNestedItemBlockUseCase,
+    private val applyItemStyleUseCase: ApplyNestedItemStyleUseCase,
     private val updateItemFormattingUseCase: UpdateNestedItemFormattingUseCase,
     private val updateItemBorderUseCase: UpdateNestedItemBorderUseCase,
     private val updateItemCalloutUseCase: UpdateNestedItemCalloutUseCase,
@@ -873,6 +878,8 @@ class NestedListsViewModel(
     }
 
     fun startEditText(itemId: String) {
+        val block = getActiveEditor()?.tree?.itemById?.get(itemId)?.block ?: return
+        if (block == NestedBlockKind.Divider) return
         updateActiveEditor { it.copy(selectedItemId = itemId, editingTextItemId = itemId) }
     }
 
@@ -976,6 +983,9 @@ class NestedListsViewModel(
     private fun startTextEditor(itemId: String, target: NestedTextEditorTarget) {
         updateActiveEditor { current ->
             val item = current.tree.itemById[itemId] ?: return@updateActiveEditor current
+            if (target == NestedTextEditorTarget.ItemText && item.block == NestedBlockKind.Divider) {
+                return@updateActiveEditor current
+            }
             val initialText = when (target) {
                 NestedTextEditorTarget.Note -> item.note.orEmpty()
                 NestedTextEditorTarget.ItemText -> item.text
@@ -1109,6 +1119,16 @@ class NestedListsViewModel(
 
     fun updateItemBlock(itemId: String, block: NestedBlockKind) {
         viewModelScope.launch { updateItemBlockUseCase(itemId, block) }
+    }
+
+    /**
+     * Applies a one-tap BuJo preset atomically through the single-statement
+     * style update path. Content and metadata stay untouched.
+     */
+    fun applyPreset(itemId: String, preset: NestedRowPreset) {
+        val item = getActiveEditor()?.tree?.itemById?.get(itemId) ?: return
+        val style = preset.applyTo(item).toNestedItemStyle()
+        viewModelScope.launch { applyItemStyleUseCase(itemId, style) }
     }
 
     fun updateItemFormatting(itemId: String, style: NestedTextStyle, size: NestedTextSize, fontFamily: NestedFontFamily, text: NestedColorToken, bg: NestedColorToken) {

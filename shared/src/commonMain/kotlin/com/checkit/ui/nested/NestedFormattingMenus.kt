@@ -2,6 +2,8 @@ package com.checkit.ui.nested
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,7 @@ import com.checkit.domain.nested.NestedFontFamily
 import com.checkit.domain.nested.NestedGuideStyle
 import com.checkit.domain.nested.NestedListItem
 import com.checkit.domain.nested.NestedNumberingStyle
+import com.checkit.domain.nested.NestedRowPreset
 import com.checkit.domain.nested.NestedTextSize
 import com.checkit.domain.nested.NestedTextStyle
 import com.checkit.domain.nested.NestedTextStyleFlag
@@ -76,6 +79,7 @@ internal fun NestedTypographyMenu(
     hasChildren: Boolean,
     onBlockChange: (NestedBlockKind) -> Unit,
     onFormattingChange: (NestedTextStyle, NestedTextSize, NestedFontFamily, NestedColorToken, NestedColorToken) -> Unit,
+    onPresetApply: (NestedRowPreset) -> Unit,
     onToggleCheckbox: () -> Unit,
     onEnableCheckboxForChildren: () -> Unit
 ) {
@@ -98,6 +102,22 @@ internal fun NestedTypographyMenu(
                     .widthIn(max = 320.dp)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
+                TypographySectionHeader("Presets")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NestedRowPreset.entries.forEach { preset ->
+                        SelectableChip(
+                            label = preset.displayName(),
+                            selected = false
+                        ) {
+                            expanded = false
+                            onPresetApply(preset)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 TypographySectionHeader("Font")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
